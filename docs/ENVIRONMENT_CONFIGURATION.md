@@ -24,6 +24,12 @@ backend/.env
 | `APP_ENV` | string | Environment name | `development`/`production` |
 | `ALLOWED_ORIGINS` | string (comma-separated) | CORS allowed origins | `http://localhost:3000,http://127.0.0.1:3000` |
 | `WEATHER_API_KEY` | string | Weather provider API key | `your_weather_api_key` |
+| `EMAIL_PROVIDER` | string | Email delivery provider: `brevo` / `smtp` / `disabled` | `brevo` |
+| `BREVO_API_KEY` | string (secret) | Brevo API key (required for `brevo`) | `your_brevo_api_key` |
+| `EMAIL_FROM` | string | Verified sender email address (required for `brevo`) | `no-reply@example.com` |
+| `EMAIL_FROM_NAME` | string | Sender display name | `FarmMate AI` |
+| `EMAIL_TIMEOUT_SECONDS` | float | Outbound email request timeout | `10` |
+| `OTP_EXPIRE_MINUTES` | int | Password-reset OTP validity in minutes | `5` |
 | `FIREBASE_PROJECT_ID` | string | Firebase project ID | `farmmate-ai` |
 
 ### Configuration Source Code
@@ -103,19 +109,39 @@ FIREBASE_PROJECT_ID=farmmate-ai
 ### CORS Configuration
 
 ```python
-# From backend/app/main.py:43-50
+# From backend/app/main.py
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS.split(",") if settings.ALLOWED_ORIGINS else [],
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+" if settings.is_development else None,
+    allow_origin_regex=(
+        r"http://(localhost|127\.0\.0\.1):\d+"
+        if (settings.is_development or settings.is_local_test)
+        else None
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 ```
 
-- **Development**: Allows localhost origins + regex for any port
-- **Production**: Requires explicit allowed origins
+- **Development / Test**: Allows localhost origins (any port, including `:3000`) + explicit `ALLOWED_ORIGINS` entries (e.g. LAN origins)
+- **Production**: Requires explicit `ALLOWED_ORIGINS`; no wildcard CORS
+
+## Local Test Environment (APP_ENV=test)
+
+A fully separate environment for interactive local testing (Flutter Web +
+local FastAPI + separate test DB) that never touches production:
+
+- **Config files**: `backend/.env.test` (copied from `backend/.env.test.example`), loaded on top of `.env` only when `APP_ENV=test`. Real environment variables always win.
+- **Database**: `DATABASE_URL` in `.env.test` must point at a separate local PostgreSQL database. The app refuses to start in test mode if `DATABASE_URL` contains the production Supabase host (`pooler.supabase.com`).
+- **JWT**: `JWT_SECRET_KEY` is a separate local value in `.env.test`.
+- **Push notifications**: disabled in test mode (no Firebase credentials; `fcm_service.py` short-circuits; `FIREBASE_SERVICE_ACCOUNT_KEY_PATH` empty).
+- **Email/SMS**: `EMAIL_PROVIDER` is forced to `disabled` by the application config whenever `APP_ENV=test` or `APP_ENV=testing`, so no real email can be sent from test runs even if `EMAIL_PROVIDER=brevo` is accidentally configured. `SMTP_ENABLED=false` also stays set here. No SMS module exists.
+- **Scheduler**: not started in test mode (`scheduler/jobs.py`).
+- **Weather**: uses its own `WEATHERAPI_API_KEY` (separate key or empty for the graceful "not configured" path).
+- **CORS**: `http://localhost:3000`, `http://127.0.0.1:3000` allowed automatically; add LAN origins via `ALLOWED_ORIGINS`.
+- **Flutter**: run web with `--dart-define=APP_ENV=test --dart-define=API_BASE_URL=http://<host>:8000`; `APP_ENV=production` pins `https://farmate-ai-api.onrender.com` and ignores any `API_BASE_URL` override.
+- **Scripts**: `scripts/start-backend-test.ps1`, `scripts/start-flutter-web.ps1`, `scripts/build-production-apk.ps1`.
 
 ## Weather Service Configuration
 
@@ -164,6 +190,13 @@ env/
 *.flavor.
 ```
 
+## Email Delivery (Brevo)
+
+- **Production**: set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY=<key>`, and `EMAIL_FROM=<verified sender>`. The application validates these at startup and refuses to boot if they are missing (`APP_ENV=production`).
+- **Sender verification**: the `EMAIL_FROM` address must be verified in the Brevo dashboard (Senders & IPs → Senders) before transactional email is delivered. Emails from unverified senders are rejected by Brevo with HTTP 403.
+- **No fallback**: Brevo failures are never silently retried over SMTP. All submission failures are logged with the HTTP status (never the payload) and surfaced to the user as a generic success response to keep account enumeration protection.
+- **Timeout**: all outbound email requests use `EMAIL_TIMEOUT_SECONDS` (default 10s).
+
 ## Configuration Validation
 
 ### Startup Checks (from `backend/app/check_settings.py`)
@@ -173,6 +206,12 @@ If this file exists, it likely validates:
 - Database connectivity
 - Configuration consistency
 - Warning or error on missing critical settings
+
+### Email provider validation (`backend/app/core/config.py`)
+
+- `APP_ENV=test` / `APP_ENV=testing` → `EMAIL_PROVIDER` is forced to `disabled`; external email can never be sent from test runs.
+- `APP_ENV=production` + `EMAIL_PROVIDER=brevo` → `BREVO_API_KEY` and `EMAIL_FROM` are required; startup fails otherwise.
+- `APP_ENV=production` + `EMAIL_PROVIDER=smtp` → all `SMTP_*` settings are required; startup fails otherwise.
 
 ---
 *Environment configuration documented from codebase analysis as of 2026-11-21. All config verified from `backend/app/core/config.py` (inferred), `backend/app/main.py`, and `mobile/lib/core/config/api_config.dart`.*

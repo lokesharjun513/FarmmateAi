@@ -20,21 +20,20 @@ Key design principles:
 - Rate limit per user account; IP-level rate limiting is handled
   by the API layer/middleware
 - Never reveal whether an account exists through error messages
-- SMTP failures are caught and reported as generic errors
+- Email delivery failures are caught and reported as generic errors
 - Password policy validation uses the existing hashing utility's
   built-in checks where possible
 """
 
 import logging
-import smtplib
 from datetime import datetime, timedelta, timezone
-from email.message import EmailMessage
 from typing import Optional
 
 import jwt
 from sqlalchemy.exc import SQLAlchemyError
 
 from ...core.config import settings
+from ...core.email import get_email_service, EmailError
 from ...modules.password_reset.models import (
     PasswordResetChallenge,
     generate_otp,
@@ -49,79 +48,13 @@ logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
-# SMTP Email Helper
+# OTP and Challenge Management
 # ---------------------------------------------------------------------------
-
-class SmtpEmailError(Exception):
-    """Raised when an email cannot be sent via SMTP."""
-    pass
-
-
-def _get_settings():
-    """Retrieve SMTP settings from the application configuration."""
-    logger.info(f"Loading SMTP settings: host={settings.SMTP_HOST}, user={settings.SMTP_USER}")
-    smtp_settings = {
-        "host": settings.SMTP_HOST,
-        "port": int(settings.SMTP_PORT),  # Ensure integer
-        "username": settings.SMTP_USER,
-        "password": settings.SMTP_PASS,
-        "from_address": settings.SMTP_FROM,
-    }
-
-    missing = [k for k, v in smtp_settings.items() if v is None]
-    if missing:
-        raise ValueError(f"Missing SMTP settings: {', '.join(missing)}")
-
-    return smtp_settings
-
-
-def _send_smtp_email(
-    smtp_config: dict,
-    to_address: str,
-    subject: str,
-    html_content: str,
-    text_content: str,
-) -> None:
-    """Send an email via SMTP with TLS and proper error handling."""
-    host = smtp_config["host"]
-    port = smtp_config["port"]
-    username = smtp_config["username"]
-    password = smtp_config["password"]
-    from_address = smtp_config["from_address"]
-
-    msg = EmailMessage()
-    msg["From"] = from_address
-    msg["To"] = to_address
-    msg["Subject"] = subject
-    msg.set_content(text_content)
-    msg.add_alternative(html_content, subtype="html")
-
-    try:
-        logger.info("Attempting to connect to SMTP server: %s:%s", host, port)
-        server = smtplib.SMTP(host, port, timeout=30)
-        server.ehlo()
-        logger.info("Starting TLS...")
-        server.starttls()
-        server.ehlo()
-        logger.info("Authenticating...")
-        server.login(username, password)
-        logger.info("Sending email to %s...", to_address)
-        # send_message raises SMTPRecipientsRefused if any recipient is rejected
-        server.send_message(msg)
-        server.quit()
-        logger.info("Email successfully sent to %s", to_address)
-    except smtplib.SMTPRecipientsRefused as e:
-        logger.error("SMTP recipients refused for %s: %s", to_address, e.recipients)
-        raise SmtpEmailError(f"SMTP recipients refused: {e.recipients}") from e
-    except Exception as e:
-        logger.error("SMTP error sending email to %s: %s", to_address, str(e))
-        raise SmtpEmailError(f"Failed to send email: {e}") from e
 
 
 def send_password_reset_otp(email: str, otp: str) -> None:
     """Send a password reset OTP email to the specified address."""
-    smtp_config = _get_settings()
-
+    expiry_minutes = settings.OTP_EXPIRE_MINUTES
     html_content = f"""
     <div style="font-family: system-ui, sans-serif; max-width: 600px; margin: 0 auto;
                 padding: 20px; background-color: #fff7f6; border-radius: 8px;">
@@ -139,15 +72,21 @@ def send_password_reset_otp(email: str, otp: str) -> None:
         </span>
       </div>
       <p style="color: #637064; font-size: 14px; line-height: 1.5;">
-        This code will expire in 5 minutes.
+        This code will expire in {expiry_minutes} minutes.
+      </p>
+      <p style="color: #637064; font-size: 13px; line-height: 1.5;">
+        If you didn't request a password reset, you can safely ignore this email.
       </p>
     </div>
     """
 
-    text_content = f"Your password reset code is: {otp}. This code will expire in 5 minutes."
+    text_content = (
+        f"Your password reset code is: {otp}."
+        f" This code will expire in {expiry_minutes} minutes."
+        " If you didn't request a password reset, you can safely ignore this email."
+    )
 
-    _send_smtp_email(
-        smtp_config=smtp_config,
+    get_email_service().send_email(
         to_address=email,
         subject="FarmMate AI — Your Password Reset Code",
         html_content=html_content,
@@ -157,7 +96,6 @@ def send_password_reset_otp(email: str, otp: str) -> None:
 
 def send_password_changed_notification(email: str, changed_at: Optional[datetime] = None) -> None:
     """Send a password change confirmation email."""
-    smtp_config = _get_settings()
     if changed_at is None:
         changed_at = datetime.now(timezone.utc)
     formatted_time = changed_at.strftime("%B %d, %Y at %I:%M %p UTC")
@@ -169,8 +107,7 @@ def send_password_changed_notification(email: str, changed_at: Optional[datetime
     """
     text_content = f"Your password has been successfully changed on {formatted_time}."
 
-    _send_smtp_email(
-        smtp_config=smtp_config,
+    get_email_service().send_email(
         to_address=email,
         subject="FarmMate AI — Your Password Has Been Changed",
         html_content=html_content,
@@ -208,10 +145,10 @@ def forgot_password(email: str, db) -> dict:
     challenge = PasswordResetChallengeRepository(db).create_challenge(str(user.id), otp)
     try:
         send_password_reset_otp(normalized_email, otp)
-    except SmtpEmailError as e:
+    except EmailError as e:
         # ponytail: generic response preserved to avoid account enumeration;
         # failure is visible in logs only
-        logger.error("SMTP submission failed for user lookup %s: %s", user.id, str(e))
+        logger.error("Email submission failed for user lookup %s: %s", user.id, str(e))
 
     return {
         "status": "sent",

@@ -1,7 +1,28 @@
+import os
 from typing import Literal
 
+from dotenv import load_dotenv
 from pydantic import Field, SecretStr
+from pydantic import field_validator, model_validator, ValidationInfo
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# ============================================================
+# ENVIRONMENT FILE PRELOAD
+#
+# Real environment variables always win over dotenv files
+# (load_dotenv never overrides an existing os.environ entry).
+#
+# For APP_ENV=test, `.env.test` is loaded first so its values
+# take precedence over the shared `.env`; the shared `.env`
+# then fills in anything the test file does not set.
+# ============================================================
+
+_app_env = os.environ.get("APP_ENV", "development")
+
+if _app_env == "test":
+    load_dotenv(".env.test")
+load_dotenv(".env")
 
 
 class Settings(BaseSettings):
@@ -16,6 +37,7 @@ class Settings(BaseSettings):
         "development",
         "testing",
         "staging",
+        "test",
         "production",
     ] = "development"
 
@@ -28,6 +50,51 @@ class Settings(BaseSettings):
     # ==========================
 
     DATABASE_URL: str
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _reject_production_db_in_test(
+        cls,
+        value: str,
+        info: ValidationInfo,
+    ) -> str:
+        # Hard guard: the local test environment must never be able
+        # to reach the production Supabase host, even if someone
+        # copies the production DATABASE_URL into .env.test.
+        if info.data.get("APP_ENV") == "test":
+            lowered = value.lower()
+            if "pooler.supabase.com" in lowered:
+                raise ValueError(
+                    "DATABASE_URL points at the production Supabase host; "
+                    "refusing to connect from APP_ENV=test."
+                )
+        return value
+
+    @model_validator(mode="after")
+    def _enforce_email_isolation_and_production_validation(self):
+        # Hard guard: test environments can never send real external
+        # email, even if EMAIL_PROVIDER=brevo is accidentally configured.
+        if self.APP_ENV in ("test", "testing"):
+            self.EMAIL_PROVIDER = "disabled"
+
+        # Production startup validation: fail fast if the configured
+        # provider is missing its required settings.
+        if self.APP_ENV == "production":
+            if self.EMAIL_PROVIDER == "brevo":
+                if not self.BREVO_API_KEY or not self.BREVO_API_KEY.get_secret_value():
+                    raise ValueError(
+                        "EMAIL_PROVIDER=brevo requires BREVO_API_KEY in production."
+                    )
+                if not self.EMAIL_FROM:
+                    raise ValueError(
+                        "EMAIL_PROVIDER=brevo requires EMAIL_FROM in production."
+                    )
+            elif self.EMAIL_PROVIDER == "smtp":
+                if not all([self.SMTP_HOST, self.SMTP_PORT, self.SMTP_USER, self.SMTP_PASS, self.SMTP_FROM]):
+                    raise ValueError(
+                        "EMAIL_PROVIDER=smtp requires the SMTP_* settings in production."
+                    )
+        return self
 
     # ==========================
     # JWT
@@ -82,18 +149,38 @@ class Settings(BaseSettings):
     # SMTP
     # ==========================
 
-    SMTP_HOST: str
-    SMTP_PORT: int
-    SMTP_USER: str
-    SMTP_PASS: str
-    SMTP_FROM: str
+    # Set to false in local test environments to guarantee that no
+    # real email is ever sent from test runs.
+    SMTP_ENABLED: bool = True
+
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int | None = None
+    SMTP_USER: str | None = None
+    SMTP_PASS: str | None = None
+    SMTP_FROM: str | None = None
+
+    # ==========================
+    # Email
+    # ==========================
+
+    EMAIL_PROVIDER: Literal["brevo", "smtp", "disabled"] = "brevo"
+    BREVO_API_KEY: SecretStr | None = None
+    EMAIL_FROM: str | None = None
+    EMAIL_FROM_NAME: str = "FarmMate AI"
+    EMAIL_TIMEOUT_SECONDS: float = 10.0
+
+    # Minutes a password-reset OTP stays valid; shared by the
+    # challenge repository and the OTP email template.
+    OTP_EXPIRE_MINUTES: int = 5
 
     # ==========================
     # Environment configuration
     # ==========================
 
+    # Dotenv files are preloaded above (app-env aware); real
+    # environment variables set by the shell/scripts/Render are
+    # read here with the highest priority.
     model_config = SettingsConfigDict(
-        env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -101,6 +188,17 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.APP_ENV == "development"
+
+    @property
+    def is_local_test(self) -> bool:
+        # Local interactive testing environment (Flutter Web + local
+        # FastAPI + separate test database). Distinct from "testing",
+        # which is used by the automated pytest suite.
+        return self.APP_ENV == "test"
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV == "production"
 
 
 settings = Settings()
