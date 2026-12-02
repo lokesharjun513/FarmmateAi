@@ -160,11 +160,24 @@ class WeatherService:
         )
 
         # ------------------------------------------------------
-        # 6. Return response
+        # 6. Provider location + last updated (WeatherAPI fields)
+        # ------------------------------------------------------
+
+        provider_location = self._build_provider_location(api_location)
+
+        last_updated = self._parse_last_updated(
+            current.get("last_updated"),
+            api_location.get("tz_id"),
+        )
+
+        # ------------------------------------------------------
+        # 7. Return response
         # ------------------------------------------------------
 
         return CurrentWeatherResponse(
             location=resolved_location,
+            provider_location=provider_location,
+            last_updated=last_updated,
             latitude=latitude,
             longitude=longitude,
             temperature=temperature,
@@ -195,6 +208,41 @@ class WeatherService:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return int(round(float(value)))
         return None
+
+    @staticmethod
+    def _build_provider_location(api_location: dict) -> str | None:
+        """Compose the provider's own place name (name, region, country)."""
+        if not api_location:
+            return None
+
+        parts = []
+        for key in ("name", "region", "country"):
+            value = api_location.get(key)
+            if isinstance(value, str) and value.strip():
+                parts.append(value.strip())
+
+        return ", ".join(parts) if parts else None
+
+    @staticmethod
+    def _parse_last_updated(
+        last_updated: str | None,
+        tz_id: str | None,
+    ) -> datetime | None:
+        """Parse WeatherAPI's 'YYYY-MM-DD HH:MM' last_updated into an aware
+        datetime using the location's IANA timezone; None if missing."""
+        if not last_updated or not tz_id:
+            return None
+
+        try:
+            naive = datetime.strptime(
+                str(last_updated).strip(),
+                "%Y-%m-%d %H:%M",
+            )
+            tz = ZoneInfo(str(tz_id))
+        except (TypeError, ValueError, ZoneInfoNotFoundError):
+            return None
+
+        return naive.replace(tzinfo=tz)
 
     @staticmethod
     def _parse_astro_time(

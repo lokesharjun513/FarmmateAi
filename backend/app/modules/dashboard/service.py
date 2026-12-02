@@ -312,6 +312,12 @@ class DashboardService:
             condition="Unavailable",
             rain_probability=None,
             is_available=False,
+            location_label=(
+                f"{farm.village}, {farm.district}"
+                if farm.village or farm.district
+                else None
+            ),
+            has_coordinates=False,
         )
 
         if (
@@ -348,6 +354,10 @@ class DashboardService:
                     else None
                 ),
                 is_available=True,
+                location_label=weather.location,
+                provider_location=weather.provider_location,
+                last_updated=weather.last_updated,
+                has_coordinates=True,
             )
 
         except Exception:
@@ -826,6 +836,17 @@ class DashboardService:
                 mandal=farm.mandal,
                 district=farm.district,
                 state=farm.state,
+
+                latitude=(
+                    float(farm.latitude)
+                    if farm.latitude is not None
+                    else None
+                ),
+                longitude=(
+                    float(farm.longitude)
+                    if farm.longitude is not None
+                    else None
+                ),
 
                 soil_type=farm.soil_type,
 

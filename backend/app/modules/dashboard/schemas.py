@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -30,6 +32,9 @@ class FarmCard(BaseModel):
     mandal: str
     district: str
     state: str
+
+    latitude: float | None = None
+    longitude: float | None = None
 
     soil_type: str | None = None
 
@@ -131,6 +136,18 @@ class WeatherCard(BaseModel):
     rain_probability: int | None = None
 
     is_available: bool = True
+
+    # Human-readable label of the location the weather is for.
+    location_label: str | None = None
+
+    # Place name reported by the weather provider itself.
+    provider_location: str | None = None
+
+    # When the provider last observed the conditions (ISO 8601).
+    last_updated: datetime | None = None
+
+    # True when the farm had saved coordinates to fetch weather for.
+    has_coordinates: bool = False
 
 
 # ============================================================
