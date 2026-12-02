@@ -1,5 +1,7 @@
 import os
 
-os.environ["AI_API_URL"] = "https://ai.example.test/v1"
-os.environ["AI_API_KEY"] = "test-api-key"
-os.environ["AI_MODEL"] = "test-model"
+# Every pytest run targets the testing environment so that email
+# delivery is forced to "disabled" (see Settings._enforce_email_isolation)
+# and no real external email can ever be sent from test runs. An
+# externally-set APP_ENV (e.g. CI) is respected.
+os.environ.setdefault("APP_ENV", "testing")

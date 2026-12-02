@@ -3,6 +3,7 @@ __pycache__/
 
 .venv/
 .env
+.env.test
 
 # Firebase Admin service account credentials
 firebase-service-account*.json

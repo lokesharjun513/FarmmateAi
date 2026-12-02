@@ -21,6 +21,11 @@ class UserRepository:
         user_id: UUID,
     ) -> User | None:
 
+        # JWT sub claims carry user ids as strings; normalize so the
+        # query binds a UUID (required by both PG and SQLite dialects).
+        if isinstance(user_id, str):
+            user_id = UUID(user_id)
+
         statement = (
             select(User)
             .where(User.id == user_id)

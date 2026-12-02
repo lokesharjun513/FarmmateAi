@@ -16,6 +16,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
 from app.modules.password_reset.models import PasswordResetChallenge, hash_otp
 
 RESEND_COOLDOWN_SECONDS = 60
@@ -73,7 +74,7 @@ class PasswordResetChallengeRepository:
                     is_revoked=0,
                     verification_attempts=0,
                     created_at=datetime.now(timezone.utc),
-                    expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+                    expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.OTP_EXPIRE_MINUTES),
                     resend_cooldown_until=cooldown_until,
                 )
                 .returning(PasswordResetChallenge.id)

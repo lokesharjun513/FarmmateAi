@@ -122,9 +122,20 @@ class PasswordResetChallenge(Base):
         comment="Whether the challenge has been explicitly revoked",
     )
 
+    @staticmethod
+    def _as_utc(value: datetime) -> datetime:
+        """Normalize a DB-read timestamp to an aware UTC datetime.
+
+        SQLite returns naive datetimes even for DateTime(timezone=True)
+        columns; PostgreSQL returns aware ones.
+        """
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
     def is_expired(self) -> bool:
         """Check if the challenge has expired based on UTC timestamps."""
-        return datetime.now(timezone.utc) > self.expires_at
+        return datetime.now(timezone.utc) > self._as_utc(self.expires_at)
 
     def can_verify(self) -> bool:
         """Check if the challenge can still be verified.
@@ -153,7 +164,7 @@ class PasswordResetChallenge(Base):
             return False
         if self.resend_cooldown_until is None:
             return True
-        return datetime.now(timezone.utc) > self.resend_cooldown_until
+        return datetime.now(timezone.utc) > self._as_utc(self.resend_cooldown_until)
 
     def record_attempt(self) -> None:
         """Atomically increment the verification attempt count."""

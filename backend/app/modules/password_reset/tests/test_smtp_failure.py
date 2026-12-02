@@ -14,8 +14,8 @@ from app.modules.password_reset.models import (
     hash_otp,
     verify_otp,
 )
+from app.core.email import EmailError
 from app.modules.password_reset.service import (
-    SmtpEmailError,
     forgot_password,
 )
 
@@ -65,7 +65,7 @@ def test_forgot_password_returns_generic_status_when_smtp_fails():
         ) as mock_repo_cls,
         patch(
             "app.modules.password_reset.service.send_password_reset_otp",
-            side_effect=SmtpEmailError("boom"),
+            side_effect=EmailError("boom"),
         ),
     ):
         mock_user_repo_cls.return_value.get_by_email.return_value = fake_user
