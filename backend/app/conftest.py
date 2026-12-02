@@ -15,6 +15,13 @@ from app.database.base import Base
 # externally-set APP_ENV (e.g. CI) is respected.
 os.environ.setdefault("APP_ENV", "testing")
 
+# Hard guard: ensure the testing environment never accidentally loads
+# the production DATABASE_URL from .env.  The remote-DB validator in
+# config.py will reject any remote host in testing mode, but setting
+# the env var here makes Settings() load a safe value regardless of
+# what the developer's .env contains.
+os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+
 
 # ============================================================
 # IMPORT ALL MODELS

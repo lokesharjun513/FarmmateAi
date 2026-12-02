@@ -1,5 +1,6 @@
 import os
 from typing import Literal
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from pydantic import Field, SecretStr
@@ -58,16 +59,46 @@ class Settings(BaseSettings):
         value: str,
         info: ValidationInfo,
     ) -> str:
-        # Hard guard: the local test environment must never be able
-        # to reach the production Supabase host, even if someone
-        # copies the production DATABASE_URL into .env.test.
-        if info.data.get("APP_ENV") == "test":
-            lowered = value.lower()
-            if "pooler.supabase.com" in lowered:
-                raise ValueError(
-                    "DATABASE_URL points at the production Supabase host; "
-                    "refusing to connect from APP_ENV=test."
-                )
+        env = info.data.get("APP_ENV", "development")
+        if env not in ("test", "testing"):
+            return value
+
+        lowered = value.lower().strip()
+
+        # Always reject the known production Supabase endpoint.
+        if "pooler.supabase.com" in lowered:
+            raise ValueError(
+                "DATABASE_URL points at the production Supabase host; "
+                "refusing to connect from APP_ENV={}.".format(env)
+            )
+
+        # Fail-closed: reject any remote host in test/testing mode.
+        # Parsing (not prefix-matching) is essential — the URL may carry
+        # credentials before the host, e.g.
+        #   postgresql+psycopg://user:pass@localhost:5432/db
+        # Allowed (no network, or loopback only):
+        #   sqlite:///:memory:   sqlite:///path
+        #   postgresql://localhost[:port]/db   (+127.0.0.1, +driver prefix)
+        #   unix:/path/to/socket
+        # Everything else (Supabase regional hosts, AWS, Neon, Railway,
+        # Render, ...) is rejected.
+        try:
+            hostname = (urlparse(value).hostname or "").lower()
+        except ValueError:
+            hostname = ""
+
+        is_loopback = hostname in ("localhost", "127.0.0.1", "::1") or hostname.startswith("127.")
+        is_sqlite = lowered.startswith("sqlite")
+        is_unix_socket = lowered.startswith("unix:")
+
+        if not is_loopback and not is_sqlite and not is_unix_socket and hostname:
+            raise ValueError(
+                "APP_ENV={} refuses to connect to a remote database. "
+                "Use a local/isolated database or sqlite:///:memory:. "
+                "Current DATABASE_URL: {}"
+                .format(env, value[: max(len(value) - 10, 0)] + "...")
+            )
+
         return value
 
     @model_validator(mode="after")

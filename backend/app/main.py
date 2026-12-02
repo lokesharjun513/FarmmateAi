@@ -43,7 +43,11 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS.split(",") if settings.ALLOWED_ORIGINS else [],
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+" if settings.is_development else None,
+    allow_origin_regex=(
+        r"http://(localhost|127\.0\.0\.1):\d+"
+        if (settings.is_development or settings.is_local_test)
+        else None
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

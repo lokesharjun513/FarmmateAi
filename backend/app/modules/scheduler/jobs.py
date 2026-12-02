@@ -2,6 +2,7 @@ import logging
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from app.core.config import settings
 from app.database.session import SessionLocal
 
 from app.modules.activity.repository import ActivityRepository
@@ -58,6 +59,12 @@ def start_scheduler():
     #
 
     if scheduler.running:
+        return
+
+    # The local test environment must never run background jobs
+    # against its database (or emit notifications/weather calls).
+    if settings.is_local_test:
+        logger.info("Scheduler disabled in the local test environment.")
         return
 
     #

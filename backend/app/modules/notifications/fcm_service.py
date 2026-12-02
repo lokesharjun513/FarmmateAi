@@ -105,7 +105,15 @@ def send_push_notification(
 
     clean_fids = [fid.strip() for fid in fids if fid.strip()]
 
-    if not clean_fids or not _initialize_firebase():
+    if not clean_fids:
+        return []
+
+    # Never deliver real device pushes from the local test environment,
+    # even if Firebase credentials are present in the environment.
+    if settings.is_local_test:
+        return []
+
+    if not _initialize_firebase():
         return []
 
     stale_fids: list[str] = []
