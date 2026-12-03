@@ -40,6 +40,9 @@ services:
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_KEY_PATH
         sync: false
+      # WeatherAPI.com forecast API key (required for weather feature)
+      - key: WEATHERAPI_API_KEY
+        sync: false
 
 # All secrets are declared as Render secret env vars (sync: false) so they are
 # prompted at deploy time and never stored in this file.
@@ -53,3 +56,4 @@ services:
 #                       — SMTP for password-reset emails
 #   ALLOWED_ORIGINS     — comma-separated production web origins (e.g. https://farmmate.example.com)
 #   FIREBASE_SERVICE_ACCOUNT_KEY_PATH — optional, path to mounted service account
+#   WEATHERAPI_API_KEY — WeatherAPI.com key for the weather feature
