@@ -240,59 +240,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('switching the primary farm refetches weather for new coordinates', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(390, 1200)
-      ..devicePixelRatio = 1;
-    addTearDown(() {
+  testWidgets(
+    'switching the primary farm refetches weather for new coordinates',
+    (tester) async {
       tester.view
-        ..resetPhysicalSize()
-        ..resetDevicePixelRatio();
-    });
+        ..physicalSize = const Size(390, 1200)
+        ..devicePixelRatio = 1;
+      addTearDown(() {
+        tester.view
+          ..resetPhysicalSize()
+          ..resetDevicePixelRatio();
+      });
 
-    final dashboardRepository = FakeDashboardRepository(
-      dashboard: testDashboard(weatherAvailable: false),
-    );
-    final farmRepository = _MutableFarmRepository([_farmA, _farmB]);
-    final weatherRepository = _RecordingWeatherRepository();
+      final dashboardRepository = FakeDashboardRepository(
+        dashboard: testDashboard(weatherAvailable: false),
+      );
+      final farmRepository = _MutableFarmRepository([_farmA, _farmB]);
+      final weatherRepository = _RecordingWeatherRepository();
 
-    await tester.pumpWidget(
-      _buildShell(
-        farmRepository: farmRepository,
-        weatherRepository: weatherRepository,
-        dashboardRepository: dashboardRepository,
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _buildShell(
+          farmRepository: farmRepository,
+          weatherRepository: weatherRepository,
+          dashboardRepository: dashboardRepository,
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(weatherRepository.calls, 1);
-    expect(weatherRepository.lastLatitude, _farmA.latitude);
+      expect(weatherRepository.calls, 1);
+      expect(weatherRepository.lastLatitude, _farmA.latitude);
 
-    // Go to the Farm tab, expand the second farm card, and make its
-    // set-primary button visible before tapping.
-    await tester.tap(find.text('Farm'));
-    await tester.pumpAndSettle();
+      // Go to the Farm tab, expand the second farm card, and make its
+      // set-primary button visible before tapping.
+      await tester.tap(find.text('Farm'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('farm_card_toggle_farm-b')));
-    await tester.pumpAndSettle();
-    
-    await tester.ensureVisible(find.byKey(const Key('farm_set_primary_farm-b')));
-    await tester.tap(find.byKey(const Key('farm_set_primary_farm-b')));
-    await tester.pumpAndSettle();
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('farm_card_toggle_farm-b')));
+      await tester.pumpAndSettle();
 
-    expect(weatherRepository.calls, 2);
-    expect(weatherRepository.lastLatitude, _farmB.latitude);
-    expect(weatherRepository.lastLongitude, _farmB.longitude);
-    expect(tester.takeException(), isNull);
+      await tester.ensureVisible(
+        find.byKey(const Key('farm_set_primary_farm-b')),
+      );
+      await tester.tap(find.byKey(const Key('farm_set_primary_farm-b')));
+      await tester.pumpAndSettle();
+      await tester.pumpAndSettle();
 
-    // Back to Home: no exception, no extra requests.
-    await tester.tap(find.text('Home'));
-    await tester.pumpAndSettle();
+      expect(weatherRepository.calls, 2);
+      expect(weatherRepository.lastLatitude, _farmB.latitude);
+      expect(weatherRepository.lastLongitude, _farmB.longitude);
+      expect(tester.takeException(), isNull);
 
-    expect(weatherRepository.calls, 2);
-    expect(tester.takeException(), isNull);
-  });
+      // Back to Home: no exception, no extra requests.
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+
+      expect(weatherRepository.calls, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
