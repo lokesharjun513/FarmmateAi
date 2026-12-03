@@ -45,7 +45,7 @@ class AddFarmScreen extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 560),
                   child: AddFarmForm(
                     repository: repository,
-                    initialLocation: initialLocation,
+                    initialLocation: initialLocation?.toFarmLocationData(),
                     successActionLabel: 'Go to dashboard',
                     onContinue: (_) {
                       Navigator.of(context).pop(true);

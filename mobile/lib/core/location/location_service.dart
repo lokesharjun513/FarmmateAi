@@ -124,43 +124,12 @@ class LocationService {
         if (placemarks.isNotEmpty) {
           final place = placemarks.first;
 
-          // ----------------------------------------------------
-          // STATE
-          // ----------------------------------------------------
-
           state = _clean(place.administrativeArea);
-
-          // ----------------------------------------------------
-          // DISTRICT
-          // ----------------------------------------------------
-
           district = _clean(place.subAdministrativeArea);
-
-          // ----------------------------------------------------
-          // MANDAL / TALUK
-          // ----------------------------------------------------
-
           mandal = _clean(place.subLocality);
-
-          // ----------------------------------------------------
-          // VILLAGE / LOCALITY
-          // ----------------------------------------------------
-
           village = _clean(place.locality);
 
-          // ----------------------------------------------------
-          // FALLBACK VALUES
-          // ----------------------------------------------------
-          //
-          // Different geocoding providers may return
-          // locality/subLocality differently.
-          //
-          // If village is missing, use subLocality.
-          // If mandal is missing, use locality.
-          // ----------------------------------------------------
-
           village ??= _clean(place.subLocality);
-
           mandal ??= _clean(place.locality);
 
           debugPrint('Reverse geocoding result:');
@@ -169,13 +138,8 @@ class LocationService {
           debugPrint('Mandal: $mandal');
           debugPrint('Village: $village');
         }
-      } catch (e) {
-        // ------------------------------------------------------
-        // GPS coordinates are still valid even when
-        // reverse geocoding fails.
-        // ------------------------------------------------------
-
-        debugPrint('Reverse geocoding failed: $e');
+      } catch (e, stackTrace) {
+        debugPrint('Reverse geocoding failed: $e\n$stackTrace');
       }
 
       // --------------------------------------------------------

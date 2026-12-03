@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
-import '../../../weather/location_service.dart';
+import '../../../../core/location/location_service.dart' as core_location;
 import '../../data/farm_repository.dart';
 import '../../data/models/farm_model.dart';
+import 'farm_location_picker.dart';
 
 class AddFarmForm extends StatefulWidget {
   const AddFarmForm({
@@ -19,7 +20,7 @@ class AddFarmForm extends StatefulWidget {
   });
 
   final ValueChanged<FarmModel> onContinue;
-  final LocationData? initialLocation;
+  final core_location.FarmLocationData? initialLocation;
   final FarmRepository? repository;
   final String successActionLabel;
   final bool isPrimary;
@@ -88,6 +89,55 @@ class _AddFarmFormState extends State<AddFarmForm> {
     _landAreaController.dispose();
     _soilTypeController.dispose();
     super.dispose();
+  }
+
+  /// Location field summary: the human-readable address when picked,
+  /// falling back to raw coordinates once a point is chosen.
+  String get _locationSummary {
+    if (_latitude == null || _longitude == null) {
+      return 'Tap to pick location';
+    }
+
+    final parts = [
+      _villageController.text.trim(),
+      _mandalController.text.trim(),
+      _districtController.text.trim(),
+      _stateController.text.trim(),
+    ].where((part) => part.isNotEmpty);
+
+    if (parts.isEmpty) {
+      return 'Lat: ${_latitude!.toStringAsFixed(4)}, '
+          'Lon: ${_longitude!.toStringAsFixed(4)}';
+    }
+
+    return parts.join(', ');
+  }
+
+  Future<void> _openLocationPicker() async {
+    final location = await FarmLocationPicker.open(
+      context,
+      initialLocation: _latitude != null && _longitude != null
+          ? core_location.FarmLocationData(
+              latitude: _latitude!,
+              longitude: _longitude!,
+              state: _stateController.text,
+              district: _districtController.text,
+              mandal: _mandalController.text,
+              village: _villageController.text,
+            )
+          : null,
+    );
+
+    if (location != null) {
+      setState(() {
+        _latitude = location.latitude;
+        _longitude = location.longitude;
+        _stateController.text = location.state ?? '';
+        _districtController.text = location.district ?? '';
+        _mandalController.text = location.mandal ?? '';
+        _villageController.text = location.village ?? '';
+      });
+    }
   }
 
   Future<void> _submit() async {
@@ -204,6 +254,28 @@ class _AddFarmFormState extends State<AddFarmForm> {
               title: 'Farm details',
               child: Column(
                 children: [
+                  InkWell(
+                    onTap: _openLocationPicker,
+                    child: InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'Location *',
+                        hintText: 'Tap to pick on map',
+                        helperText: 'Address fields below can be edited if needed.',
+                        suffixIcon: Icon(Icons.map_outlined),
+                      ),
+                      child: Text(
+                        _locationSummary,
+                        style: TextStyle(
+                          color: (_latitude != null && _longitude != null)
+                              ? AppColors.textPrimary
+                              : AppColors.textHint,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 13),
+
                   TextFormField(
                     key: const Key('farm_name_field'),
                     controller: _farmNameController,

@@ -44,6 +44,8 @@ dependencies:
   geocoding: 4.0.0
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
+  flutter_map: ^8.2.2
+  latlong2: ^0.9.1
 
 dev_dependencies:
   flutter_test:
