@@ -235,6 +235,61 @@ async def test_get_current_weather_calls_providers_with_coordinates():
 
 
 @pytest.mark.asyncio
+async def test_get_current_weather_prefers_caller_location():
+    """A caller-supplied location (e.g. the farm's saved village/district)
+    wins over the reverse-geocoded name."""
+
+    weather_provider = MockWeatherProvider(
+        make_payload()
+    )
+
+    service = WeatherService(
+        weather_provider=weather_provider,
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    result = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+        location="Peddavadugur, Kurnool",
+    )).data
+
+    assert result.location == "Peddavadugur, Kurnool"
+
+    # The reverse-geocoder is not even consulted when the caller
+    # supplies a location.
+    assert service.location_provider.called_with is None
+
+
+@pytest.mark.asyncio
+async def test_get_current_weather_ignores_placeholder_location():
+    """Placeholder labels (mobile fallbacks) still fall back to
+    reverse geocoding."""
+
+    weather_provider = MockWeatherProvider(
+        make_payload()
+    )
+
+    location_provider = MockLocationProvider()
+
+    service = WeatherService(
+        weather_provider=weather_provider,
+        location_provider=location_provider,
+        cache=WeatherCache(),
+    )
+
+    result = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+        location="Current Location",
+    )).data
+
+    assert result.location == "Nellore, Andhra Pradesh"
+    assert location_provider.called_with == (14.4426, 79.9865)
+
+
+@pytest.mark.asyncio
 async def test_get_current_weather_uses_provider_name_when_geocode_degraded():
 
     weather_provider = MockWeatherProvider(

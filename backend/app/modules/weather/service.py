@@ -86,10 +86,21 @@ class WeatherService:
         # 1. Resolve actual location
         # ------------------------------------------------------
 
-        resolved_location = await self.location_provider.get_location_name(
-            latitude=latitude,
-            longitude=longitude,
-        )
+        # Prefer the caller-supplied location (e.g. the farm's saved
+        # village/district) — it reflects where the user actually is
+        # and keeps the shown location consistent with the farm
+        # record. Only fall back to Nominatim reverse geocoding when
+        # the caller gave nothing usable.
+        if location and location.strip() and location.strip() not in (
+            "Current Location",
+            "Unknown Location",
+        ):
+            resolved_location = location.strip()
+        else:
+            resolved_location = await self.location_provider.get_location_name(
+                latitude=latitude,
+                longitude=longitude,
+            )
 
         # ------------------------------------------------------
         # 2. Get weather
@@ -242,7 +253,16 @@ class WeatherService:
         except (TypeError, ValueError, ZoneInfoNotFoundError):
             return None
 
-        return naive.replace(tzinfo=tz)
+        # Explicitly construct a timezone-aware datetime so Pydantic always
+        # serialises it with the correct UTC offset (e.g. +05:30 for IST).
+        return datetime(
+            naive.year,
+            naive.month,
+            naive.day,
+            naive.hour,
+            naive.minute,
+            tzinfo=tz,
+        )
 
     @staticmethod
     def _parse_astro_time(
@@ -255,21 +275,32 @@ class WeatherService:
             return None
 
         try:
-            date_part = datetime.strptime(
+            parsed_date = datetime.strptime(
                 str(date_str),
                 "%Y-%m-%d",
-            ).date()
+            )
 
-            time_part = datetime.strptime(
+            parsed_time = datetime.strptime(
                 str(time_str).strip(),
                 "%I:%M %p",
-            ).time()
+            )
 
             tz = ZoneInfo(str(tz_id))
         except (TypeError, ValueError, ZoneInfoNotFoundError):
             return None
 
-        return datetime.combine(date_part, time_part, tzinfo=tz)
+        # Explicitly construct a timezone-aware datetime so Pydantic always
+        # serialises it with the correct UTC offset. datetime.combine()
+        # does NOT produce a truly aware datetime from a naive time, so we
+        # build the aware datetime directly using ZoneInfo.
+        return datetime(
+            parsed_date.year,
+            parsed_date.month,
+            parsed_date.day,
+            parsed_time.hour,
+            parsed_time.minute,
+            tzinfo=tz,
+        )
 
     async def get_weather_recommendation(
         self,
