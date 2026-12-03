@@ -218,20 +218,31 @@ class NominatimClient {
     final state = take('state');
     final district = take('state_district') ?? take('county') ?? take('district');
 
-    // Mandal/tehsil/taluk — Nominatim rarely exposes "mandal", so
-    // fall back through progressively coarser units. Never guess.
-    final mandal =
-        take('municipality') ??
-        take('township') ??
-        take('city_district') ??
-        take('suburb');
-
     final village =
         take('village') ??
         take('town') ??
         take('hamlet') ??
         take('suburb') ??
         take('city');
+
+    // Mandal/tehsil/taluk — Nominatim rarely exposes "mandal", so
+    // fall back through progressively coarser units. `county` is
+    // included because in Andhra Pradesh/Telangana it often holds the
+    // mandal while `state_district` holds the district. Never guess,
+    // and never fill the slot with a value already reported as the
+    // district, state, or village.
+    String? mandal =
+        take('municipality') ??
+        take('township') ??
+        take('city_district') ??
+        take('suburb') ??
+        take('county') ??
+        take('town');
+
+    if (mandal != null &&
+        (mandal == district || mandal == state || mandal == village)) {
+      mandal = null;
+    }
 
     return GeocodedPlace(
       latitude: lat,

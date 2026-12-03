@@ -658,11 +658,21 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
         color: AppColors.surfaceLight,
         border: const Border(top: BorderSide(color: AppColors.borderLight)),
       ),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          // Keep the panel within ~60% of the screen so short displays
+          // never overflow with the address fields + CTA visible.
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.60,
+          ),
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
           Row(
             children: [
               if (_resolvingAddress)
@@ -805,7 +815,10 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
               label: const Text('Confirm this location'),
             ),
           ),
-        ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
