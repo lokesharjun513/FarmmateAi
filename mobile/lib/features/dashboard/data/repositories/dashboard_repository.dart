@@ -1,6 +1,7 @@
 // lib/features/dashboard/data/repositories/dashboard_repository.dart
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
@@ -18,14 +19,39 @@ class DashboardRepository {
 
   Future<DashboardModel> getDashboard() async {
     try {
+      if (kDebugMode) {
+        debugPrint('[dashboard-repo] GET ${ApiConfig.dashboard} '
+            'baseUrl=${_apiClient.dio.options.baseUrl}');
+      }
+
       final response = await _apiClient.dio.get(ApiConfig.dashboard);
 
-      return _parseDashboardResponse(response.data);
+      final result = _parseDashboardResponse(response.data);
+
+      if (kDebugMode) {
+        debugPrint('[dashboard-repo] status=${response.statusCode} '
+            'weatherAvailable=${result.weather.isAvailable}');
+      }
+
+      return result;
     } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[dashboard-repo] request failed: '
+            '${_handleDioException(e)}');
+      }
+
       throw Exception(_handleDioException(e));
     } on FormatException catch (e) {
+      if (kDebugMode) {
+        debugPrint('[dashboard-repo] parse failed: ${e.message}');
+      }
+
       throw Exception(e.message);
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[dashboard-repo] unexpected error: $e');
+      }
+
       if (e is Exception) {
         rethrow;
       }

@@ -15,6 +15,8 @@ import '../../features/ask_fm/ask_fm_screen.dart';
 
 import '../../features/farm/presentation/screens/add_farm_screen.dart';
 
+import '../../features/weather/presentation/screens/weather_detail_screen.dart';
+
 import '../../features/farmer/presentation/screens/edit_profile_screen.dart';
 
 import '../../features/onboarding/screens/post_login_onboarding_screen.dart';
@@ -47,6 +49,8 @@ GoRouter createRouter(AuthProvider authProvider) {
           location == '/password-changed';
 
       final isOnboarding = location == '/onboarding';
+
+      final isWeather = location == '/weather';
 
       final isDashboard = location == '/dashboard';
       final isEditProfile = location == '/edit-profile';
@@ -110,6 +114,10 @@ GoRouter createRouter(AuthProvider authProvider) {
       // ========================================================
       // FARMER PROFILE EXISTS
       // ========================================================
+
+      if (isWeather) {
+        return null;
+      }
 
       if (isDashboard) {
         return null;
@@ -229,6 +237,16 @@ GoRouter createRouter(AuthProvider authProvider) {
         path: '/ask-fm',
         builder: (context, state) {
           return const AskFMScreen();
+        },
+      ),
+
+      // ========================================================
+      // WEATHER DETAILS
+      // ========================================================
+      GoRoute(
+        path: '/weather',
+        builder: (context, state) {
+          return const WeatherDetailScreen();
         },
       ),
 

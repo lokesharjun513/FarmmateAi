@@ -83,4 +83,43 @@ void main() {
       );
     });
   });
+
+  group('ApiConfig.resolveBaseUrl', () {
+    test('production environment pins the production backend', () {
+      expect(
+        ApiConfig.resolveBaseUrl('production', ''),
+        'https://farmate-ai-api.onrender.com/api/v1',
+      );
+    });
+
+    test('production environment ignores a localhost API_BASE_URL', () {
+      expect(
+        ApiConfig.resolveBaseUrl('production', 'http://localhost:8000'),
+        'https://farmate-ai-api.onrender.com/api/v1',
+      );
+    });
+
+    test('production environment ignores a test-server API_BASE_URL', () {
+      expect(
+        ApiConfig.resolveBaseUrl('production', 'http://192.168.1.5:8000'),
+        'https://farmate-ai-api.onrender.com/api/v1',
+      );
+    });
+
+    test('test environment honors a LAN API_BASE_URL with one /api/v1', () {
+      final url = ApiConfig.resolveBaseUrl('test', 'http://192.168.1.10:8000');
+      expect(url, 'http://192.168.1.10:8000/api/v1');
+      expect(
+        'api/v1'.allMatches(url).length,
+        1,
+        reason: 'The /api/v1 prefix must appear exactly once',
+      );
+    });
+
+    test('test environment falls back to the local default', () {
+      final url = ApiConfig.resolveBaseUrl('test', '');
+      expect(url.startsWith('http://'), isTrue);
+      expect(url.endsWith('/api/v1'), isTrue);
+    });
+  });
 }

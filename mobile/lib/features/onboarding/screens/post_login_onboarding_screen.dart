@@ -1019,7 +1019,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   Widget _buildFarmFormStep() {
     return AddFarmForm(
       repository: widget.farmRepository,
-      initialLocation: _locationData,
+      initialLocation: _locationData?.toFarmLocationData(),
       successActionLabel: 'Go to dashboard',
       onContinue: _finishOnboardingWithFarm,
     );

@@ -8,6 +8,10 @@ import 'package:mobile/features/dashboard/data/models/dashboard_model.dart';
 import 'package:mobile/features/dashboard/data/repositories/dashboard_repository.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_tab.dart';
 import 'package:mobile/features/dashboard/providers/dashboard_provider.dart';
+import 'package:mobile/features/weather/data/models/weather_model.dart';
+import 'package:mobile/features/weather/data/models/weather_repository.dart';
+import 'package:mobile/features/weather/location_service.dart';
+import 'package:mobile/features/weather/providers/weather_provider.dart';
 import 'package:provider/provider.dart';
 
 class FakeDashboardRepository extends DashboardRepository {
@@ -32,6 +36,47 @@ class FakeDashboardRepository extends DashboardRepository {
 
     return dashboard!;
   }
+}
+
+class FakeLocationService extends LocationService {
+  FakeLocationService(this._location);
+
+  final LocationData? _location;
+
+  int calls = 0;
+
+  @override
+  Future<LocationData?> getCurrentLocation() async {
+    calls++;
+    return _location;
+  }
+}
+
+class FakeWeatherRepository extends WeatherRepository {
+  FakeWeatherRepository(this._handler);
+
+  final Future<CurrentWeatherModel> Function() _handler;
+
+  int calls = 0;
+
+  @override
+  Future<CurrentWeatherModel> getCurrentWeather({
+    required double latitude,
+    required double longitude,
+    required String location,
+  }) {
+    calls++;
+    return _handler();
+  }
+}
+
+WeatherProvider defaultWeatherProvider() {
+  return WeatherProvider(
+    weatherRepository: FakeWeatherRepository(
+      () async => throw Exception('unused'),
+    ),
+    locationService: FakeLocationService(null),
+  );
 }
 
 DashboardModel testDashboard({
@@ -139,7 +184,11 @@ Widget buildHomeApp({
   VoidCallback? onOpenProfile,
   VoidCallback? onOpenFarms,
   double textScale = 1,
+  WeatherProvider? weatherProvider,
 }) {
+  final effectiveWeatherProvider = weatherProvider ?? defaultWeatherProvider();
+  addTearDown(effectiveWeatherProvider.dispose);
+
   final router = GoRouter(
     routes: [
       GoRoute(
@@ -164,9 +213,11 @@ Widget buildHomeApp({
 
   addTearDown(router.dispose);
 
-  return ChangeNotifierProvider<DashboardProvider>.value(
-    value: provider,
-    child: MaterialApp.router(
+  return ChangeNotifierProvider<WeatherProvider>.value(
+    value: effectiveWeatherProvider,
+    child: ChangeNotifierProvider<DashboardProvider>.value(
+      value: provider,
+      child: MaterialApp.router(
       theme: AppTheme.lightTheme,
       routerConfig: router,
       builder: (context, child) {
@@ -177,6 +228,7 @@ Widget buildHomeApp({
           child: child!,
         );
       },
+      ),
     ),
   );
 }
@@ -405,7 +457,7 @@ void main() {
     expect(profileTapped, isTrue);
   });
 
-  testWidgets('weather unavailable state is honest and refreshable', (
+  testWidgets('weather unavailable state is honest and retries the fallback', (
     tester,
   ) async {
     setPhoneSize(tester);
@@ -417,7 +469,16 @@ void main() {
     addTearDown(provider.dispose);
     await provider.refreshDashboard();
 
-    await tester.pumpWidget(buildHomeApp(provider: provider));
+    final locationService = FakeLocationService(null);
+    final weatherProvider = WeatherProvider(
+      weatherRepository: FakeWeatherRepository(
+        () async => throw Exception('unused'),
+      ),
+      locationService: locationService,
+    );
+    await tester.pumpWidget(
+      buildHomeApp(provider: provider, weatherProvider: weatherProvider),
+    );
     await tester.pumpAndSettle();
 
     await scrollTo(tester, find.text('Weather unavailable'));
@@ -425,10 +486,18 @@ void main() {
     expect(find.text('Weather unavailable'), findsOneWidget);
     expect(find.text('31°'), findsNothing);
 
+    // The fallback attempt runs once, then reports the missing
+    // location permission.
+    expect(locationService.calls, 1);
+
     await tester.tap(find.byKey(const Key('home_weather_refresh_button')));
     await tester.pumpAndSettle();
 
-    expect(repository.calls, 2);
+    // Retry targets the weather fallback (device location), not
+    // another dashboard fetch.
+    expect(locationService.calls, 2);
+    expect(repository.calls, 1);
+    expect(find.text('Weather unavailable'), findsOneWidget);
   });
 
   testWidgets('advisor unavailable state is honest and retryable', (

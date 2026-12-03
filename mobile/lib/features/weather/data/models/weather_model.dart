@@ -3,6 +3,12 @@ class CurrentWeatherModel {
   final double latitude;
   final double longitude;
 
+  /// Place name reported by the weather provider itself.
+  final String? providerLocation;
+
+  /// When the provider last observed the conditions.
+  final DateTime? lastUpdated;
+
   final double temperature;
   final bool hasTemperature;
   final double? feelsLike;
@@ -24,6 +30,8 @@ class CurrentWeatherModel {
     required this.location,
     required this.latitude,
     required this.longitude,
+    this.providerLocation,
+    this.lastUpdated,
     required this.temperature,
     required this.hasTemperature,
     this.feelsLike,
@@ -47,6 +55,8 @@ class CurrentWeatherModel {
       location: json['location']?.toString() ?? 'Unknown location',
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
+      providerLocation: _toNullableString(json['provider_location']),
+      lastUpdated: _toDateTime(json['last_updated']),
       temperature: temperature ?? 0,
       hasTemperature: temperature != null,
       feelsLike: _toNullableDouble(json['feels_like']),
@@ -110,5 +120,15 @@ class CurrentWeatherModel {
     }
 
     return DateTime.tryParse(value.toString());
+  }
+
+  static String? _toNullableString(dynamic value) {
+    if (value == null) {
+      return null;
+    }
+
+    final text = value.toString().trim();
+
+    return text.isEmpty ? null : text;
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../core/location/location_service.dart' as core_location;
+
 /// ============================================================
 /// LOCATION DATA
 /// ============================================================
@@ -40,6 +42,21 @@ LocationData(
   village: $village,
 )
 ''';
+  }
+}
+
+/// Converts a weather [LocationData] to the farm-specific
+/// [core_location.FarmLocationData] used by farm screens.
+extension LocationDataToFarmLocationData on LocationData {
+  core_location.FarmLocationData toFarmLocationData() {
+    return core_location.FarmLocationData(
+      latitude: latitude,
+      longitude: longitude,
+      state: state,
+      district: district,
+      mandal: mandal,
+      village: village,
+    );
   }
 }
 
@@ -170,52 +187,29 @@ class LocationService {
     String? district;
     String? mandal;
     String? village;
-
     String locationName = 'Current Location';
 
     try {
-      final placemarks = await placemarkFromCoordinates(latitude, longitude);
+      final placemarks = await placemarkFromCoordinates(
+        latitude,
+        longitude,
+      );
 
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
 
-        // ------------------------------------------------------
-        // STATE
-        // ------------------------------------------------------
-
         state = _clean(place.administrativeArea);
-
-        // ------------------------------------------------------
-        // DISTRICT
-        // ------------------------------------------------------
-
         district = _clean(place.subAdministrativeArea);
-
-        // ------------------------------------------------------
-        // MANDAL / TALUK
-        // ------------------------------------------------------
-
         mandal = _firstAvailable([
           place.subLocality,
           place.locality,
           place.subAdministrativeArea,
         ]);
-
-        // ------------------------------------------------------
-        // VILLAGE / LOCALITY
-        // ------------------------------------------------------
-
         village = _firstAvailable([
           place.thoroughfare,
           place.subLocality,
           place.locality,
         ]);
-
-        // ------------------------------------------------------
-        // LOCATION NAME
-        // ------------------------------------------------------
-
-        //final placeName = _clean(place.name);
 
         final parts = <String?>[
           _clean(place.name),
@@ -228,9 +222,8 @@ class LocationService {
           locationName = parts.join(', ');
         }
       }
-    } catch (_) {
-      // Keep GPS coordinates even if reverse
-      // geocoding fails.
+    } catch (e) {
+      debugPrint('Reverse geocoding failed: $e');
     }
 
     return LocationData(

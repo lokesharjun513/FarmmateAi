@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -5,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../data/models/dashboard_model.dart';
 import '../../providers/dashboard_provider.dart';
+import '../../../weather/data/models/weather_model.dart';
+import '../../../weather/providers/weather_provider.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({
@@ -12,11 +15,18 @@ class HomeTab extends StatefulWidget {
     this.onOpenProfile,
     this.onOpenFarms,
     this.onFarmCreated,
+    this.weatherProvider,
   });
 
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenFarms;
   final VoidCallback? onFarmCreated;
+
+  /// Optional injected weather provider used as a fallback data
+  /// source when the dashboard's aggregated weather card is
+  /// unavailable (e.g. the farm has no stored coordinates).
+  /// Defaults to the app-wide [WeatherProvider] from context.
+  final WeatherProvider? weatherProvider;
 
   @override
   State<HomeTab> createState() => _HomeTabState();
@@ -71,6 +81,9 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final dashboardProvider = context.watch<DashboardProvider>();
     final dashboard = dashboardProvider.dashboard;
+
+    final weatherProvider =
+        widget.weatherProvider ?? context.watch<WeatherProvider>();
 
     if (dashboardProvider.isInitialLoading) {
       return const _DashboardLoadingView();
@@ -130,6 +143,7 @@ class _HomeTabState extends State<HomeTab> {
                   weather: dashboard.weather,
                   isRefreshing: dashboardProvider.isRefreshing,
                   onRefresh: dashboardProvider.refreshDashboard,
+                  weatherProvider: weatherProvider,
                 ),
 
                 const SizedBox(height: _sectionGap),
@@ -596,140 +610,246 @@ class _FarmFact extends StatelessWidget {
   }
 }
 
-class _WeatherCard extends StatelessWidget {
+class _WeatherCard extends StatefulWidget {
   const _WeatherCard({
     required this.weather,
     required this.isRefreshing,
     required this.onRefresh,
+    this.weatherProvider,
   });
 
   final WeatherDashboard weather;
   final bool isRefreshing;
   final Future<void> Function() onRefresh;
 
+  /// Optional source for a device-location weather fallback. When
+  /// null the unavailable card keeps its previous behavior (dashboard
+  /// refresh only).
+  final WeatherProvider? weatherProvider;
+
   @override
-  Widget build(BuildContext context) {
-    if (!weather.isAvailable) {
-      return _SurfaceCard(
-        child: Row(
-          children: [
-            const _IconTile(
-              icon: Icons.cloud_off_rounded,
-              color: AppColors.textSecondary,
-            ),
+  State<_WeatherCard> createState() => _WeatherCardState();
+}
 
-            const SizedBox(width: 12),
+class _WeatherCardState extends State<_WeatherCard> {
+  /// Guards the one-shot fallback request so a rebuild cannot fire
+  /// duplicate location/weather fetches.
+  bool _requestedFallback = false;
 
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Weather unavailable',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeRequestFallback();
+    });
+  }
 
-                  SizedBox(height: 3),
+  void _maybeRequestFallback() {
+    final provider = widget.weatherProvider;
 
-                  Text(
-                    'Current conditions are not available right now.',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(width: 8),
-
-            IconButton(
-              key: const Key('home_weather_refresh_button'),
-              onPressed: isRefreshing
-                  ? null
-                  : () {
-                      onRefresh();
-                    },
-              tooltip: 'Refresh weather',
-              icon: isRefreshing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.primary,
-                      ),
-                    )
-                  : const Icon(
-                      Icons.refresh_rounded,
-                      color: AppColors.primary,
-                      size: 21,
-                    ),
-            ),
-          ],
-        ),
-      );
+    if (provider == null || _requestedFallback) {
+      return;
     }
 
-    final metrics = <Widget>[
-      _WeatherMetric(
-        icon: Icons.water_drop_outlined,
-        label: 'Humidity',
-        value: weather.humidityLabel,
-      ),
-      if (weather.hasRainProbability)
-        _WeatherMetric(
-          icon: Icons.umbrella_outlined,
-          label: 'Rain',
-          value: weather.rainProbabilityLabel,
-        ),
-    ];
+    // Dashboard weather is available: no fallback needed.
+    if (widget.weather.isAvailable) {
+      return;
+    }
 
+    // Already has data, has a request in flight, or a previous attempt
+    // failed (retry is manual from the card's refresh button).
+    if (provider.hasWeather || provider.isLoading || provider.errorMessage != null) {
+      return;
+    }
+
+    _requestedFallback = true;
+
+    if (kDebugMode) {
+      debugPrint('[home-weather] dashboard weather unavailable; '
+          'requesting device-location fallback');
+    }
+
+    provider.loadCurrentWeather();
+  }
+
+  void _handleRetry() {
+    final provider = widget.weatherProvider;
+
+    if (provider != null) {
+      _requestedFallback = true;
+      provider.loadCurrentWeather();
+      return;
+    }
+
+    widget.onRefresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final weather = widget.weather;
+
+    // 1. Dashboard weather is available: show it as-is.
+    if (weather.isAvailable) {
+      return _buildContent(_DisplayWeather.fromDashboard(weather));
+    }
+
+    final provider = widget.weatherProvider;
+
+    // 2. No fallback source: keep the honest unavailable card.
+    if (provider == null) {
+      return _buildUnavailableCard();
+    }
+
+    // 3. Fallback source: follow its state so loading -> data
+    // transitions rebuild the card.
+    return ListenableBuilder(
+      listenable: provider,
+      builder: (context, _) {
+        if (provider.hasWeather) {
+          return _buildContent(_DisplayWeather.fromCurrent(provider.weather!));
+        }
+
+        return _buildUnavailableCard();
+      },
+    );
+  }
+
+  Widget _buildUnavailableCard() {
     return _SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              _IconTile(icon: _weatherIcon(weather.condition)),
+          const _IconTile(
+            icon: Icons.cloud_off_rounded,
+            color: AppColors.textSecondary,
+          ),
 
-              const SizedBox(width: 12),
+          const SizedBox(width: 12),
 
-              const Expanded(
-                child: Text(
-                  'Weather',
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Weather unavailable',
                   style: TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-              ),
 
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'NOW',
+                SizedBox(height: 3),
+
+                Text(
+                  'Current conditions are not available right now.',
                   style: TextStyle(
                     color: AppColors.textSecondary,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
+                    fontSize: 11.5,
+                    height: 1.35,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+
+          const SizedBox(width: 8),
+
+          IconButton(
+            key: const Key('home_weather_refresh_button'),
+            onPressed: widget.isRefreshing
+                ? null
+                : () {
+                    _handleRetry();
+                  },
+            tooltip: 'Refresh weather',
+            icon: widget.isRefreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : const Icon(
+                    Icons.refresh_rounded,
+                    color: AppColors.primary,
+                    size: 21,
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContent(_DisplayWeather weather) {
+    final metrics = <Widget>[
+      _WeatherMetric(
+        icon: Icons.water_drop_outlined,
+        label: 'Humidity',
+        value: '${weather.humidity}%',
+      ),
+      if (weather.rainProbability != null)
+        _WeatherMetric(
+          icon: Icons.umbrella_outlined,
+          label: 'Rain',
+          value: '${weather.rainProbability}%',
+        ),
+    ];
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('home_weather_card_tap'),
+        borderRadius: BorderRadius.circular(22),
+        onTap: () => context.push('/weather'),
+        child: _SurfaceCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                _IconTile(icon: _weatherIcon(weather.condition)),
+
+                const SizedBox(width: 12),
+
+                const Expanded(
+                  child: Text(
+                    'Weather',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text(
+                    'NOW',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 4),
+
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 17,
+                  color: AppColors.textHint,
+                ),
+              ],
+            ),
 
           const SizedBox(height: 16),
 
@@ -771,7 +891,44 @@ class _WeatherCard extends StatelessWidget {
             Wrap(spacing: 8, runSpacing: 8, children: metrics),
           ],
         ],
+        ),
+        ),
       ),
+    );
+  }
+}
+
+/// Normalized weather values for the card, sourced either from the
+/// dashboard aggregate (`WeatherDashboard`) or from the device-location
+/// fallback (`CurrentWeatherModel`).
+class _DisplayWeather {
+  const _DisplayWeather({
+    required this.temperature,
+    required this.humidity,
+    required this.condition,
+    required this.rainProbability,
+  });
+
+  final double temperature;
+  final int humidity;
+  final String condition;
+  final int? rainProbability;
+
+  factory _DisplayWeather.fromDashboard(WeatherDashboard weather) {
+    return _DisplayWeather(
+      temperature: weather.temperature,
+      humidity: weather.humidity,
+      condition: weather.condition,
+      rainProbability: weather.rainProbability,
+    );
+  }
+
+  factory _DisplayWeather.fromCurrent(CurrentWeatherModel weather) {
+    return _DisplayWeather(
+      temperature: weather.temperature,
+      humidity: weather.humidity ?? 0,
+      condition: weather.weatherCondition,
+      rainProbability: weather.rainProbability,
     );
   }
 }
@@ -1673,6 +1830,17 @@ class _QuickActionsSection extends StatelessWidget {
                         provider.refreshDashboard();
                       },
                 showProgress: provider.isRefreshing,
+              ),
+            ),
+
+            const SizedBox(width: 10),
+
+            Expanded(
+              child: _QuickAction(
+                key: const Key('home_quick_weather'),
+                icon: Icons.cloud_outlined,
+                label: 'Weather',
+                onTap: () => context.push('/weather'),
               ),
             ),
           ],

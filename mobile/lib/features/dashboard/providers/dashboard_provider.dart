@@ -74,6 +74,11 @@ class DashboardProvider extends ChangeNotifier {
     // Clear the previous error when starting a new request.
     _errorMessage = null;
 
+    if (kDebugMode) {
+      debugPrint('[dashboard-provider] loadDashboard start '
+          'forceRefresh=$forceRefresh hasLoaded=$_hasLoaded');
+    }
+
     notifyListeners();
 
     try {
@@ -90,12 +95,21 @@ class DashboardProvider extends ChangeNotifier {
       _lastUpdated = DateTime.now();
 
       _errorMessage = null;
+
+      if (kDebugMode) {
+        debugPrint('[dashboard-provider] dashboard loaded '
+            'weatherAvailable=${result.weather.isAvailable}');
+      }
     } catch (error) {
       // --------------------------------------------------------
       // FAILURE
       // --------------------------------------------------------
 
       _errorMessage = _cleanError(error);
+
+      if (kDebugMode) {
+        debugPrint('[dashboard-provider] load failed: $_errorMessage');
+      }
 
       // --------------------------------------------------------
       // IMPORTANT:

@@ -386,12 +386,28 @@ class WeatherDashboard {
 
   final bool isAvailable;
 
+  /// Human-readable label of the location the weather is for.
+  final String? locationLabel;
+
+  /// Place name reported by the weather provider itself.
+  final String? providerLocation;
+
+  /// When the provider last observed the conditions.
+  final DateTime? lastUpdated;
+
+  /// True when the farm had saved coordinates.
+  final bool hasCoordinates;
+
   const WeatherDashboard({
     required this.temperature,
     required this.humidity,
     required this.condition,
     required this.rainProbability,
     required this.isAvailable,
+    this.locationLabel,
+    this.providerLocation,
+    this.lastUpdated,
+    this.hasCoordinates = false,
   });
 
   factory WeatherDashboard.fromJson(Map<String, dynamic> json) {
@@ -418,6 +434,14 @@ class WeatherDashboard {
       isAvailable: availability is bool
           ? availability && hasUsableWeather
           : hasUsableWeather,
+
+      locationLabel: _nullableString(json['location_label']),
+
+      providerLocation: _nullableString(json['provider_location']),
+
+      lastUpdated: _toDateTime(json['last_updated']),
+
+      hasCoordinates: json['has_coordinates'] == true,
     );
   }
 
@@ -800,6 +824,14 @@ String? _nullableString(dynamic value) {
   }
 
   return text;
+}
+
+DateTime? _toDateTime(dynamic value) {
+  if (value == null) {
+    return null;
+  }
+
+  return DateTime.tryParse(value.toString());
 }
 
 String _formatEnum(String value) {

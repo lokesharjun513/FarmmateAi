@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -5,18 +7,62 @@ import 'package:provider/provider.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../ask_fm/ask_fm_screen.dart';
 import '../../../auth/providers/auth_provider.dart';
+import '../../../crops/data/crop_repository.dart';
 import '../../../crops/presentation/screens/crops_tab.dart';
 import '../../../crops/providers/crop_provider.dart';
+import '../../../farm/data/farm_repository.dart';
 import '../../../farm/data/models/farm_model.dart';
 import '../../../farm/presentation/screens/farm_tab.dart';
 import '../../../farm/providers/farm_provider.dart';
+import '../../../weather/data/models/weather_repository.dart';
+import '../../../weather/location_service.dart';
+import '../../../weather/providers/weather_provider.dart';
 
 import '../../data/repositories/dashboard_repository.dart';
 import '../../providers/dashboard_provider.dart';
 import 'home_tab.dart';
 
+/// Primary farm coordinates for weather, if the farm has saved them.
+WeatherFarmLocation? _farmWeatherLocation(FarmProvider farmProvider) {
+  final farms = farmProvider.farms;
+
+  if (farms.isEmpty) {
+    return null;
+  }
+
+  final primary = farms.where((farm) => farm.isPrimary).firstOrNull;
+  final target = primary ?? farms.first;
+
+  final latitude = target.latitude;
+  final longitude = target.longitude;
+
+  if (latitude == null || longitude == null) {
+    return null;
+  }
+
+  return WeatherFarmLocation(
+    latitude: latitude,
+    longitude: longitude,
+    label: target.locationLabel,
+  );
+}
+
 class MainShellScreen extends StatelessWidget {
-  const MainShellScreen({super.key});
+  const MainShellScreen({
+    super.key,
+    this.dashboardRepository,
+    this.farmRepository,
+    this.cropRepository,
+    this.weatherRepository,
+    this.locationService,
+  });
+
+  /// Injectables for tests; production uses the real repositories.
+  final DashboardRepository? dashboardRepository;
+  final FarmRepository? farmRepository;
+  final CropRepository? cropRepository;
+  final WeatherRepository? weatherRepository;
+  final LocationService? locationService;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +71,7 @@ class MainShellScreen extends StatelessWidget {
         ChangeNotifierProvider<DashboardProvider>(
           create: (_) {
             final provider = DashboardProvider(
-              repository: DashboardRepository(),
+              repository: dashboardRepository ?? DashboardRepository(),
             );
 
             provider.loadDashboard();
@@ -35,7 +81,7 @@ class MainShellScreen extends StatelessWidget {
         ),
         ChangeNotifierProvider<FarmProvider>(
           create: (_) {
-            final provider = FarmProvider();
+            final provider = FarmProvider(repository: farmRepository);
 
             provider.loadFarms();
 
@@ -44,12 +90,29 @@ class MainShellScreen extends StatelessWidget {
         ),
         ChangeNotifierProvider<CropProvider>(
           create: (_) {
-            final provider = CropProvider();
+            final provider = CropProvider(
+              repository: cropRepository,
+              farmRepository: farmRepository,
+            );
 
             provider.loadCrops();
 
             return provider;
           },
+        ),
+        ChangeNotifierProvider<WeatherProvider>(
+          create: (ctx) => WeatherProvider(
+            weatherRepository: weatherRepository,
+            locationService: locationService,
+            farmLocationResolver: () async {
+              // Resolve the sibling FarmProvider via the provider's own
+              // creation context (which sits below the MultiProvider),
+              // NOT the shell widget's context — a lookup from the
+              // widget context walks upward and can never see the
+              // providers created here.
+              return _farmWeatherLocation(ctx.read<FarmProvider>());
+            },
+          ),
         ),
       ],
       child: const _MainShellContent(),
@@ -71,20 +134,31 @@ class _MainShellContent extends StatefulWidget {
 class _MainShellContentState extends State<_MainShellContent> {
   int _currentIndex = 0;
 
-  late final List<Widget> _screens = [
-    HomeTab(
-      onOpenProfile: () => _selectTab(4),
-      onOpenFarms: () => _selectTab(1),
-      onFarmCreated: _refreshFarmList,
-    ),
-    FarmTab(
-      onFarmCreated: _handleFarmCreated,
-      onPrimaryChanged: _handleFarmCreated,
-    ),
-    const _AskFmTab(),
-    const CropsTab(),
-    const _ProfileTab(),
-  ];
+  late final List<Widget> _screens;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // The shell's WeatherProvider is injected into HomeTab so the
+    // device-location fallback (used when the dashboard has no
+    // weather) resolves farms through the shell's provider wiring.
+    _screens = [
+      HomeTab(
+        onOpenProfile: () => _selectTab(4),
+        onOpenFarms: () => _selectTab(1),
+        onFarmCreated: _refreshFarmList,
+        weatherProvider: context.read<WeatherProvider>(),
+      ),
+      FarmTab(
+        onFarmCreated: _handleFarmCreated,
+        onPrimaryChanged: _handleFarmCreated,
+      ),
+      const _AskFmTab(),
+      const CropsTab(),
+      const _ProfileTab(),
+    ];
+  }
 
   void _selectTab(int index) {
     if (_currentIndex == index) {
@@ -99,11 +173,13 @@ class _MainShellContentState extends State<_MainShellContent> {
   void _refreshFarmList() {
     context.read<FarmProvider>().refreshFarms();
     context.read<CropProvider>().refreshCrops();
+    context.read<WeatherProvider>().reloadForFarmSwitch();
   }
 
   void _handleFarmCreated(FarmModel farm) {
     context.read<DashboardProvider>().refreshDashboard();
     context.read<CropProvider>().refreshCrops();
+    context.read<WeatherProvider>().reloadForFarmSwitch();
   }
 
   static const List<_NavigationItem> _navigationItems = [
