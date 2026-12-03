@@ -169,7 +169,7 @@ class _WeatherDetailContent extends StatelessWidget {
       children: [
         _buildHeroSection(context),
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           child: Column(
             children: [
               _buildLocationSection(context),
@@ -179,7 +179,6 @@ class _WeatherDetailContent extends StatelessWidget {
               _buildSunSection(context),
               const SizedBox(height: 12),
               _buildSourceSection(context),
-              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -191,69 +190,48 @@ class _WeatherDetailContent extends StatelessWidget {
     final condition = weather.weatherCondition;
     final icon = _detailIcon(condition);
     final gradientColors = _conditionGradient(condition);
+    final animate = !MediaQuery.disableAnimationsOf(context);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(22, 24, 22, 26),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
             gradientColors[0],
-            gradientColors[1].withValues(alpha: 0.7),
+            gradientColors[1],
           ],
         ),
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: gradientColors[0].withValues(alpha: 0.28),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
       child: Column(
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 64, color: Colors.white.withValues(alpha: 0.9)),
-              const Spacer(),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${weather.temperature.round()}°',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 64,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -2,
-                      height: 1,
-                    ),
-                  ),
-                  Text(
-                    'Feels like ${weather.feelsLike?.round() ?? weather.temperature.round()}°C',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  condition,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
+                  color: Colors.white.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 30, color: Colors.white),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -276,13 +254,70 @@ class _WeatherDetailContent extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      condition,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Feels like '
+                      '${weather.feelsLike?.round() ?? weather.temperature.round()}°C',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TweenAnimationBuilder<double>(
+                tween: Tween(
+                  begin: 0,
+                  end: weather.temperature.roundToDouble(),
+                ),
+                duration: Duration(milliseconds: animate ? 700 : 0),
+                curve: Curves.easeOutCubic,
+                builder: (context, value, _) => Text(
+                  '${value.round()}°',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 64,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -2,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
   Widget _buildLocationSection(BuildContext context) {
-    final location = weather.providerLocation;
+    // Primary label is the resolved location (prefers the farm's saved
+    // address when one was supplied); the weather provider's own place
+    // name is shown below when it differs.
+    final location = weather.location;
+    final providerLocation = weather.providerLocation;
+    final showProvider = providerLocation != null &&
+        providerLocation.trim().isNotEmpty &&
+        providerLocation.trim() != location.trim();
     final hasCoords = weather.latitude != 0 || weather.longitude != 0;
 
     return _DetailCard(
@@ -296,7 +331,7 @@ class _WeatherDetailContent extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  location ?? 'Unknown location',
+                  location.trim().isEmpty ? 'Unknown location' : location,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 14,
@@ -306,6 +341,19 @@ class _WeatherDetailContent extends StatelessWidget {
               ),
             ],
           ),
+          if (showProvider) ...[
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.only(left: 26),
+              child: Text(
+                'Provider: $providerLocation',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 11.5,
+                ),
+              ),
+            ),
+          ],
           if (hasCoords) ...[
             const SizedBox(height: 10),
             const Divider(height: 1, color: AppColors.borderLight),
@@ -334,7 +382,7 @@ class _WeatherDetailContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 10),
+          padding: EdgeInsets.only(left: 2, bottom: 10),
           child: Text(
             'Measurements',
             style: TextStyle(
@@ -351,7 +399,7 @@ class _WeatherDetailContent extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 1.25,
+          childAspectRatio: 1.1,
           children: [
             _MetricTile(
               icon: Icons.water_drop_outlined,
@@ -404,7 +452,7 @@ class _WeatherDetailContent extends StatelessWidget {
                   icon: Icons.wb_sunny_rounded,
                   label: 'Sunrise',
                   time: sunrise != null ? _formatTime(sunrise) : null,
-                  color: const Color(0xFFFF9800),
+                  color: const Color(0xFFE8890C),
                 ),
               ),
               Container(
@@ -440,14 +488,37 @@ class _WeatherDetailContent extends StatelessWidget {
 
     return Column(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: 6,
-            backgroundColor: const Color(0xFF5C6BC0).withValues(alpha: 0.2),
-            color: const Color(0xFFFF9800),
-          ),
+        Stack(
+          children: [
+            // Gradient daylight track (warm → dusk).
+            Container(
+              height: 6,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(3),
+                gradient: const LinearGradient(
+                  colors: [
+                    Color(0xFFFFB74D),
+                    Color(0xFFFF9800),
+                    Color(0xFF7E57C2),
+                  ],
+                ),
+              ),
+            ),
+            // Elapsed marker over the track.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: progress,
+                child: Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(3),
+                    color: Colors.white.withValues(alpha: 0.55),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Row(
@@ -485,47 +556,38 @@ class _WeatherDetailContent extends StatelessWidget {
   Widget _buildSourceSection(BuildContext context) {
     final source = provider.sourceLabel;
 
-    return _DetailCard(
-      title: 'Data Source',
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: AppColors.primarySurface,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.cloud_outlined,
-              size: 20,
-              color: AppColors.primary,
-            ),
+          const Icon(
+            Icons.cloud_outlined,
+            size: 17,
+            color: AppColors.textSecondary,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 9),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  source,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                if (weather.lastUpdated != null)
-                  Text(
-                    'Updated ${_formatRelative(weather.lastUpdated!)}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11,
-                    ),
-                  ),
-              ],
+            child: Text(
+              source,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
+          if (weather.lastUpdated != null)
+            Text(
+              'Updated ${_formatRelative(weather.lastUpdated!)}',
+              style: const TextStyle(
+                color: AppColors.textHint,
+                fontSize: 11,
+              ),
+            ),
         ],
       ),
     );
@@ -554,11 +616,26 @@ class _WeatherDetailContent extends StatelessWidget {
     return [AppColors.primary, AppColors.primaryDark];
   }
 
+  /// Formats [dt] using the wall-clock time of its own UTC offset —
+  /// i.e. the timezone it was sent in — not the device's local timezone.
+  ///
+  /// Dart's [DateTime.hour] on an offset-bearing value returns the
+  /// *device's* local hour, so an IST sunrise (06:22+05:30) displayed on
+  /// a UTC device would read 12:52 AM. Shifting by the value's own
+  /// offset keeps the displayed time correct on any device.
   String _formatTime(DateTime dt) {
-    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final m = dt.minute.toString().padLeft(2, '0');
-    final p = dt.hour >= 12 ? 'PM' : 'AM';
+    final (h24, m) = _wallClock(dt);
+    final h = h24 % 12 == 0 ? 12 : h24 % 12;
+    final p = h24 >= 12 ? 'PM' : 'AM';
     return '$h:$m $p';
+  }
+
+  (int, String) _wallClock(DateTime dt) {
+    final utc = dt.toUtc();
+    final totalMinutes =
+        (utc.hour * 60 + utc.minute + dt.timeZoneOffset.inMinutes) % 1440;
+    final minute = (totalMinutes % 60).toString().padLeft(2, '0');
+    return (totalMinutes ~/ 60, minute);
   }
 
   String _formatRelative(DateTime dt) {
@@ -589,10 +666,10 @@ class _DetailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
       decoration: BoxDecoration(
         color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
@@ -607,7 +684,7 @@ class _DetailCard extends StatelessWidget {
               letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 13),
           child,
         ],
       ),
@@ -629,27 +706,36 @@ class _MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 16, color: AppColors.primary),
-          const SizedBox(height: 6),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: AppColors.primarySurface,
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, size: 17, color: AppColors.primary),
+          ),
+          const Spacer(),
           Text(
             value,
             style: const TextStyle(
               color: AppColors.textPrimary,
-              fontSize: 16,
+              fontSize: 16.5,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.3,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
+          const SizedBox(height: 2),
           Text(
             label,
             style: const TextStyle(

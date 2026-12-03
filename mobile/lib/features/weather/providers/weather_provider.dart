@@ -159,9 +159,7 @@ class WeatherProvider extends ChangeNotifier {
       final weather = await _weatherRepository.getCurrentWeather(
         latitude: target.latitude,
         longitude: target.longitude,
-        location: target.label.trim().isEmpty
-            ? 'Unknown Location'
-            : target.label.trim(),
+        location: _backendLocation(target.label),
       );
 
       // Stale-response guard: this fetch is no longer the latest one
@@ -202,6 +200,26 @@ class WeatherProvider extends ChangeNotifier {
         }
       }
     }
+  }
+
+  /// Normalizes the location label sent to the backend.
+  ///
+  /// The backend enforces a 100-char limit on the query param (and a
+  /// 2-char minimum), so long farm addresses must be clamped here —
+  /// otherwise the request would be rejected with a 422 validation
+  /// error and weather would fail entirely.
+  static String _backendLocation(String label) {
+    final trimmed = label.trim();
+
+    if (trimmed.isEmpty) {
+      return 'Unknown Location';
+    }
+
+    if (trimmed.length <= 100) {
+      return trimmed;
+    }
+
+    return trimmed.substring(0, 100);
   }
 
   /// Sets the fallback manual location used when farm coordinates and

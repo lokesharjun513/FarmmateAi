@@ -890,12 +890,65 @@ class _WeatherCardState extends State<_WeatherCard> {
 
             Wrap(spacing: 8, runSpacing: 8, children: metrics),
           ],
+
+          if (weather.locationLabel != null || weather.lastUpdated != null) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (weather.locationLabel != null) ...[
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.place_outlined,
+                          size: 13,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            weather.locationLabel!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                const Spacer(),
+                if (weather.lastUpdated != null)
+                  Text(
+                    'Updated ${_relativeTime(weather.lastUpdated!)}',
+                    style: const TextStyle(
+                      color: AppColors.textHint,
+                      fontSize: 10.5,
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
         ),
         ),
       ),
     );
   }
+}
+
+String _relativeTime(DateTime dt) {
+  final diff = DateTime.now().difference(dt);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24) return '${diff.inHours}h ago';
+  return '${diff.inDays}d ago';
 }
 
 /// Normalized weather values for the card, sourced either from the
@@ -907,6 +960,8 @@ class _DisplayWeather {
     required this.humidity,
     required this.condition,
     required this.rainProbability,
+    this.locationLabel,
+    this.lastUpdated,
   });
 
   final double temperature;
@@ -914,12 +969,20 @@ class _DisplayWeather {
   final String condition;
   final int? rainProbability;
 
+  /// Where this weather is for (farm address or device location).
+  final String? locationLabel;
+
+  /// When the provider last observed the conditions.
+  final DateTime? lastUpdated;
+
   factory _DisplayWeather.fromDashboard(WeatherDashboard weather) {
     return _DisplayWeather(
       temperature: weather.temperature,
       humidity: weather.humidity,
       condition: weather.condition,
       rainProbability: weather.rainProbability,
+      locationLabel: weather.locationLabel ?? weather.providerLocation,
+      lastUpdated: weather.lastUpdated,
     );
   }
 
@@ -929,6 +992,8 @@ class _DisplayWeather {
       humidity: weather.humidity ?? 0,
       condition: weather.weatherCondition,
       rainProbability: weather.rainProbability,
+      locationLabel: weather.location,
+      lastUpdated: weather.lastUpdated,
     );
   }
 }
@@ -1919,15 +1984,24 @@ class _UpdatedLabel extends StatelessWidget {
 
   final DateTime lastUpdated;
 
+  /// Formats [dt] using the wall-clock time of its own UTC offset,
+  /// not the device's local timezone (same fix as weather_detail_screen).
+  String _formatTime(DateTime dt) {
+    final utc = dt.toUtc();
+    final totalMinutes =
+        (utc.hour * 60 + utc.minute + dt.timeZoneOffset.inMinutes) % 1440;
+    final h24 = totalMinutes ~/ 60;
+    final minute = (totalMinutes % 60).toString().padLeft(2, '0');
+    final h = h24 % 12 == 0 ? 12 : h24 % 12;
+    final period = h24 >= 12 ? 'PM' : 'AM';
+    return '$h:$minute $period';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hour = lastUpdated.hour % 12 == 0 ? 12 : lastUpdated.hour % 12;
-    final minute = lastUpdated.minute.toString().padLeft(2, '0');
-    final period = lastUpdated.hour >= 12 ? 'PM' : 'AM';
-
     return Center(
       child: Text(
-        'Last updated $hour:$minute $period',
+        'Last updated ${_formatTime(lastUpdated)}',
         style: const TextStyle(
           color: AppColors.textHint,
           fontSize: 10,
