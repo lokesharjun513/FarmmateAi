@@ -10,6 +10,7 @@ from app.modules.advisor.schemas import (
 )
 from app.modules.advisor.service import AdvisorService
 from app.modules.ai_engine.context import AIContext
+from app.modules.weather.service import WeatherResult
 from app.shared.exceptions import ValidationError
 
 
@@ -183,7 +184,9 @@ class MockWeatherService:
             }
         )
 
-        return self.weather
+        return WeatherResult(
+            data=self.weather,
+        )
 
 
 class MockAdvisorPlanner:

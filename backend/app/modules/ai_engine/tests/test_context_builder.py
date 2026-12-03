@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from app.modules.ai_engine.context_builder import AIContextBuilder
+from app.modules.weather.service import WeatherResult
 
 # ============================================================
 # MOCKS
@@ -74,7 +75,9 @@ class FakeWeatherService:
 
             raise self.error
 
-        return self.weather
+        return WeatherResult(
+            data=self.weather,
+        )
 
 
 def create_farm(**overrides):
