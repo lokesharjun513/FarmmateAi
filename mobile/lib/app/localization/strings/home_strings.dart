@@ -52,6 +52,13 @@ const Map<String, Map<String, String>> homeStrings = {
     'farmMateAdvice': 'FarmMate advice',
     'adviceUnavailableSummary':
         'FarmMate AI could not generate advice for your crop right now.',
+    'advisorNoFarmTitle': 'Add a farm to get AI advice',
+    'advisorNoFarmBody':
+        'Your daily advice uses your primary farm and its active crop.',
+    'advisorNoCropTitle': 'Add a crop to get AI advice',
+    'advisorNoCropBody':
+        'Start a crop season to receive personalized guidance.',
+    'advisorLoading': 'Preparing your advice…',
     'noRecommendationNow': 'No recommendation is available right now.',
     'readyToGrow': 'Ready to grow?',
     'addCropHint': "Add your crop. We'll guide you from sowing to harvest.",
@@ -204,6 +211,12 @@ const Map<String, Map<String, String>> homeStrings = {
     'farmMateAdvice': 'FarmMate సలహా',
     'adviceUnavailableSummary':
         'FarmMate AI ఇప్పుడు మీ పంటకు సలహా ఇవ్వలేకపోయింది.',
+    'advisorNoFarmTitle': 'AI సలహా కోసం పొలం జోడించండి',
+    'advisorNoFarmBody':
+        'మీ రోజువారీ సలహా మీ ప్రధాన పొలం మరియు సక్రియ పంటపై ఆధారపడుతుంది.',
+    'advisorNoCropTitle': 'AI సలహా కోసం పంట జోడించండి',
+    'advisorNoCropBody': 'వ్యక్తిగత మార్గదర్శనం కోసం పంట సీజన్ ప్రారంభించండి.',
+    'advisorLoading': 'మీ సలహా సిద్ధమవుతోంది…',
     'noRecommendationNow': 'ఇప్పుడు ఏ సిఫార్సు అందుబాటులో లేదు.',
     'readyToGrow': 'పండించడానికి సిద్ధమా?',
     'addCropHint':
@@ -354,6 +367,12 @@ const Map<String, Map<String, String>> homeStrings = {
     'farmMateAdvice': 'FarmMate सलाह',
     'adviceUnavailableSummary':
         'FarmMate AI अभी आपकी फसल के लिए सलाह नहीं बना सका।',
+    'advisorNoFarmTitle': 'AI सलाह के लिए खेत जोड़ें',
+    'advisorNoFarmBody':
+        'आपकी दैनिक सलाह आपके प्राथमिक खेत और सक्रिय फसल पर आधारित है।',
+    'advisorNoCropTitle': 'AI सलाह के लिए फसल जोड़ें',
+    'advisorNoCropBody': 'व्यक्तिगत मार्गदर्शन के लिए फसल सीज़न शुरू करें।',
+    'advisorLoading': 'आपकी सलाह तैयार हो रही है…',
     'noRecommendationNow': 'अभी कोई सिफ़ारिश उपलब्ध नहीं है।',
     'readyToGrow': 'उगाने के लिए तैयार?',
     'addCropHint': 'अपनी फसल जोड़ें। बुवाई से कटाई तक हम मार्गदर्शन करेंगे।',

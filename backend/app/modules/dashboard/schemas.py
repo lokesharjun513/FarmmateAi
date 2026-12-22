@@ -169,6 +169,11 @@ class AdvisorCard(BaseModel):
 
     available: bool = True
 
+    # Machine-readable context reason when advice is unavailable:
+    # no_farm | no_active_crop | farm_location_required |
+    # farm_timezone_required | unavailable. None when advice is available.
+    reason: str | None = None
+
 
 # ============================================================
 # ACTIVITY

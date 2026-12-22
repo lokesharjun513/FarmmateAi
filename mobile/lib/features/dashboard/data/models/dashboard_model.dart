@@ -587,10 +587,15 @@ class AdvisorDashboard {
 
   final bool isAvailable;
 
+  /// Context reason when unavailable: no_farm, no_active_crop,
+  /// farm_location_required, farm_timezone_required or unavailable.
+  final String? reason;
+
   const AdvisorDashboard({
     required this.summary,
     required this.priority,
     required this.isAvailable,
+    this.reason,
   });
 
   factory AdvisorDashboard.fromJson(Map<String, dynamic> json) {
@@ -611,6 +616,10 @@ class AdvisorDashboard {
           : 'LOW',
 
       isAvailable: availability is bool ? availability : hasUsableSummary,
+
+      reason: json['reason']?.toString().trim().isNotEmpty == true
+          ? json['reason'].toString().trim()
+          : null,
     );
   }
 

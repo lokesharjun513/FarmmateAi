@@ -10,6 +10,7 @@ import '../../../auth/providers/auth_provider.dart';
 import '../../../notifications/presentation/screens/notification_preferences_screen.dart';
 import '../../../notifications/providers/notification_provider.dart';
 import '../../../tasks/providers/task_provider.dart';
+import '../../../../shared/widgets/app_version_label.dart';
 
 /// Profile and settings hub.
 ///
@@ -54,7 +55,7 @@ class ProfileTabScreen extends StatelessWidget {
                   l10n.t('profile'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 20,
+                    fontSize: 22,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                   ),
@@ -133,7 +134,18 @@ class ProfileTabScreen extends StatelessWidget {
                   icon: Icons.info_outline_rounded,
                   color: colors.textSecondary,
                   title: l10n.t('aboutApp'),
-                  subtitle: l10n.t('versionLabel', {'value': '1.0.0'}),
+                  subtitle: '',
+                  subtitleWidget: AppVersionLabel(
+                    builder: (context, value) => Text(
+                      l10n.t('versionLabel', {'value': value}),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                   onTap: () => _notYet(context, l10n.t('aboutApp')),
                 ),
               ],
@@ -146,7 +158,7 @@ class ProfileTabScreen extends StatelessWidget {
                 'FarmMate AI',
                 style: TextStyle(
                   color: colors.textTertiary,
-                  fontSize: 11,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w500,
                   letterSpacing: 0.4,
                 ),
@@ -190,7 +202,7 @@ class ProfileTabScreen extends StatelessWidget {
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       label,
-                      style: TextStyle(color: colors.textPrimary, fontSize: 14),
+                      style: TextStyle(color: colors.textPrimary, fontSize: 16),
                     ),
                     trailing: provider.languageCode == code
                         ? Icon(Icons.check_rounded, color: colors.primaryAction)
@@ -252,7 +264,7 @@ class ProfileTabScreen extends StatelessWidget {
                         ThemeMode.dark => context.l10n.t('dark'),
                         ThemeMode.system => context.l10n.t('system'),
                       },
-                      style: TextStyle(color: colors.textPrimary, fontSize: 14),
+                      style: TextStyle(color: colors.textPrimary, fontSize: 16),
                     ),
                     subtitle: Text(
                       switch (mode) {
@@ -262,7 +274,7 @@ class ProfileTabScreen extends StatelessWidget {
                       },
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                     trailing: provider.mode == mode
@@ -330,7 +342,7 @@ class _ProfileHeader extends StatelessWidget {
               initials.isEmpty ? 'F' : initials,
               style: TextStyle(
                 color: colors.primaryAction,
-                fontSize: 21,
+                fontSize: 22,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -346,7 +358,7 @@ class _ProfileHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 19,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                   ),
@@ -354,7 +366,7 @@ class _ProfileHeader extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   mobile,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 14),
                 ),
               ],
             ),
@@ -386,7 +398,7 @@ class _SettingsSection extends StatelessWidget {
               title.toUpperCase(),
               style: TextStyle(
                 color: colors.textTertiary,
-                fontSize: 10.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.6,
               ),
@@ -420,6 +432,7 @@ class _SettingsRow extends StatelessWidget {
     required this.color,
     required this.title,
     required this.subtitle,
+    this.subtitleWidget,
     required this.onTap,
   });
 
@@ -427,6 +440,7 @@ class _SettingsRow extends StatelessWidget {
   final Color color;
   final String title;
   final String subtitle;
+  final Widget? subtitleWidget;
   final VoidCallback onTap;
 
   @override
@@ -437,17 +451,17 @@ class _SettingsRow extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon, size: 17, color: color),
+              child: Icon(icon, size: 20, color: color),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -458,23 +472,27 @@ class _SettingsRow extends StatelessWidget {
                     title,
                     style: TextStyle(
                       color: colors.textPrimary,
-                      fontSize: 14,
+                      fontSize: 16,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                   const SizedBox(height: 1),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: colors.textSecondary, fontSize: 11),
-                  ),
+                  subtitleWidget ??
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
                 ],
               ),
             ),
             Icon(
               Icons.chevron_right_rounded,
-              size: 20,
+              size: 22,
               color: colors.textTertiary,
             ),
           ],
@@ -547,17 +565,17 @@ class _LogoutButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () => _handleLogout(context),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 15),
+          padding: const EdgeInsets.symmetric(vertical: 16),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.logout_rounded, size: 18, color: colors.critical),
+              Icon(Icons.logout_rounded, size: 20, color: colors.critical),
               const SizedBox(width: 8),
               Text(
                 context.l10n.t('logout'),
                 style: TextStyle(
                   color: colors.critical,
-                  fontSize: 14,
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
               ),

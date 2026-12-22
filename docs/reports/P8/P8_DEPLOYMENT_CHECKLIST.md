@@ -68,6 +68,17 @@ live device journeys need that deployment and test credentials. Owner gates:
 history cleanup + commit, push + deploy, credentials, release publication.
 See [final report](P8_FINAL_PRODUCTION_DEPLOYMENT_REPORT.md).
 
+**Deployment update (2026-12-22):** commit `a421f11` was pushed and the existing
+Render service deployed it successfully (verified from the Render log; Python
+3.14.11). `/health` 200, `/health/ready` 200 `{"status":"ready","database":"connected"}`,
+`/admin` 404, scheduler disabled, Supabase revision `a1b2c3d4e5f6` and farmer
+rows unchanged. The v1.0.1 APK is installed on the RMX3031 with app data
+preserved and reached the live backend; the owner signed in and the dashboard,
+live weather, Ask AI and Telugu localization were observed. Remaining gates:
+deploy the advisor context-state backend change (approval), exercise the
+crop/task journeys with approved disposable records, Firebase/Maps credentials,
+final APK install, and the `v1.0.1-pilot` release approval.
+
 ## A. Repository freeze and release candidate
 
 - [ ] Working tree reviewed; approved revision recorded (current tree: 528 changed/untracked entries).

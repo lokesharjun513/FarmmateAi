@@ -1,3 +1,5 @@
+import logging
+
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from typing import Any
@@ -34,6 +36,24 @@ from app.modules.farm.repository import FarmRepository
 from app.modules.farmer.models import Farmer
 from app.modules.weather.service import WeatherService
 from app.modules.locations.timezone_resolver import resolve_timezone
+from app.shared.exceptions import ValidationError
+
+
+logger = logging.getLogger(__name__)
+
+
+def advisor_reason(error: ValidationError) -> str:
+    """Map a context validation error to a stable advisor reason."""
+    message = str(error).lower()
+    if "no farms" in message:
+        return "no_farm"
+    if "no active crop" in message:
+        return "no_active_crop"
+    if "location is required" in message:
+        return "farm_location_required"
+    if "timezone" in message:
+        return "farm_timezone_required"
+    return "unavailable"
 
 
 class DashboardService:
@@ -526,7 +546,11 @@ class DashboardService:
                 available=True,
             )
 
-        except Exception:
+        except ValidationError as error:
+
+            reason = advisor_reason(error)
+            # Sanitized observability: reason only, never the message or data.
+            logger.info("advisor context unavailable: %s", reason)
 
             return AdvisorCard(
                 summary=(
@@ -535,6 +559,24 @@ class DashboardService:
                 ),
                 priority="LOW",
                 available=False,
+                reason=reason,
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                "advisor unavailable: %s",
+                type(error).__name__,
+            )
+
+            return AdvisorCard(
+                summary=(
+                    "FarmMate AI recommendations "
+                    "are temporarily unavailable."
+                ),
+                priority="LOW",
+                available=False,
+                reason="unavailable",
             )
 
     # ========================================================

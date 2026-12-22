@@ -77,7 +77,7 @@ still requires the owner dashboard and an approved export.
 
 | Check | Result |
 |---|---|
-| Flutter full suite | **991 passed**, 0 failed |
+| Flutter full suite | **998 passed**, 0 failed |
 | Backend full suite (disposable PostgreSQL) | **2,514 passed**, 0 failed, 0 errors, 0 skipped (2,514.2 s; 2,510 baseline + 4 credential-redaction tests) |
 | Flutter analyzer | **No issues found** |
 | Dependency scans | Python/Pub/Maven clean at P8.2 (no dependency changed since) |
@@ -91,8 +91,8 @@ preserved debug signing certificate.
 
 | Artifact | Path | Size | SHA-256 |
 |---|---|---:|---|
-| Universal APK | `C:\Users\ramso\AppData\Local\Temp\opencode\p8\artifacts\FarmMate-1.0.1-universal-release.apk` | 71,152,990 | `cd837d5aa09266684696f71804328011b8e37bdeb8cdff0eef442bcefa708e88` |
-| ARM64 APK | `...\artifacts\FarmMate-1.0.1-arm64-release.apk` | 24,974,412 | `78c61e214a261540dab87e6d7f42c896cd1dd6a5b701fca68d4eac0756b165b9` |
+| Universal APK | `C:\Users\ramso\AppData\Local\Temp\opencode\p8\artifacts\FarmMate-1.0.1-universal-release.apk` | 71,152,990 | `6a28ef9bca5d9263ac3bfb242023ebd9d7e87961e1a575f121d5d5ddff652ccf` |
+| ARM64 APK | `...\artifacts\FarmMate-1.0.1-arm64-release.apk` | 24,974,412 | `1d91dabf1605db7b2cdfbdacd1fd1f3a97a068961d21fba1ec16fd79a46741fd` |
 | AAB (validation only) | `...\artifacts\FarmMate-1.0.1-validation.aab` | 67,795,307 | debug-signed, **not Play-ready** |
 
 Verified on both APKs: package `com.example.mobile`, versionCode **2**,
@@ -120,18 +120,182 @@ weather, notifications) is therefore **blocked until the current backend is
 deployed to the existing Render service**, which requires owner deployment
 approval. This also confirms the app's online-first gate works as designed.
 
-## 9. Deployment (owner-gated)
+## 9. Deployment (attempted, FAILED on Render configuration - recovery required)
 
-Render service, GitHub repo and canonical URL stay unchanged. Deployment
-requires one explicit owner approval for the push + Render deploy. No
-deployment has been made. The app is installed and running, but its live
-features stay behind the connectivity gate until this deployment happens.
+Git push: **PASS** - `ba98b6e..a421f11 main -> main` after the approved local
+history cleanup and the single reviewed commit `a421f11` (979 files, 177,780
+insertions, 14,031 deletions; the private pre-redaction bundle remains at
+`D:\Projects\FarmMate-P6-Recovery\P8.3\`).
+
+Render deployment: **FAILED at startup**, with the application's own fail-closed
+validation:
+
+```
+ValidationError: DATABASE_URL must set sslmode=require (or verify-ca/verify-full)
+in production for non-local database hosts.
+```
+
+Cause: the Render `DATABASE_URL` secret (updated by the owner) still lacks
+`sslmode=require`, even though the local `backend/.env` has it. No code defect
+is involved; the production configuration correctly refuses an unencrypted
+database connection.
+
+**Recovery (owner action, no rollback needed):**
+1. Render dashboard -> `farmmate-backend` service -> Environment ->
+   `DATABASE_URL` -> append `?sslmode=require` (or `&sslmode=require` if a
+   query already exists), keeping the rotated password. Never paste the value
+   here.
+2. Save (triggers a redeploy).
+3. If the deploy still fails, use Render -> Deploys -> previous healthy deploy
+   -> Rollback, with owner approval.
+
+After the fix the deployment must be re-verified for `/health`,
+`/health/ready`, database connectivity, unchanged revision and preserved rows.
+
+### Follow-up after the owner's `sslmode` correction (2026-12-22)
+
+- `/health` -> **200** `{"status":"healthy","application":"FarmMate AI",...}`
+  (the route now exists, so the new revision is serving) and `/` -> 200.
+- `/health/ready` -> **503** `{"status":"not_ready","database":"disconnected"}`
+  (sanitized; no credential shown). The deployed service still cannot reach
+  Supabase, while the same database works locally with the rotated credential.
+  The Render `DATABASE_URL` value is therefore still wrong or malformed
+  (most likely the older password or unencoded special characters).
+- Database itself (read-only check): revision `a1b2c3d4e5f6`, row counts
+  unchanged - the production data is intact.
+- Device (RMX3031, installed v1.0.1): the connection screen **recovered
+  automatically** to the sign-in screen; the stored disposable QA session was
+  rejected and cleared with "Session verification failed." - no data clear,
+  no uninstall. Live feature testing cannot continue until readiness is 200.
+- Deployed Git revision: still dashboard-only; `/health` presence is the
+  observable evidence of the new revision.
+
+**Root cause (from the Render startup log):** the deployed `DATABASE_URL` points
+at the **direct Supabase database host** (`db.<project>.supabase.co`) over
+**IPv6**, and Render reports `Network is unreachable` for that address. The
+working local URL uses the IPv4 **Supabase pooler** instead. The log also shows
+`Scheduler: Enabled` and `Admin Portal: Enabled` in production, contrary to the
+Blueprint (`SCHEDULER_ENABLED=false`, `ADMIN_ENABLED=false`) - the dashboard
+environment differs from `render.yaml`.
+
+**Next owner actions:**
+1. Replace the Render `DATABASE_URL` with the exact working value from
+   `backend/.env` (pooler host, IPv4, `sslmode=require`; copy locally - never
+   into chat), save, and let it redeploy.
+2. In the same Render Environment page set `SCHEDULER_ENABLED=false` and
+   `ADMIN_ENABLED=false` (free-tier scheduler must stay off; admin portal stays
+   off unless separately approved).
+3. Re-verify `/health/ready`.
 
 ## 10. Device acceptance
 
-Upgrade installation: **PASS** (section 7). Live feature acceptance: **BLOCKED**
-by the stale deployed revision and by the absence of live-backend test
-credentials; the RMX3031 is connected and ready.
+Upgrade installation: **PASS** (section 7).
+
+### Deployment verification (final, 2026-12-22 13:07 UTC)
+
+| Check | Result |
+|---|---|
+| Deployed Git revision | **PASS** - Render log: "Checking out commit `a421f11aa36cf3c924862eb9326d34d90a8f5fbb` in branch main" |
+| Python runtime | **PASS** - 3.14.11 via `backend/.python-version` |
+| Build | **PASS** - "Build successful"; 93 runtime packages |
+| `/health` | **PASS** - 200 |
+| `/health/ready` | **PASS** - 200 `{"status":"ready","database":"connected"}` |
+| Database connectivity | **PASS** - Connected (Render banner + readiness) |
+| Scheduler disabled | **PASS** - "Scheduler disabled in environment production (SCHEDULER_ENABLED=False)" |
+| Admin portal disabled | **PASS** - `/admin` 404 and "Admin Portal: Disabled" |
+| No startup migration | **PASS** - no migration output; revision read-only verified below |
+| Database revision | **PASS** - `a1b2c3d4e5f6` unchanged |
+| Farmer data preserved | **PASS** - users 2, farmers 2, farms 2, scheduled jobs 3, Ask FM sessions 4 (unchanged) |
+| Canonical URL | **PASS** - `https://farmate-ai-api.onrender.com` |
+
+Live feature acceptance on the device (owner signed in privately; the agent
+never saw credentials):
+
+| Area | Result |
+|---|---|
+| Authentication / session | **PASS** - signed in against the live backend; the stale QA session had been rejected and cleared first |
+| Dashboard | **PASS** - farm card (1 farm, 1 acre, 0 crops, 0 tasks), quick actions, task summary |
+| Live weather | **PASS** - WeatherAPI data (24 C, Fog, humidity, rain chance, wind, sunrise/sunset) |
+| Ask FarmMate AI | **PASS** - a live Gemini reply was received |
+| Dashboard AI advice card | **OBSERVED FAILURE** - "Advice unavailable ... could not generate advice right now" (transient; the Ask AI provider call succeeded) |
+| Language | **PASS** - Telugu live verified, English restored |
+| Theme | **PASS** - light live verified (dark verified on the QA build) |
+| Online-first recovery | **PASS** - automatic recovery from the connection screen to sign-in when the backend returned |
+| Crops / Tasks journeys | **NOT EXERCISED** - the live account has 0 crops and 0 tasks; creating production test records was not authorized |
+| Firebase push / Maps | **BLOCKED** - credentials not configured |
+| Wi-Fi vs mobile data | **NOT EXERCISED** - the device session runs over wireless ADB; switching the radio would drop control |
+
+### Dashboard AI advice investigation (root cause identified)
+
+`DashboardService._get_advisor` calls `AdvisorService.get_today_advice*`, which
+raises `ValidationError("No active crop season found.")` when the primary farm
+has no active crop (this account has 0 crops). It also raises for a missing
+farm location or unresolved timezone. The dashboard catches **every** exception
+and returns `available=false` with a generic message, so a normal context gap
+looks like a provider outage; the cause is discarded and not logged. The
+scheduler is not involved - advice is generated on demand. Ask AI succeeded
+because it does not need an active crop.
+
+**Approved fix - implemented:** `AdvisorCard.reason` now distinguishes
+`no_farm`, `no_active_crop`, `farm_location_required`,
+`farm_timezone_required` and `unavailable`; the dashboard logs only the reason
+or exception type. The new `AdvisorStrip` shows an Add Farm action, an Add Crop
+action, the advice, a compact loading state, or an error with Retry. Localized
+in English, Telugu and Hindi. Regression tests:
+`backend/app/modules/dashboard/tests/test_advisor_states.py`,
+`backend/app/modules/advisor/tests/test_advisor_no_ai_without_context.py`
+(proves no AI request without an active crop) and
+`mobile/test/advisor_strip_test.dart`. No new AI calls or scheduler work.
+Backend targeted suites: 102 passed. **Deployment of this backend change
+requires owner approval**; until then the live app keeps the old server
+behavior.
+
+### Profile version fix (implemented)
+
+The hardcoded `1.0.0` in the Profile About row was replaced by
+`AppVersionLabel`, which reads `PackageInfo.fromPlatform()` (version and build
+number) using the already-resolved `package_info_plus` dependency. Regression
+tests in `mobile/test/app_version_label_test.dart` verify the installed version
+format and the About formatting. Analyzer clean, full Flutter suite **998
+passed**, and the APKs were rebuilt and re-verified (same signer, cleartext off,
+production URL, no embedded secret). **Verified on the RMX3031 after `adb install -r`:** versionCode 2,
+versionName 1.0.1, `ceDataInode=155615` preserved, cold start 521 ms, and the
+Profile About row now displays **"Version 1.0.1 (2)"** from the installed
+package. The app also auto-recovered from a transient connection screen to the
+live dashboard during this check.
+
+**Advice states on the live device:** the empty-state UI can only appear once
+the backend `reason` change is deployed, so the live device still shows the old
+generic unavailable state. The five states are covered by widget tests, and
+the backend mapping by 8 backend tests. Deployment of that backend change
+requires owner approval.
+
+## 10b. Gemini cost estimate (reported before any billable call)
+
+No billable AI request was made for this estimate. Configuration inspected
+locally: model `gemini-3.1-flash-lite`, text pricing **$0.25 / 1M input** and
+**$1.50 / 1M output** tokens (Google list price, cross-checked 2026-12-17/21;
+output includes thinking tokens). FX reference on 2026-12-22: ~**₹92.5/USD**.
+
+Measured prompts (built locally, no network): recommendation ~**957** input
+tokens; planning ~**703** input tokens. Output caps: recommendation
+**2,500**, planning **6,000**. Provider retries `MAX_ATTEMPTS=3`, and the
+recommendation service retries 3 times, so the absolute worst case is
+**9 recommendation + 3 planning = 12 provider requests**; the expected case is
+**1 + 1 = 2**.
+
+| Scenario | Input | Output | USD | INR |
+|---|---|---:|---:|---:|
+| Expected (2 requests, ~800 and ~2,500 output tokens) | 1,660 | 3,300 | **$0.0054** | **₹0.50** |
+| One request each at the output caps | 1,660 | 8,500 | **$0.0132** | **₹1.22** |
+| Absolute worst case (12 requests at caps) | 10,722 | 40,500 | **$0.0634** | **₹5.87** |
+
+Uncertainty: exact output length is model-decided (capped above), thinking
+tokens bill as output, retries occur only on transient failures, and the FX
+rate moves. Even the absolute worst case is under **$0.07 (₹6)**.
+
+**Requested approval:** confirm this cost estimate to proceed with one AI crop
+recommendation and one AI crop planning operation on disposable records.
 
 ## 11. Remaining limitations
 
@@ -167,7 +331,37 @@ Render service, the live providers and device journeys are tested, and the
 remaining signing/security gates are resolved. No claim of live acceptance is
 made.
 
-## 15. Exact next approval
+## 15. GitHub release (prepared, NOT published)
+
+Tag `v1.0.1-pilot` does not exist (checked with `git ls-remote --tags`), so it
+is available. Existing `v1.0.0` and `v1.0.1` tags were not touched.
+
+**Title:** FarmMate AI v1.0.1 - Pilot Release
+
+**Prepared notes:**
+
+> Upgrade of the existing FarmMate AI pilot app (`com.example.mobile`) to
+> version 1.0.1 (versionCode 2).
+>
+> - Crop journey/Tasks separation: Crops shows the read-only crop journey and
+>   Tasks owns activity execution, with exact farm/crop navigation and live
+>   synchronization.
+> - Online-first connectivity with automatic reconnect and durable task queue.
+> - English, Telugu and Hindi; light, dark and system themes.
+> - Backend security: rotated database credential, TLS enforced, sanitized
+>   connection errors.
+> - Assets: universal APK (`cd837d5a…8e88`) and ARM64 APK (`78c61e21…65b9`),
+>   with SHA-256 checksums.
+> - Pilot limitations: debug-signed (not Play-ready), free-tier Render may
+>   sleep so scheduled notifications are not reliable, Firebase push and
+>   Google Maps are not configured, and the dashboard advice card can be
+>   temporarily unavailable.
+> - No existing farmer data was modified.
+
+**Publication requires explicit owner approval** - not requested yet because
+the release notes and assets must be reviewed first.
+
+## 16. Exact next approval
 
 **Approve the local history cleanup and the final commit** (the working tree
 currently has the redactions, the P8.3.x reports, the new credential-redaction
