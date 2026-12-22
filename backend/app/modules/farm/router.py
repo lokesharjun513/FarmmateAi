@@ -11,11 +11,13 @@ from app.modules.farmer.repository import FarmerRepository
 from app.modules.farm.repository import FarmRepository
 from app.modules.farm.schemas import (
     FarmCreateRequest,
+    FarmDeletionPreviewResponse,
     FarmUpdateRequest,
     FarmResponse,
 )
 from app.modules.farm.service import (
     create_farm,
+    get_deletion_preview,
     get_farm,
     list_farms,
     update_farm,
@@ -189,6 +191,48 @@ def update_farm_endpoint(
         success=True,
         message="Farm updated successfully.",
         data=FarmResponse.model_validate(farm),
+    )
+
+
+# ============================================================
+# GET FARM DELETION PREVIEW
+# ============================================================
+
+
+@router.get(
+    "/{farm_id}/deletion-preview",
+    response_model=ApiResponse[FarmDeletionPreviewResponse],
+)
+def get_farm_deletion_preview_endpoint(
+    farm_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    farmer_repository = FarmerRepository(db)
+    farm_repository = FarmRepository(db)
+
+    farmer = farmer_repository.get_by_user_id(
+        current_user.id,
+    )
+
+    if farmer is None:
+        raise FarmerProfileNotFoundError()
+
+    farm = get_farm(
+        repository=farm_repository,
+        farm_id=farm_id,
+        farmer_id=farmer.id,
+    )
+
+    preview = get_deletion_preview(
+        repository=farm_repository,
+        farm=farm,
+    )
+
+    return ApiResponse(
+        success=True,
+        message="Deletion preview retrieved successfully.",
+        data=FarmDeletionPreviewResponse.model_validate(preview),
     )
 
 

@@ -12,10 +12,12 @@ from app.modules.onboarding.service import (
 
 def make_farmer(
     profile_completion: int,
+    onboarding_completed: bool = False,
 ):
 
     return SimpleNamespace(
         profile_completion=profile_completion,
+        onboarding_completed=onboarding_completed,
     )
 
 
@@ -157,11 +159,11 @@ def test_get_next_step_profile_completion_100():
     result = get_next_step(farmer)
 
     assert result == {
-        "step": "completed",
-        "title": "You're all set!",
-        "message": "Let's start farming.",
+        "step": "profile",
+        "title": "Almost there!",
+        "message": "Review your profile to finish onboarding.",
         "progress": 100,
-        "completed": True,
+        "completed": False,
     }
 
 
@@ -174,12 +176,47 @@ def test_get_next_step_profile_completion_above_100():
     result = get_next_step(farmer)
 
     assert result == {
+        "step": "profile",
+        "title": "Almost there!",
+        "message": "Review your profile to finish onboarding.",
+        "progress": 100,
+        "completed": False,
+    }
+
+
+# ============================================================
+# ONBOARDING FLAG IS AUTHORITATIVE
+# ============================================================
+
+
+def test_get_next_step_completed_flag_wins():
+
+    farmer = make_farmer(
+        profile_completion=20,
+        onboarding_completed=True,
+    )
+
+    result = get_next_step(farmer)
+
+    assert result == {
         "step": "completed",
         "title": "You're all set!",
         "message": "Let's start farming.",
         "progress": 100,
         "completed": True,
     }
+
+
+def test_get_next_step_pending_flag_is_not_completed():
+
+    farmer = make_farmer(
+        profile_completion=100,
+        onboarding_completed=False,
+    )
+
+    result = get_next_step(farmer)
+
+    assert result["completed"] is False
 
 
 # ============================================================

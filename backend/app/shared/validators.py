@@ -1,5 +1,1 @@
-validate_mobile()
-
-validate_land_area()
-
-validate_crop_name()
+"""Validation belongs to the corresponding domain schemas."""

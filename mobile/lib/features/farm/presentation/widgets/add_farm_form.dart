@@ -1,7 +1,12 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 import '../../../../core/location/location_service.dart' as core_location;
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/selection/farmmate_select.dart';
 import '../../data/farm_repository.dart';
 import '../../data/models/farm_model.dart';
 import 'farm_location_picker.dart';
@@ -17,6 +22,7 @@ class AddFarmForm extends StatefulWidget {
     this.createFarm,
     this.onCreated,
     this.onSubmittingChanged,
+    this.onExit,
   });
 
   final ValueChanged<FarmModel> onContinue;
@@ -27,6 +33,11 @@ class AddFarmForm extends StatefulWidget {
   final Future<FarmModel> Function(FarmCreateInput input)? createFarm;
   final ValueChanged<FarmModel>? onCreated;
   final ValueChanged<bool>? onSubmittingChanged;
+
+  /// Called when the farmer backs out of the form. Defaults to popping the
+  /// enclosing route; embedded forms (such as the onboarding farm step) pass
+  /// their own handler so backing out never pops the host screen itself.
+  final VoidCallback? onExit;
 
   @override
   State<AddFarmForm> createState() => _AddFarmFormState();
@@ -43,6 +54,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
   late final TextEditingController _districtController;
   late final TextEditingController _mandalController;
   late final TextEditingController _villageController;
+  late final TextEditingController _pinCodeController;
   late final TextEditingController _landAreaController;
   late final TextEditingController _soilTypeController;
 
@@ -58,6 +70,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
   String? _errorMessage;
   FarmModel? _createdFarm;
 
+  /// One idempotency key per logical submission, reused across retries so
+  /// a lost response resolves to the already-created farm.
+  String? _clientRequestId;
+
   @override
   void initState() {
     super.initState();
@@ -72,6 +88,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
     _districtController = TextEditingController(text: location?.district ?? '');
     _mandalController = TextEditingController(text: location?.mandal ?? '');
     _villageController = TextEditingController(text: location?.village ?? '');
+    _pinCodeController = TextEditingController(text: location?.pinCode ?? '');
     _landAreaController = TextEditingController();
     _soilTypeController = TextEditingController();
 
@@ -86,16 +103,30 @@ class _AddFarmFormState extends State<AddFarmForm> {
     _districtController.dispose();
     _mandalController.dispose();
     _villageController.dispose();
+    _pinCodeController.dispose();
     _landAreaController.dispose();
     _soilTypeController.dispose();
     super.dispose();
   }
 
+  String _newRequestId() {
+    final random = Random.secure();
+    final buffer = StringBuffer();
+
+    for (var i = 0; i < 16; i++) {
+      buffer.write(random.nextInt(256).toRadixString(16).padLeft(2, '0'));
+    }
+
+    return buffer.toString();
+  }
+
   /// Location field summary: the human-readable address when picked,
   /// falling back to raw coordinates once a point is chosen.
   String get _locationSummary {
+    final l10n = context.l10n;
+
     if (_latitude == null || _longitude == null) {
-      return 'Tap to pick location';
+      return l10n.t('farmTapToPickLocation');
     }
 
     final parts = [
@@ -106,8 +137,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
     ].where((part) => part.isNotEmpty);
 
     if (parts.isEmpty) {
-      return 'Lat: ${_latitude!.toStringAsFixed(4)}, '
-          'Lon: ${_longitude!.toStringAsFixed(4)}';
+      return l10n.t('farmLatLon', {
+        'lat': _latitude!.toStringAsFixed(4),
+        'lon': _longitude!.toStringAsFixed(4),
+      });
     }
 
     return parts.join(', ');
@@ -124,6 +157,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
               district: _districtController.text,
               mandal: _mandalController.text,
               village: _villageController.text,
+              pinCode: _pinCodeController.text,
             )
           : null,
     );
@@ -136,6 +170,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
         _districtController.text = location.district ?? '';
         _mandalController.text = location.mandal ?? '';
         _villageController.text = location.village ?? '';
+        _pinCodeController.text = location.pinCode ?? '';
       });
     }
   }
@@ -158,7 +193,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
     widget.onSubmittingChanged?.call(true);
 
+    _clientRequestId ??= _newRequestId();
+
     final landArea = double.parse(_landAreaController.text.trim());
+    final pinCode = _pinCodeController.text.trim();
 
     final input = FarmCreateInput(
       farmName: _farmNameController.text,
@@ -166,6 +204,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
       district: _districtController.text,
       mandal: _mandalController.text,
       village: _villageController.text,
+      pinCode: pinCode.isEmpty ? null : pinCode,
       latitude: _latitude,
       longitude: _longitude,
       landArea: landArea,
@@ -175,6 +214,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
       waterAvailability: _waterAvailability,
       irrigationMethod: _irrigationMethod,
       isPrimary: widget.isPrimary,
+      clientRequestId: _clientRequestId,
     );
 
     try {
@@ -205,13 +245,115 @@ class _AddFarmFormState extends State<AddFarmForm> {
     }
   }
 
+  bool get _hasUnsavedChanges {
+    if (_createdFarm != null) {
+      return false;
+    }
+
+    final initial = widget.initialLocation;
+
+    return _farmNameController.text.trim().isNotEmpty ||
+        _landAreaController.text.trim().isNotEmpty ||
+        _soilTypeController.text.trim().isNotEmpty ||
+        _pinCodeController.text.trim() != (initial?.pinCode ?? '') ||
+        _stateController.text.trim() != (initial?.state ?? '') ||
+        _districtController.text.trim() != (initial?.district ?? '') ||
+        _mandalController.text.trim() != (initial?.mandal ?? '') ||
+        _villageController.text.trim() != (initial?.village ?? '') ||
+        _latitude != initial?.latitude ||
+        _longitude != initial?.longitude ||
+        _waterSource != null ||
+        _waterAvailability != null ||
+        _irrigationMethod != null;
+  }
+
+  Future<bool> _confirmDiscard() async {
+    final l10n = context.l10n;
+    final colors = context.colors;
+
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.t('farmDiscardTitle')),
+        content: Text(l10n.t('farmDiscardBody')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.t('farmKeepEditing')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: colors.critical),
+            child: Text(l10n.t('farmDiscard')),
+          ),
+        ],
+      ),
+    );
+
+    return discard == true;
+  }
+
+  void _exitForm() {
+    final onExit = widget.onExit;
+
+    if (onExit != null) {
+      onExit();
+      return;
+    }
+
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _handleBlockedPop() async {
+    if (_isSubmitting) {
+      return;
+    }
+
+    final createdFarm = _createdFarm;
+
+    if (createdFarm != null) {
+      widget.onContinue(createdFarm);
+      return;
+    }
+
+    if (!_hasUnsavedChanges) {
+      if (mounted) {
+        _exitForm();
+      }
+      return;
+    }
+
+    final discard = await _confirmDiscard();
+
+    if (discard && mounted) {
+      _exitForm();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          return;
+        }
+
+        _handleBlockedPop();
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final createdFarm = _createdFarm;
 
     if (createdFarm != null) {
       return _buildSuccess(createdFarm);
     }
+
+    final colors = context.colors;
+    final l10n = context.l10n;
 
     return Form(
       key: _formKey,
@@ -221,10 +363,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Tell us about your farm',
+            Text(
+              l10n.t('farmFormTitle'),
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 26,
                 fontWeight: FontWeight.w800,
                 height: 1.14,
@@ -234,10 +376,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
             const SizedBox(height: 8),
 
-            const Text(
-              'We use these details to personalize weather, crop guidance, and tasks for your land.',
+            Text(
+              l10n.t('farmFormBody'),
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 13.5,
                 height: 1.45,
               ),
@@ -251,24 +393,24 @@ class _AddFarmFormState extends State<AddFarmForm> {
             ],
 
             _buildSection(
-              title: 'Farm details',
+              title: l10n.t('farmDetails'),
               child: Column(
                 children: [
                   InkWell(
                     onTap: _openLocationPicker,
                     child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Location *',
-                        hintText: 'Tap to pick on map',
-                        helperText: 'Address fields below can be edited if needed.',
-                        suffixIcon: Icon(Icons.map_outlined),
+                      decoration: InputDecoration(
+                        labelText: l10n.t('farmLocationLabel'),
+                        hintText: l10n.t('farmTapToPickMap'),
+                        helperText: l10n.t('farmAddressHelper'),
+                        suffixIcon: const Icon(Icons.map_outlined),
                       ),
                       child: Text(
                         _locationSummary,
                         style: TextStyle(
                           color: (_latitude != null && _longitude != null)
-                              ? AppColors.textPrimary
-                              : AppColors.textHint,
+                              ? colors.textPrimary
+                              : colors.textTertiary,
                         ),
                       ),
                     ),
@@ -283,13 +425,13 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'Farm name *',
-                      hintText: 'e.g. North Field',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmNameLabel')} *',
+                      hintText: l10n.t('farmNameHint'),
                       counterText: '',
                     ),
                     validator: (value) =>
-                        _requiredField(value, label: 'Farm name'),
+                        _requiredField(value, label: l10n.t('farmNameLabel')),
                   ),
 
                   const SizedBox(height: 13),
@@ -301,12 +443,13 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'State *',
-                      hintText: 'e.g. Andhra Pradesh',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmStateLabel')} *',
+                      hintText: l10n.t('farmStateHint'),
                       counterText: '',
                     ),
-                    validator: (value) => _requiredField(value, label: 'State'),
+                    validator: (value) =>
+                        _requiredField(value, label: l10n.t('farmStateLabel')),
                   ),
 
                   const SizedBox(height: 13),
@@ -318,13 +461,15 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'District *',
-                      hintText: 'e.g. Nellore',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmDistrictLabel')} *',
+                      hintText: l10n.t('farmDistrictHint'),
                       counterText: '',
                     ),
-                    validator: (value) =>
-                        _requiredField(value, label: 'District'),
+                    validator: (value) => _requiredField(
+                      value,
+                      label: l10n.t('farmDistrictLabel'),
+                    ),
                   ),
 
                   const SizedBox(height: 13),
@@ -336,13 +481,13 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'Mandal *',
-                      hintText: 'e.g. Kavali',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmMandalLabel')} *',
+                      hintText: l10n.t('farmMandalHint'),
                       counterText: '',
                     ),
                     validator: (value) =>
-                        _requiredField(value, label: 'Mandal'),
+                        _requiredField(value, label: l10n.t('farmMandalLabel')),
                   ),
 
                   const SizedBox(height: 13),
@@ -354,13 +499,32 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 100,
-                    decoration: const InputDecoration(
-                      labelText: 'Village *',
-                      hintText: 'e.g. Ramapuram',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmVillageLabel')} *',
+                      hintText: l10n.t('farmVillageHint'),
                       counterText: '',
                     ),
-                    validator: (value) =>
-                        _requiredField(value, label: 'Village'),
+                    validator: (value) => _requiredField(
+                      value,
+                      label: l10n.t('farmVillageLabel'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 13),
+
+                  TextFormField(
+                    key: const Key('farm_pin_code_field'),
+                    controller: _pinCodeController,
+                    enabled: !_isSubmitting,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    maxLength: 6,
+                    decoration: InputDecoration(
+                      labelText: l10n.t('farmPinCodeLabel'),
+                      hintText: l10n.t('farmPinCodeHint'),
+                      counterText: '',
+                    ),
+                    validator: _validatePinCode,
                   ),
                 ],
               ),
@@ -369,7 +533,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
             const SizedBox(height: 16),
 
             _buildSection(
-              title: 'Land details',
+              title: l10n.t('farmLandDetails'),
               child: Column(
                 children: [
                   TextFormField(
@@ -380,25 +544,27 @@ class _AddFarmFormState extends State<AddFarmForm> {
                       decimal: true,
                     ),
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Land area *',
-                      hintText: 'e.g. 2.5',
+                    decoration: InputDecoration(
+                      labelText: '${l10n.t('farmLandAreaLabel')} *',
+                      hintText: l10n.t('farmLandAreaHint'),
                     ),
                     validator: _validateLandArea,
                   ),
 
                   const SizedBox(height: 13),
 
-                  DropdownButtonFormField<String>(
-                    key: const Key('farm_land_unit_field'),
-                    initialValue: _landUnit,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Land unit'),
-                    items: const [
-                      DropdownMenuItem(value: 'Acres', child: Text('Acres')),
-                      DropdownMenuItem(
+                  FarmMateSelectField<String>(
+                    fieldKey: const Key('farm_land_unit_field'),
+                    value: _landUnit,
+                    label: l10n.t('farmLandUnit'),
+                    options: [
+                      FarmMateSelectOption(
+                        value: 'Acres',
+                        label: l10n.t('farmAcres'),
+                      ),
+                      FarmMateSelectOption(
                         value: 'Hectares',
-                        child: Text('Hectares'),
+                        label: l10n.t('farmHectares'),
                       ),
                     ],
                     onChanged: _isSubmitting
@@ -423,14 +589,14 @@ class _AddFarmFormState extends State<AddFarmForm> {
                     textCapitalization: TextCapitalization.words,
                     textInputAction: TextInputAction.next,
                     maxLength: 50,
-                    decoration: const InputDecoration(
-                      labelText: 'Soil type (optional)',
-                      hintText: 'e.g. Clay, Loam, Sandy',
+                    decoration: InputDecoration(
+                      labelText: l10n.t('farmSoilTypeLabel'),
+                      hintText: l10n.t('farmSoilTypeHint'),
                       counterText: '',
                     ),
                     validator: (value) => _optionalField(
                       value,
-                      label: 'Soil type',
+                      label: l10n.t('farmSoilType'),
                       maxLength: 50,
                     ),
                   ),
@@ -441,29 +607,37 @@ class _AddFarmFormState extends State<AddFarmForm> {
             const SizedBox(height: 16),
 
             _buildSection(
-              title: 'Water details',
-              subtitle: 'Optional, but helps improve irrigation guidance.',
+              title: l10n.t('farmWaterDetails'),
+              subtitle: l10n.t('farmWaterSectionSubtitle'),
               child: Column(
                 children: [
-                  DropdownButtonFormField<String>(
-                    key: const Key('farm_water_source_field'),
-                    initialValue: _waterSource,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Water source (optional)',
-                    ),
-                    hint: const Text('Select water source'),
-                    items: const [
-                      DropdownMenuItem(
+                  FarmMateSelectField<String>(
+                    fieldKey: const Key('farm_water_source_field'),
+                    value: _waterSource,
+                    label: l10n.t('farmWaterSource'),
+                    optionalField: true,
+                    hint: l10n.t('farmSelectWaterSource'),
+                    leadingIcon: Icons.water_drop_outlined,
+                    options: [
+                      FarmMateSelectOption(
                         value: 'Borewell',
-                        child: Text('Borewell'),
+                        label: l10n.t('farmWaterBorewell'),
                       ),
-                      DropdownMenuItem(value: 'Canal', child: Text('Canal')),
-                      DropdownMenuItem(value: 'River', child: Text('River')),
-                      DropdownMenuItem(value: 'Tank', child: Text('Tank')),
-                      DropdownMenuItem(
+                      FarmMateSelectOption(
+                        value: 'Canal',
+                        label: l10n.t('farmWaterCanal'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'River',
+                        label: l10n.t('farmWaterRiver'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'Tank',
+                        label: l10n.t('farmWaterTank'),
+                      ),
+                      FarmMateSelectOption(
                         value: 'Rain-fed',
-                        child: Text('Rain-fed'),
+                        label: l10n.t('farmWaterRainFed'),
                       ),
                     ],
                     onChanged: _isSubmitting
@@ -477,21 +651,29 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
                   const SizedBox(height: 13),
 
-                  DropdownButtonFormField<String>(
-                    key: const Key('farm_water_availability_field'),
-                    initialValue: _waterAvailability,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Water availability (optional)',
-                    ),
-                    hint: const Text('Select availability'),
-                    items: const [
-                      DropdownMenuItem(value: 'LOW', child: Text('Low')),
-                      DropdownMenuItem(value: 'MEDIUM', child: Text('Medium')),
-                      DropdownMenuItem(value: 'HIGH', child: Text('High')),
-                      DropdownMenuItem(
+                  FarmMateSelectField<String>(
+                    fieldKey: const Key('farm_water_availability_field'),
+                    value: _waterAvailability,
+                    label: l10n.t('farmWaterAvailability'),
+                    optionalField: true,
+                    hint: l10n.t('farmSelectAvailability'),
+                    leadingIcon: Icons.water_outlined,
+                    options: [
+                      FarmMateSelectOption(
+                        value: 'LOW',
+                        label: l10n.t('farmLow'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'MEDIUM',
+                        label: l10n.t('farmMedium'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'HIGH',
+                        label: l10n.t('farmHigh'),
+                      ),
+                      FarmMateSelectOption(
                         value: 'RAIN_FED',
-                        child: Text('Rain-fed'),
+                        label: l10n.t('farmWaterRainFed'),
                       ),
                     ],
                     onChanged: _isSubmitting
@@ -505,25 +687,33 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
                   const SizedBox(height: 13),
 
-                  DropdownButtonFormField<String>(
-                    key: const Key('farm_irrigation_method_field'),
-                    initialValue: _irrigationMethod,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Irrigation method (optional)',
-                    ),
-                    hint: const Text('Select irrigation method'),
-                    items: const [
-                      DropdownMenuItem(value: 'Drip', child: Text('Drip')),
-                      DropdownMenuItem(
-                        value: 'Sprinkler',
-                        child: Text('Sprinkler'),
+                  FarmMateSelectField<String>(
+                    fieldKey: const Key('farm_irrigation_method_field'),
+                    value: _irrigationMethod,
+                    label: l10n.t('farmIrrigationMethod'),
+                    optionalField: true,
+                    hint: l10n.t('farmSelectMethod'),
+                    leadingIcon: Icons.water_rounded,
+                    options: [
+                      FarmMateSelectOption(
+                        value: 'Drip',
+                        label: l10n.t('farmIrrigationDrip'),
                       ),
-                      DropdownMenuItem(value: 'Flood', child: Text('Flood')),
-                      DropdownMenuItem(value: 'Manual', child: Text('Manual')),
-                      DropdownMenuItem(
+                      FarmMateSelectOption(
+                        value: 'Sprinkler',
+                        label: l10n.t('farmIrrigationSprinkler'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'Flood',
+                        label: l10n.t('farmIrrigationFlood'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'Manual',
+                        label: l10n.t('farmIrrigationManual'),
+                      ),
+                      FarmMateSelectOption(
                         value: 'Rain-fed',
-                        child: Text('Rain-fed'),
+                        label: l10n.t('farmWaterRainFed'),
                       ),
                     ],
                     onChanged: _isSubmitting
@@ -544,25 +734,25 @@ class _AddFarmFormState extends State<AddFarmForm> {
               key: const Key('add_farm_primary_note'),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.primarySurface,
+                color: colors.primaryAction.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.home_work_outlined,
-                    color: AppColors.primary,
+                    color: colors.primaryAction,
                     size: 20,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       widget.isPrimary
-                          ? 'This will be your primary farm and will appear on your Home dashboard.'
-                          : 'This farm will be added to your farm profile. Your current primary farm will stay on Home.',
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                          ? l10n.t('farmPrimaryNote')
+                          : l10n.t('farmSecondaryNote'),
+                      style: TextStyle(
+                        color: colors.textSecondary,
                         fontSize: 12.5,
                         height: 1.4,
                       ),
@@ -574,29 +764,11 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
             const SizedBox(height: 20),
 
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                key: const Key('add_farm_submit_button'),
-                onPressed: _isSubmitting ? null : _submit,
-                child: _isSubmitting
-                    ? const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            width: 19,
-                            height: 19,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.2,
-                              color: Colors.white,
-                            ),
-                          ),
-                          SizedBox(width: 10),
-                          Text('Adding farm...'),
-                        ],
-                      )
-                    : const Text('Add Farm'),
-              ),
+            IOSPrimaryButton(
+              key: const Key('add_farm_submit_button'),
+              label: l10n.t('farmAddSubmit'),
+              loading: _isSubmitting,
+              onPressed: _isSubmitting ? null : _submit,
             ),
           ],
         ),
@@ -609,27 +781,21 @@ class _AddFarmFormState extends State<AddFarmForm> {
     required Widget child,
     String? subtitle,
   }) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.045),
-            blurRadius: 18,
-            offset: const Offset(0, 7),
-          ),
-        ],
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: colors.textPrimary,
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),
@@ -639,8 +805,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
             const SizedBox(height: 4),
             Text(
               subtitle,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              style: TextStyle(
+                color: colors.textSecondary,
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -656,29 +822,27 @@ class _AddFarmFormState extends State<AddFarmForm> {
   }
 
   Widget _buildErrorBanner(String message) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.08),
+        color: colors.critical.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.28)),
+        border: Border.all(color: colors.critical.withValues(alpha: 0.28)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.error_outline_rounded,
-            color: AppColors.error,
-            size: 20,
-          ),
+          Icon(Icons.error_outline_rounded, color: colors.critical, size: 20),
 
           const SizedBox(width: 10),
 
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppColors.error,
+              style: TextStyle(
+                color: colors.critical,
                 fontSize: 12.5,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
@@ -691,6 +855,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
   }
 
   Widget _buildSuccess(FarmModel farm) {
+    final colors = context.colors;
+    final l10n = context.l10n;
     final location = farm.locationLabel;
 
     return SingleChildScrollView(
@@ -703,13 +869,13 @@ class _AddFarmFormState extends State<AddFarmForm> {
             child: Container(
               width: 82,
               height: 82,
-              decoration: const BoxDecoration(
-                color: AppColors.primarySurface,
+              decoration: BoxDecoration(
+                color: colors.primaryAction.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.check_rounded,
-                color: AppColors.primary,
+                color: colors.primaryAction,
                 size: 42,
               ),
             ),
@@ -717,11 +883,11 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
           const SizedBox(height: 22),
 
-          const Text(
-            'Farm added',
+          Text(
+            l10n.t('farmAddedTitle'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 27,
               fontWeight: FontWeight.w800,
               letterSpacing: -0.6,
@@ -730,11 +896,11 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
           const SizedBox(height: 9),
 
-          const Text(
-            'Your farm is ready. FarmMate will use it to personalize your dashboard.',
+          Text(
+            l10n.t('farmAddedBody'),
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: colors.textSecondary,
               fontSize: 13.5,
               height: 1.45,
             ),
@@ -745,9 +911,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppColors.borderLight),
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -758,12 +923,12 @@ class _AddFarmFormState extends State<AddFarmForm> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: AppColors.primarySurface,
+                        color: colors.primaryAction.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(15),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.agriculture_rounded,
-                        color: AppColors.primary,
+                        color: colors.primaryAction,
                         size: 25,
                       ),
                     ),
@@ -776,8 +941,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
                         children: [
                           Text(
                             farm.farmName,
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: colors.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
                             ),
@@ -787,8 +952,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
                             const SizedBox(height: 3),
                             Text(
                               location,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: colors.textSecondary,
                                 fontSize: 12,
                               ),
                             ),
@@ -803,8 +968,8 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
                 Text(
                   '${_formatNumber(farm.landArea)} ${farm.landUnit}',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: colors.textSecondary,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                   ),
@@ -815,13 +980,10 @@ class _AddFarmFormState extends State<AddFarmForm> {
 
           const SizedBox(height: 24),
 
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              key: const Key('add_farm_continue_button'),
-              onPressed: () => widget.onContinue(farm),
-              child: Text(widget.successActionLabel),
-            ),
+          IOSPrimaryButton(
+            key: const Key('add_farm_continue_button'),
+            label: widget.successActionLabel,
+            onPressed: () => widget.onContinue(farm),
           ),
         ],
       ),
@@ -829,18 +991,19 @@ class _AddFarmFormState extends State<AddFarmForm> {
   }
 
   String? _requiredField(String? value, {required String label}) {
+    final l10n = context.l10n;
     final text = value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return '$label is required';
+      return l10n.t('farmFieldRequired', {'label': label});
     }
 
     if (text.length < 2) {
-      return '$label must be at least 2 characters';
+      return l10n.t('farmFieldMinLength', {'label': label});
     }
 
     if (text.length > 100) {
-      return '$label must be 100 characters or fewer';
+      return l10n.t('farmFieldMaxLength', {'label': label});
     }
 
     return null;
@@ -854,23 +1017,43 @@ class _AddFarmFormState extends State<AddFarmForm> {
     final text = value?.trim() ?? '';
 
     if (text.length > maxLength) {
-      return '$label must be $maxLength characters or fewer';
+      return context.l10n.t('farmOptionalMaxLength', {
+        'label': label,
+        'max': maxLength,
+      });
     }
 
     return null;
   }
 
   String? _validateLandArea(String? value) {
+    final l10n = context.l10n;
     final text = value?.trim() ?? '';
 
     if (text.isEmpty) {
-      return 'Land area is required';
+      return l10n.t('farmLandAreaRequired');
     }
 
     final area = double.tryParse(text);
 
-    if (area == null || area <= 0) {
-      return 'Enter a land area greater than 0';
+    if (area == null || !area.isFinite || area <= 0) {
+      return l10n.t('farmLandAreaPositive');
+    }
+
+    return null;
+  }
+
+  String? _validatePinCode(String? value) {
+    final text = value?.trim() ?? '';
+
+    if (text.isEmpty) {
+      return null;
+    }
+
+    if (text.length != 6 ||
+        int.tryParse(text) == null ||
+        text.startsWith('0')) {
+      return context.l10n.t('farmPinInvalid');
     }
 
     return null;
@@ -883,9 +1066,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
       message = message.substring('Exception: '.length).trim();
     }
 
-    return message.isEmpty
-        ? 'Unable to add your farm. Please try again.'
-        : message;
+    return message.isEmpty ? context.l10n.t('farmAddError') : message;
   }
 
   String _formatNumber(double value) {

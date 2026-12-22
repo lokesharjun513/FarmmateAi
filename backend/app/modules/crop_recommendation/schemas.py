@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,9 +14,15 @@ class CropRecommendationRequest(BaseModel):
     Request an AI-based crop recommendation for a farm.
 
     The backend uses farm_id to load the farm's conditions.
+
+    sowing_date is the farmer's planned sowing date (optional).
+    When provided, the AI must recommend crops for that exact
+    sowing window instead of guessing its own date.
     """
 
     farm_id: UUID
+
+    sowing_date: date | None = None
 
 
 # ============================================================
@@ -43,6 +50,11 @@ class RecommendedCrop(BaseModel):
         max_length=1000,
     )
 
+    season: str | None = Field(
+        default=None,
+        max_length=20,
+    )
+
 
 # ============================================================
 # CROP RECOMMENDATION RESPONSE
@@ -57,11 +69,7 @@ class CropRecommendationResponse(BaseModel):
 
     farm_id: UUID
 
-    recommended_sowing_date: str = Field(
-        ...,
-        min_length=10,
-        max_length=10,
-    )
+    recommended_sowing_date: date | None = None
 
     recommended_crops: list[RecommendedCrop] = Field(
         ...,

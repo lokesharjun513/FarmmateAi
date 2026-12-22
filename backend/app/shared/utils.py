@@ -1,9 +1,1 @@
-calculate_crop_age()
-
-format_mobile()
-
-slugify()
-
-generate_uuid()
-
-parse_date()
+"""Shared utility namespace. Domain-specific helpers live in their modules."""

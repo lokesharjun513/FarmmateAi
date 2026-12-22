@@ -177,6 +177,94 @@ def test_create_farmer_profile_invalid_request(
 
 
 # ============================================================
+# CREATE PROFILE - ONBOARDING COMPLETION INTENT
+# ============================================================
+
+
+def test_create_farmer_profile_completes_onboarding(
+    client,
+    monkeypatch,
+):
+
+    captured = {}
+
+    farmer = SimpleNamespace(
+        id=uuid4(),
+        user_id=USER_ID,
+        preferred_language="English",
+        experience_years=2,
+        profile_completion=100,
+        onboarding_completed=True,
+    )
+
+    def fake_create(repository, user_id, request):
+        captured["user_id"] = user_id
+        captured["complete_onboarding"] = request.complete_onboarding
+        return farmer
+
+    monkeypatch.setattr(
+        "app.modules.farmer.router.create_farmer_profile",
+        fake_create,
+    )
+
+    response = client.post(
+        "/farmer/profile",
+        json={
+            "preferred_language": "English",
+            "experience_years": 2,
+            "complete_onboarding": True,
+        },
+    )
+
+    assert response.status_code == 201
+
+    body = response.json()
+
+    assert body["data"]["onboarding_completed"] is True
+    assert captured == {
+        "user_id": USER_ID,
+        "complete_onboarding": True,
+    }
+
+
+def test_client_cannot_set_onboarding_completed_directly(
+    client,
+    monkeypatch,
+):
+
+    captured = {}
+
+    farmer = SimpleNamespace(
+        id=uuid4(),
+        user_id=USER_ID,
+        preferred_language="English",
+        experience_years=None,
+        profile_completion=20,
+        onboarding_completed=False,
+    )
+
+    def fake_create(repository, user_id, request):
+        captured["request"] = request
+        return farmer
+
+    monkeypatch.setattr(
+        "app.modules.farmer.router.create_farmer_profile",
+        fake_create,
+    )
+
+    response = client.post(
+        "/farmer/profile",
+        json={
+            "onboarding_completed": True,
+        },
+    )
+
+    assert response.status_code == 201
+    assert captured["request"].complete_onboarding is False
+    assert response.json()["data"]["onboarding_completed"] is False
+
+
+# ============================================================
 # GET PROFILE
 # ============================================================
 

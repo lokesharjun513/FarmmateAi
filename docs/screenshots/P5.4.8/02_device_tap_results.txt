@@ -1,0 +1,6 @@
+﻿P5.4.8 physical-device tap results (Realme RMX3031, Android 13):
+- Foreground tap: opened Foreground check (P5.4.8) activity details
+- Background tap: opened Background check (P5.4.8) activity details
+- True cold start: process killed, notification tapped, opened Cold start check (P5.4.8) activity details
+- In-app notification centre: 4 unread records shown on isolated backend
+- Firebase push: BLOCKED (no Admin SDK credentials, no google-services.json, no FID)

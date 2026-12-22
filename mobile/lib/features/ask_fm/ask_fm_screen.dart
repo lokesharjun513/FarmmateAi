@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../app/theme/app_colors.dart';
-import '../../shared/widgets/ai_chat_bubble.dart';
+import '../../app/localization/app_localizations.dart';
+import '../../app/theme/farmmate_theme.dart';
+import '../../core/session/auth_session.dart';
+import '../../shared/widgets/ios/ios_layout.dart';
+import '../../shared/widgets/selection/farmmate_select.dart';
 import '../farm/data/farm_repository.dart';
 import '../farm/data/models/farm_model.dart';
 import 'data/ask_fm_repository.dart';
@@ -37,6 +40,8 @@ class _AskFMScreenState extends State<AskFMScreen> {
   bool _isSending = false;
   String? _errorMessage;
   String? _failedMessage;
+  String? _farmsError;
+  int _sessionToken = 0;
 
   @override
   void initState() {
@@ -44,22 +49,61 @@ class _AskFMScreenState extends State<AskFMScreen> {
 
     _repository = widget.repository ?? AskFmRepository();
     _farmRepository = widget.farmRepository ?? FarmRepository();
+    AuthSession.instance.addListener(_onSessionInvalidated);
     _loadFarms();
   }
 
+  void _onSessionInvalidated() {
+    _sessionToken++;
+    if (!mounted) return;
+    _controller.clear();
+    setState(() {
+      _farms = [];
+      _selectedFarm = null;
+      _messages.clear();
+      _selectedLanguage = 'English';
+      _isLoadingFarms = false;
+      _isSending = false;
+      _errorMessage = null;
+      _failedMessage = null;
+      _farmsError = null;
+    });
+  }
+
+  bool _isSessionCurrent(int generation, int sessionToken) {
+    return sessionToken == _sessionToken &&
+        AuthSession.isCurrentGeneration(generation);
+  }
+
   Future<void> _loadFarms() async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     try {
       final farms = await _farmRepository.getFarms();
-      if (!mounted) return;
+      if (!mounted || !_isSessionCurrent(generation, sessionToken)) return;
       setState(() {
         _farms = farms;
         _isLoadingFarms = false;
+        _farmsError = null;
         if (farms.isNotEmpty) _selectedFarm = farms.first;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoadingFarms = false);
+      if (!mounted || !_isSessionCurrent(generation, sessionToken)) return;
+      setState(() {
+        _isLoadingFarms = false;
+        _farmsError = _friendlyError(e);
+      });
     }
+  }
+
+  void _retryLoadFarms() {
+    setState(() {
+      _isLoadingFarms = true;
+      _farmsError = null;
+    });
+
+    _loadFarms();
   }
 
   void _retry() {
@@ -69,6 +113,8 @@ class _AskFMScreenState extends State<AskFMScreen> {
 
   @override
   void dispose() {
+    _sessionToken++;
+    AuthSession.instance.removeListener(_onSessionInvalidated);
     _controller.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -81,7 +127,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
 
     if (_selectedFarm == null) {
       setState(() {
-        _errorMessage = 'Please select a farm before asking a question.';
+        _errorMessage = context.l10n.t('selectFarmFirst');
       });
       return;
     }
@@ -91,6 +137,11 @@ class _AskFMScreenState extends State<AskFMScreen> {
     if (message.isEmpty) {
       return;
     }
+
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+    final farmId = _selectedFarm!.id;
+    final language = _selectedLanguage;
 
     setState(() {
       _isSending = true;
@@ -108,11 +159,11 @@ class _AskFMScreenState extends State<AskFMScreen> {
     try {
       final answer = await _repository.sendMessage(
         message,
-        _selectedFarm!.id,
-        language: _selectedLanguage,
+        farmId,
+        language: language,
       );
 
-      if (!mounted) {
+      if (!mounted || !_isSessionCurrent(generation, sessionToken)) {
         return;
       }
 
@@ -122,18 +173,41 @@ class _AskFMScreenState extends State<AskFMScreen> {
         _failedMessage = null;
       });
     } catch (error) {
-      if (!mounted) {
+      if (!mounted || !_isSessionCurrent(generation, sessionToken)) {
         return;
       }
 
+      final isTransportFailure = _isTransportError(error);
+
       setState(() {
         _isSending = false;
-        _errorMessage = _friendlyError(error);
+        _errorMessage = isTransportFailure
+            ? context.l10n.t('askAiOffline')
+            : _friendlyError(error);
         _failedMessage = message;
+
+        // Preserve the unsent question across a connectivity failure.
+        if (isTransportFailure && _controller.text.trim().isEmpty) {
+          _controller.text = message;
+        }
       });
     }
 
     _scrollToBottom();
+  }
+
+  /// Transport failures are the only errors that may indicate a connectivity
+  /// problem. Auth/validation/rate-limit messages stay as they are.
+  bool _isTransportError(Object error) {
+    final lower = error.toString().toLowerCase();
+
+    return lower.contains('dioexception') ||
+        lower.contains('socketexception') ||
+        lower.contains('connection') ||
+        lower.contains('timeout') ||
+        lower.contains('timed out') ||
+        lower.contains('unreachable') ||
+        lower.contains('network');
   }
 
   void _onFarmChanged(FarmModel newFarm) {
@@ -144,18 +218,20 @@ class _AskFMScreenState extends State<AskFMScreen> {
       return;
     }
 
+    final l10n = context.l10n;
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Switch Farm'),
-        content: Text('Would you like to continue your conversation or start a new conversation for ${newFarm.farmName}?'),
+        title: Text(l10n.t('switchFarm')),
+        content: Text(l10n.t('switchFarmQuestion', {'farm': newFarm.farmName})),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.pop(context);
               setState(() => _selectedFarm = newFarm);
             },
-            child: const Text('Continue Conversation'),
+            child: Text(l10n.t('continueConversation')),
           ),
           FilledButton(
             onPressed: () {
@@ -165,7 +241,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
                 _messages.clear();
               });
             },
-            child: const Text('Start New Conversation'),
+            child: Text(l10n.t('startNewConversation')),
           ),
         ],
       ),
@@ -187,8 +263,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
   }
 
   String _friendlyError(Object error) {
-    const fallback =
-        'FarmMate AI could not answer right now. Please try again.';
+    final fallback = context.l10n.t('aiCouldNotAnswer');
 
     final message = error.toString().replaceFirst('Exception: ', '').trim();
 
@@ -216,28 +291,18 @@ class _AskFMScreenState extends State<AskFMScreen> {
       return _buildBody(context);
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        backgroundColor: AppColors.surfaceLight,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
-        title: const Row(
-          children: [
-            Icon(Icons.auto_awesome_rounded, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text(
-              'Ask FarmMate',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
+    return IOSPage(
+      title: context.l10n.t('askFarmMate'),
+      bottomSafeArea: false,
+      actions: [
+        Icon(
+          Icons.auto_awesome_rounded,
+          color: context.colors.primaryAction,
+          size: 20,
         ),
-      ),
-      body: SafeArea(top: false, child: _buildBody(context)),
+        const SizedBox(width: 12),
+      ],
+      child: _buildBody(context),
     );
   }
 
@@ -248,6 +313,9 @@ class _AskFMScreenState extends State<AskFMScreen> {
         child: Column(
           children: [
             if (widget.embedded) _buildEmbeddedHeader(),
+            if (_farmsError != null) _buildFarmsErrorBanner(),
+            if (!_isLoadingFarms && _farms.isEmpty && _farmsError == null)
+              _buildNoFarmsBanner(),
             if (!_isLoadingFarms && _farms.isNotEmpty) _buildFarmSelector(),
             Expanded(
               child: _messages.isEmpty && !_isSending
@@ -262,72 +330,216 @@ class _AskFMScreenState extends State<AskFMScreen> {
     );
   }
 
-  Widget _buildFarmSelector() {
+  Widget _buildFarmsErrorBanner() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      color: AppColors.surfaceLight,
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
-          const Icon(Icons.grass_rounded, color: AppColors.primary, size: 20),
-          const SizedBox(width: 8),
+          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 19),
+          const SizedBox(width: 9),
           Expanded(
             child: Text(
-              _selectedFarm?.farmName ?? 'Select a farm',
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              '${l10n.t('couldNotLoadFarms')} ${_farmsError ?? ''}'.trim(),
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 12,
+                height: 1.35,
+              ),
             ),
           ),
-          PopupMenuButton<FarmModel>(
-            onSelected: _onFarmChanged,
-            itemBuilder: (context) => _farms
-                .map((f) => PopupMenuItem(value: f, child: Text(f.farmName)))
-                .toList(),
-            icon: const Icon(Icons.arrow_drop_down_rounded),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (lang) => setState(() => _selectedLanguage = lang),
-            itemBuilder: (context) => ['English', 'Hindi', 'Telugu']
-                .map((l) => PopupMenuItem(value: l, child: Text(l)))
-                .toList(),
-            child: Text(_selectedLanguage, style: const TextStyle(fontWeight: FontWeight.w600)),
+          TextButton(
+            key: const Key('ask_fm_farms_retry'),
+            onPressed: _retryLoadFarms,
+            style: TextButton.styleFrom(foregroundColor: colors.primaryAction),
+            child: Text(l10n.t('retry')),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildEmbeddedHeader() {
+  Widget _buildNoFarmsBanner() {
+    final colors = context.colors;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceLight,
-        border: Border(
-          bottom: BorderSide(color: AppColors.borderLight, width: 0.8),
-        ),
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.primaryAction.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 24),
-          SizedBox(width: 10),
+          Icon(
+            Icons.agriculture_outlined,
+            color: colors.primaryAction,
+            size: 20,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              context.l10n.t('addFarmFirstGuidance'),
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 12,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFarmSelector() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.separator, width: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.grass_rounded, color: colors.primaryAction, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: InkWell(
+              key: const Key('ask_fm_farm_selector'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: _pickFarm,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _selectedFarm?.farmName ?? l10n.t('selectFarm'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: colors.textSecondary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 132,
+            child: FarmMateSelectField<String>(
+              value: _selectedLanguage,
+              hint: l10n.t('language'),
+              menuMaxHeight: 220,
+              options: const [
+                FarmMateSelectOption(value: 'English', label: 'English'),
+                FarmMateSelectOption(value: 'Hindi', label: 'Hindi'),
+                FarmMateSelectOption(value: 'Telugu', label: 'Telugu'),
+              ],
+              onChanged: (lang) {
+                if (lang != null) {
+                  setState(() => _selectedLanguage = lang);
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickFarm() async {
+    if (_farms.isEmpty) {
+      return;
+    }
+
+    final l10n = context.l10n;
+
+    final chosen = await showFarmMateSearchableSheet<FarmModel>(
+      context,
+      title: l10n.t('selectFarmTitle'),
+      searchHint: l10n.t('searchFarms'),
+      selected: _selectedFarm,
+      options: [
+        for (final farm in _farms)
+          FarmMateSelectOption(
+            value: farm,
+            label: farm.farmName,
+            description: farm.locationLabel,
+            icon: farm.isPrimary
+                ? Icons.star_rounded
+                : Icons.agriculture_outlined,
+          ),
+      ],
+    );
+
+    if (chosen != null) {
+      _onFarmChanged(chosen);
+    }
+  }
+
+  Widget _buildEmbeddedHeader() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: colors.primaryAction.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              color: colors.primaryAction,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Ask FarmMate',
+                  l10n.t('askFarmMate'),
                   style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    color: colors.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'AI guidance for your farm',
-                  style: TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11.5,
-                  ),
+                  l10n.t('aiGuidanceForFarm'),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
                 ),
               ],
             ),
@@ -338,6 +550,9 @@ class _AskFMScreenState extends State<AskFMScreen> {
   }
 
   Widget _buildEmptyState() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
@@ -348,34 +563,32 @@ class _AskFMScreenState extends State<AskFMScreen> {
               width: 76,
               height: 76,
               decoration: BoxDecoration(
-                color: AppColors.primarySurface,
+                color: colors.primaryAction.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                ),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.auto_awesome_rounded,
-                color: AppColors.primary,
+                color: colors.primaryAction,
                 size: 34,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
-              'Ask about your farm',
+            Text(
+              l10n.t('askAboutFarm'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 19,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Get help with pests, weather, irrigation, crop care, and farm tasks.',
+            Text(
+              l10n.t('askAboutFarmHint'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 13,
                 height: 1.45,
               ),
@@ -395,38 +608,37 @@ class _AskFMScreenState extends State<AskFMScreen> {
       itemCount: itemCount,
       itemBuilder: (context, index) {
         if (_isSending && index == _messages.length) {
-          return const AIChatBubble(
-            message: 'FarmMate AI is thinking…',
-            isAI: true,
-          );
+          return _ChatBubble(message: context.l10n.t('aiThinking'), isAI: true);
         }
 
         final message = _messages[index];
 
-        return AIChatBubble(message: message.text, isAI: !message.isUser);
+        return _ChatBubble(message: message.text, isAI: !message.isUser);
       },
     );
   }
 
   Widget _buildErrorBanner() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.07),
+        color: colors.critical.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.16)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.error_outline_rounded, color: AppColors.error),
+          Icon(Icons.error_outline_rounded, color: colors.critical),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _errorMessage ?? 'FarmMate AI could not answer right now.',
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              _errorMessage ?? l10n.t('aiCouldNotAnswerShort'),
+              style: TextStyle(
+                color: colors.textPrimary,
                 fontSize: 12,
                 height: 1.35,
               ),
@@ -436,12 +648,12 @@ class _AskFMScreenState extends State<AskFMScreen> {
             key: const Key('ask_fm_retry_button'),
             onPressed: _isSending ? null : _retry,
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
+              foregroundColor: colors.primaryAction,
               padding: const EdgeInsets.symmetric(horizontal: 10),
             ),
-            child: const Text(
-              'Try again',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            child: Text(
+              l10n.t('tryAgain'),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -450,13 +662,14 @@ class _AskFMScreenState extends State<AskFMScreen> {
   }
 
   Widget _buildComposer() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceLight,
-        border: Border(
-          top: BorderSide(color: AppColors.borderLight, width: 0.8),
-        ),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.separator, width: 0.6)),
       ),
       child: SafeArea(
         top: false,
@@ -477,16 +690,21 @@ class _AskFMScreenState extends State<AskFMScreen> {
                     _sendMessage();
                   }
                 },
+                style: TextStyle(color: colors.textPrimary, fontSize: 15),
                 decoration: InputDecoration(
-                  hintText: 'Ask about pests, weather, or crop health…',
+                  hintText: l10n.t('askInputHint'),
                   counterText: '',
                   filled: true,
-                  fillColor: AppColors.backgroundLight,
+                  fillColor: colors.fillSubtle,
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 12,
                   ),
                   border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide.none,
                   ),
@@ -496,24 +714,94 @@ class _AskFMScreenState extends State<AskFMScreen> {
             const SizedBox(width: 8),
             IconButton.filled(
               key: const Key('ask_fm_send_button'),
+              style: IconButton.styleFrom(
+                backgroundColor: colors.primaryAction,
+                foregroundColor: colors.onAccent,
+              ),
               onPressed: _isSending
                   ? null
                   : () {
                       _sendMessage();
                     },
               icon: _isSending
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: colors.onAccent,
                       ),
                     )
                   : const Icon(Icons.send_rounded),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Token-aware chat bubble: AI answers sit on the raised surface, the
+/// farmer's questions use the primary action colour.
+class _ChatBubble extends StatelessWidget {
+  const _ChatBubble({required this.message, required this.isAI});
+
+  final String message;
+  final bool isAI;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+      child: Row(
+        mainAxisAlignment: isAI
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (isAI) ...[
+            Container(
+              margin: const EdgeInsets.only(right: 8, bottom: 4),
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: colors.primaryAction.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.psychology,
+                color: colors.primaryAction,
+                size: 18,
+              ),
+            ),
+          ],
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: isAI ? colors.surface : colors.primaryAction,
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(16),
+                  topRight: const Radius.circular(16),
+                  bottomLeft: Radius.circular(isAI ? 4 : 16),
+                  bottomRight: Radius.circular(isAI ? 16 : 4),
+                ),
+                border: isAI
+                    ? Border.all(color: colors.separator, width: 0.6)
+                    : null,
+              ),
+              child: Text(
+                message,
+                style: TextStyle(
+                  color: isAI ? colors.textPrimary : colors.onAccent,
+                  fontSize: 15,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

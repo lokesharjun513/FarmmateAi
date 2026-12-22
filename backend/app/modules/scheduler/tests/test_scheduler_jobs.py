@@ -1,95 +1,17 @@
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 
 from app.modules.scheduler import jobs
 
 
-# ============================================================
-# RUN SCHEDULER JOB - SUCCESS
-# ============================================================
-
-
-@pytest.mark.asyncio
-async def test_run_scheduler_job_success(monkeypatch):
-
-    db = MagicMock()
-
-    monkeypatch.setattr(
-        jobs,
-        "SessionLocal",
-        MagicMock(return_value=db),
+def _make_settings():
+    return SimpleNamespace(
+        is_local_test=False,
+        APP_ENV="production",
+        SCHEDULER_ENABLED=True,
     )
-
-    result = SimpleNamespace(
-        model_dump=lambda: {
-            "processed_farms": 2,
-            "processed_crop_seasons": 2,
-            "weather_updated": 2,
-            "advisor_generated": 2,
-            "notifications_created": 2,
-            "expired_sessions": 1,
-            "completed": True,
-        },
-    )
-
-    service = MagicMock()
-
-    service.run = AsyncMock(
-        return_value=result,
-    )
-
-    monkeypatch.setattr(
-        jobs,
-        "SchedulerService",
-        MagicMock(return_value=service),
-    )
-
-    await jobs.run_scheduler_job()
-
-    service.run.assert_awaited_once()
-
-    db.close.assert_called_once()
-
-
-# ============================================================
-# RUN SCHEDULER JOB - FAILURE
-# ============================================================
-
-
-@pytest.mark.asyncio
-async def test_run_scheduler_job_handles_failure(monkeypatch):
-
-    db = MagicMock()
-
-    monkeypatch.setattr(
-        jobs,
-        "SessionLocal",
-        MagicMock(return_value=db),
-    )
-
-    service = MagicMock()
-
-    service.run = AsyncMock(
-        side_effect=Exception(
-            "Scheduler failure",
-        ),
-    )
-
-    monkeypatch.setattr(
-        jobs,
-        "SchedulerService",
-        MagicMock(return_value=service),
-    )
-
-    # The function catches exceptions internally.
-    await jobs.run_scheduler_job()
-
-    service.run.assert_awaited_once()
-
-    # Database must always close.
-    db.close.assert_called_once()
 
 
 # ============================================================
@@ -98,43 +20,53 @@ async def test_run_scheduler_job_handles_failure(monkeypatch):
 
 
 def test_start_scheduler(monkeypatch):
+    mock_dispatcher = MagicMock()
+    mock_dispatcher.running = False
 
-    scheduler = MagicMock()
-
-    scheduler.running = False
-
-    monkeypatch.setattr(
-        jobs,
-        "scheduler",
-        scheduler,
-    )
+    monkeypatch.setattr(jobs, "settings", _make_settings())
+    monkeypatch.setattr(jobs, "Dispatcher", MagicMock(return_value=mock_dispatcher))
+    monkeypatch.setattr(jobs, "_dispatcher", mock_dispatcher)
 
     jobs.start_scheduler()
 
-    scheduler.add_job.assert_called_once()
-
-    scheduler.start.assert_called_once()
-
-
-# ============================================================
-# START SCHEDULER - ALREADY RUNNING
-# ============================================================
+    mock_dispatcher.start.assert_called_once()
 
 
 def test_start_scheduler_does_not_start_duplicate(monkeypatch):
+    mock_dispatcher = MagicMock()
+    mock_dispatcher.running = True
 
-    scheduler = MagicMock()
-
-    scheduler.running = True
-
-    monkeypatch.setattr(
-        jobs,
-        "scheduler",
-        scheduler,
-    )
+    monkeypatch.setattr(jobs, "settings", _make_settings())
+    monkeypatch.setattr(jobs, "Dispatcher", MagicMock(return_value=mock_dispatcher))
+    monkeypatch.setattr(jobs, "_dispatcher", mock_dispatcher)
 
     jobs.start_scheduler()
 
-    scheduler.add_job.assert_not_called()
+    mock_dispatcher.start.assert_not_called()
 
-    scheduler.start.assert_not_called()
+
+def test_start_scheduler_noop_in_test_env(monkeypatch):
+    """Scheduler is a no-op when APP_ENV=testing."""
+    monkeypatch.setattr(jobs, "settings", SimpleNamespace(
+        is_local_test=True, APP_ENV="testing", SCHEDULER_ENABLED=False)
+    )
+    monkeypatch.setattr(jobs, "Dispatcher", MagicMock())
+
+    jobs.start_scheduler()
+    jobs.Dispatcher.assert_not_called()
+
+
+def test_stop_scheduler(monkeypatch):
+    mock_dispatcher = MagicMock()
+    mock_dispatcher.running = True
+    jobs._dispatcher = mock_dispatcher
+
+    jobs.stop_scheduler()
+
+    mock_dispatcher.stop.assert_called_once()
+
+
+def test_stop_scheduler_not_running(monkeypatch):
+    jobs._dispatcher = None
+
+    jobs.stop_scheduler()  # Should not raise.

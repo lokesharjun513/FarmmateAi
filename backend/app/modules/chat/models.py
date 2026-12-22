@@ -162,7 +162,11 @@ class AskFMSession(Base, TimestampMixin):
         back_populates="session",
         cascade="all, delete-orphan",
         order_by="AskFMMessage.message_order",
-        lazy="selectin",
+        # Messages are loaded explicitly by MessageRepository for history
+        # reads; eager "selectin" loading made every session lookup
+        # (dashboard existence check, chat session refresh) fetch all
+        # messages even when they were never used.
+        lazy="select",
     )
 
 

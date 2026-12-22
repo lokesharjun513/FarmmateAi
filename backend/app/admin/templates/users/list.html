@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block page_title %}Users{% endblock %}
+
+{% macro sort_header(key, label) %}
+  {% set next_direction = 'asc' if params.sort != key or params.direction == 'desc' else 'desc' %}
+  <a class="sort-link {% if params.sort == key %}is-sorted{% endif %}"
+     href="?{{ params.as_query(sort=key, direction=next_direction, page=1) | urlencode }}">
+    {{ label }}
+    <span aria-hidden="true">{% if params.sort == key %}{{ '↑' if params.direction == 'asc' else '↓' }}{% else %}↕{% endif %}</span>
+  </a>
+{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Users</h1>
+    <p class="muted">{{ total }} matching farmer account{{ '' if total == 1 else 's' }}</p>
+  </div>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="?{{ params.as_query() | urlencode }}">Refresh</a>
+    {% if 'users.export' in permissions %}
+    <a class="btn btn-secondary" href="{{ base_path }}/users/export.csv?{{ params.as_query() | urlencode }}">Export CSV</a>
+    {% endif %}
+    {% if 'users.create' in permissions %}
+    <a class="btn btn-primary" href="{{ base_path }}/users/new">New user</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="card filter-card">
+  <form method="get" action="{{ base_path }}/users" class="filter-form">
+    <input type="hidden" name="sort" value="{{ params.sort }}">
+    <input type="hidden" name="direction" value="{{ params.direction }}">
+
+    <label class="field field-grow">
+      <span class="field-label">Search</span>
+      <input class="input" type="search" name="q" value="{{ params.q }}"
+             placeholder="Name, email, mobile or user ID" maxlength="100">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Verification</span>
+      <select class="input" name="verification">
+        <option value="">Any</option>
+        {% for key, label in verification_filters.items() %}
+        <option value="{{ key }}" {% if params.verification == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Account</span>
+      <select class="input" name="account_status">
+        <option value="">Any</option>
+        {% for key, label in account_status_filters.items() %}
+        <option value="{{ key }}" {% if params.account_status == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Onboarding</span>
+      <select class="input" name="onboarding">
+        <option value="">Any</option>
+        {% for key, label in onboarding_filters.items() %}
+        <option value="{{ key }}" {% if params.onboarding == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Registered from</span>
+      <input class="input" type="date" name="created_from"
+             value="{{ params.created_from.isoformat() if params.created_from else '' }}">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Registered to</span>
+      <input class="input" type="date" name="created_to"
+             value="{{ params.created_to.isoformat() if params.created_to else '' }}">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Page size</span>
+      <select class="input" name="page_size">
+        {% for size in page_sizes %}
+        <option value="{{ size }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-ghost" href="{{ base_path }}/users">Clear</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  {% if users %}
+  <div class="table-wrap">
+    <table class="table table-users">
+      <thead>
+        <tr>
+          <th class="col-optional">User ID</th>
+          <th>{{ sort_header('full_name', 'Name') }}</th>
+          <th>{{ sort_header('email', 'Email') }}</th>
+          <th>{{ sort_header('mobile', 'Mobile') }}</th>
+          <th>{{ sort_header('is_email_verified', 'Verification') }}</th>
+          <th>{{ sort_header('account_status', 'Account') }}</th>
+          <th class="col-optional-2">Onboarding</th>
+          <th>{{ sort_header('created_at', 'Registered') }}</th>
+          <th class="col-optional">{{ sort_header('updated_at', 'Updated') }}</th>
+          <th class="actions-col">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for user in users %}
+        <tr>
+          <td class="mono small col-optional" title="{{ user.id }}">{{ (user.id | string)[:8] }}</td>
+          <td><a class="link" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a></td>
+          <td class="truncate" title="{{ user.email }}">{{ user.email }}</td>
+          <td class="nowrap">{{ user.mobile }}</td>
+          <td>
+            <span class="badge badge-{{ 'success' if user.is_email_verified is true else ('warning' if user.is_email_verified is false else 'muted') }}">
+              {{ verification_label(user) }}
+            </span>
+          </td>
+          <td>
+            <span class="badge badge-{{ 'danger' if user.is_suspended else ('success' if user.is_active else 'muted') }}">
+              {{ account_status_label(user) }}
+            </span>
+          </td>
+          <td class="muted small col-optional-2">{{ onboarding_label(farmers.get(user.id)) }}</td>
+          <td class="nowrap small">{{ user.created_at | dt }}</td>
+          <td class="nowrap small col-optional">{{ user.updated_at | dt }}</td>
+          <td class="actions-cell">
+            <a class="btn btn-small btn-secondary" href="{{ base_path }}/users/{{ user.id }}">View</a>
+            {% if 'users.update' in permissions %}
+            <a class="btn btn-small btn-ghost" href="{{ base_path }}/users/{{ user.id }}/edit">Edit</a>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pagination" aria-label="User list pages">
+    <span class="muted small">
+      Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page
+    </span>
+    <div class="pagination-links">
+      {% set window_start = [1, params.page - 2] | max %}
+      {% set window_end = [pages, params.page + 2] | min %}
+      {% if params.page > 1 %}
+      <a class="btn btn-small btn-secondary" href="?{{ params.as_query(page=params.page - 1) | urlencode }}">Previous</a>
+      {% endif %}
+      {% for number in range(window_start, window_end + 1) %}
+      <a class="page-link {% if number == params.page %}is-current{% endif %}"
+         href="?{{ params.as_query(page=number) | urlencode }}"
+         {% if number == params.page %}aria-current="page"{% endif %}>{{ number }}</a>
+      {% endfor %}
+      {% if params.page < pages %}
+      <a class="btn btn-small btn-secondary" href="?{{ params.as_query(page=params.page + 1) | urlencode }}">Next</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% else %}
+  <div class="empty-state">
+    <strong>No users match these filters</strong>
+    <p>Try clearing the filters or widening the registration date range.</p>
+    <a class="btn btn-secondary" href="{{ base_path }}/users">Clear filters</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,25 +1,50 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.modules.identity.models import User
+from app.modules.identity.rate_limits import (
+    enforce_email_request,
+    enforce_login_attempt,
+    enforce_otp_attempt,
+    enforce_registration,
+    reset_login_attempts,
+    reset_otp_attempts,
+)
 
 from app.database.session import get_db
 from app.modules.identity.repository import UserRepository
 
 from app.modules.password_reset.service import (
     forgot_password,
-    verify_reset_otp,
+    verify_reset_otp_outcome,
     resend_reset_otp,
     reset_password,
 )
-from app.modules.identity.service import register_user, login_user
+from app.modules.identity.email_verification_service import (
+    verify_email_otp_outcome,
+    resend_email_otp,
+)
+from app.shared.auth_error_codes import (
+    RESET_AUTHORIZATION_INVALID,
+    OtpVerificationResult,
+)
+from app.modules.identity.service import (
+    register_user_result,
+    login_user,
+    LoginResult,
+    mask_email,
+)
 
 from app.modules.identity.schemas import (
     RegisterRequest,
     RegisterResponse,
+    RegisterResponseData,
+    MeResponse,
     LoginRequest,
     LoginResponse,
+    LoginResponseData,
     TokenData,
     UserResponse,
     ForgotPasswordRequest,
@@ -30,6 +55,10 @@ from app.modules.identity.schemas import (
     ResendResetOtpResponse,
     ResetPasswordRequest,
     ResetPasswordResponse,
+    VerifyEmailOtpRequest,
+    VerifyEmailOtpResponse,
+    ResendEmailOtpRequest,
+    ResendEmailOtpResponse,
 )
 
 
@@ -38,20 +67,46 @@ router = APIRouter(
     tags=["Authentication"],
 )
 
+_OTP_ERROR_DETAIL = "Invalid or expired verification code."
+
+
+def _otp_error_response(result: OtpVerificationResult) -> JSONResponse:
+    """Return a generic detail plus a specific stable failure code."""
+    return JSONResponse(
+        status_code=400,
+        content={
+            "success": False,
+            "detail": _OTP_ERROR_DETAIL,
+            "message": _OTP_ERROR_DETAIL,
+            "code": result.code,
+        },
+    )
+
 
 @router.post("/register", response_model=RegisterResponse)
 def register(
     request: RegisterRequest,
+    http_request: Request,
     db: Session = Depends(get_db),
 ):
+    enforce_registration(
+        http_request.client.host if http_request.client else None
+    )
     repository = UserRepository(db)
 
-    user = register_user(repository, request)
+    result = register_user_result(repository, request)
+    user = result.user
+    user_data = UserResponse.model_validate(user)
 
     return RegisterResponse(
         success=True,
-        message="User registered successfully.",
-        data=UserResponse.model_validate(user),
+        message="Account created. Please verify your email to activate your account.",
+        data=RegisterResponseData(
+            **user_data.model_dump(),
+            masked_email=mask_email(user.email),
+            delivery_channel="email",
+            delivery_status=result.delivery_status,
+        ),
     )
 
 
@@ -60,19 +115,38 @@ def login(
     request: LoginRequest,
     db: Session = Depends(get_db),
 ):
+    enforce_login_attempt(request.identifier)
+
     repository = UserRepository(db)
 
-    token = login_user(
-        repository,
-        request.identifier,
-        request.password,
-    )
+    result = login_user(repository, request.identifier, request.password)
+
+    # A correct password clears the failure window.
+    reset_login_attempts(request.identifier)
+
+    if result.verification_required:
+        # Account exists and password is correct, but email is not verified.
+        # Return verification_required flag without issuing a token. The
+        # delivery_channel and masked_email come from the server so the
+        # client displays the registered-email destination, not the
+        # login identifier (which may be a mobile number).
+        return LoginResponse(
+            success=True,
+            message="Please verify your email before signing in.",
+            data=LoginResponseData(
+                access_token="",
+                verification_required=True,
+                delivery_channel=result.delivery_channel,
+                masked_email=result.masked_email,
+            ),
+        )
 
     return LoginResponse(
         success=True,
         message="Login successful.",
-        data=TokenData(
-            access_token=token,
+        data=LoginResponseData(
+            access_token=result.access_token,
+            verification_required=False,
         ),
     )
 
@@ -80,18 +154,26 @@ def login(
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 def forgot_password_endpoint(
     request: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    result = forgot_password(request.email, db)
+    enforce_email_request(request.identifier)
 
-    # Construct response data dict preserving any optional keys like resend_cooldown_until
-    response_data = {'status': result['status']}
-    if 'resend_cooldown_until' in result:
-        response_data['resend_cooldown_until'] = result['resend_cooldown_until']
+    result = forgot_password(
+        request.identifier,
+        db,
+        background_tasks=background_tasks,
+    )
+
+    response_data = {
+        "status": result["status"],
+        "delivery_channel": result["delivery_channel"],
+        "delivery_status": result["delivery_status"],
+    }
 
     return ForgotPasswordResponse(
         success=True,
-        message=result['detail'],
+        message=result["detail"],
         data=response_data,
     )
 
@@ -101,34 +183,49 @@ def verify_reset_otp_endpoint(
     request: VerifyResetOtpRequest,
     db: Session = Depends(get_db),
 ):
-    result = verify_reset_otp(email=request.email, otp=request.otp, db=db)
-    if result is None:
-        # Generic message: never reveal whether the account exists,
-        # whether the challenge expired, or how many attempts remain.
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification code.",
-        )
+    enforce_otp_attempt(request.identifier)
+
+    outcome = verify_reset_otp_outcome(
+        identifier=request.identifier,
+        otp=request.otp,
+        db=db,
+    )
+    if outcome.data is None:
+        return _otp_error_response(outcome)
+    reset_otp_attempts(request.identifier)
+    result = outcome.data
     return VerifyResetOtpResponse(
         success=True,
-        data={'reset_authorization': result['reset_authorization'], 'expires_at': result['expires_at']},
+        data={
+            "reset_authorization": result["reset_authorization"],
+            "expires_at": result["expires_at"],
+        },
     )
 
 
 @router.post("/resend-reset-otp", response_model=ResendResetOtpResponse)
 def resend_reset_otp_endpoint(
     request: ResendResetOtpRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
-    result = resend_reset_otp(email=request.email, db=db)
+    enforce_email_request(request.identifier)
 
-    response_data = {'status': result['status']}
-    if 'resend_cooldown_until' in result:
-        response_data['resend_cooldown_until'] = result['resend_cooldown_until']
+    result = resend_reset_otp(
+        identifier=request.identifier,
+        db=db,
+        background_tasks=background_tasks,
+    )
+
+    response_data = {
+        "status": result["status"],
+        "delivery_channel": result["delivery_channel"],
+        "delivery_status": result["delivery_status"],
+    }
 
     return ResendResetOtpResponse(
         success=True,
-        message=result['detail'],
+        message=result["detail"],
         data=response_data,
     )
 
@@ -139,23 +236,92 @@ def reset_password_endpoint(
     db: Session = Depends(get_db),
 ):
     try:
-        result = reset_password(reset_token=request.reset_token, new_password=request.new_password, db=db)
+        result = reset_password(
+            reset_token=request.reset_token,
+            new_password=request.new_password,
+            db=db,
+        )
     except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired reset authorization.",
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "detail": "Invalid or expired reset authorization.",
+                "message": "Invalid or expired reset authorization.",
+                "code": RESET_AUTHORIZATION_INVALID,
+            },
         )
     return ResetPasswordResponse(
         success=True,
-        message=result['detail'],
+        message=result["detail"],
     )
 
 
-@router.get("/me", response_model=RegisterResponse)
+# ============================================================
+# EMAIL VERIFICATION (Registration)
+# ============================================================
+
+
+@router.post("/verify-email-otp", response_model=VerifyEmailOtpResponse)
+def verify_email_otp_endpoint(
+    request: VerifyEmailOtpRequest,
+    db: Session = Depends(get_db),
+):
+    enforce_otp_attempt(request.identifier)
+
+    outcome = verify_email_otp_outcome(
+        identifier=request.identifier,
+        otp=request.otp,
+        db=db,
+    )
+    if outcome.data is None:
+        return _otp_error_response(outcome)
+    reset_otp_attempts(request.identifier)
+    result = outcome.data
+    return VerifyEmailOtpResponse(
+        success=True,
+        message="Email verified successfully. You are now signed in.",
+        data={
+            "user_id": result["user_id"],
+            "email": result["email"],
+            "access_token": result["access_token"],
+            "token_type": result["token_type"],
+        },
+    )
+
+
+@router.post("/resend-email-otp", response_model=ResendEmailOtpResponse)
+def resend_email_otp_endpoint(
+    request: ResendEmailOtpRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    enforce_email_request(request.identifier)
+
+    result = resend_email_otp(
+        identifier=request.identifier,
+        db=db,
+        background_tasks=background_tasks,
+    )
+
+    response_data = {
+        "status": result["status"],
+        "delivery_channel": result["delivery_channel"],
+        "delivery_status": result["delivery_status"],
+    }
+
+    return ResendEmailOtpResponse(
+        success=True,
+        message=result["message"],
+        data=response_data,
+    )
+
+
+@router.get("/me", response_model=MeResponse)
 def get_me(
     current_user: User = Depends(get_current_user),
 ):
-    return RegisterResponse(
+    return MeResponse(
         success=True,
         message="User retrieved successfully.",
         data=UserResponse.model_validate(current_user),

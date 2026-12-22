@@ -51,7 +51,7 @@ class FakeAuthProvider extends ChangeNotifier implements AuthProvider {
 
   @override
   Future<Map<String, dynamic>> forgotPassword({
-    required String email,
+    required String identifier,
   }) async {
     return {'status': 'success'};
   }
@@ -62,7 +62,15 @@ class FakeAuthProvider extends ChangeNotifier implements AuthProvider {
     required String otp,
   }) async {
     return otp == '123456'
-        ? {'data': {'reset_authorization': 'token', 'expires_at': 'never'}}
+        ? {
+            'data': {
+              'reset_authorization': 'token',
+              'expires_at': DateTime.now()
+                  .toUtc()
+                  .add(const Duration(minutes: 10))
+                  .toIso8601String(),
+            },
+          }
         : {'status': 'error', 'detail': 'Invalid OTP'};
   }
 
@@ -86,6 +94,56 @@ class FakeAuthProvider extends ChangeNotifier implements AuthProvider {
 
   @override
   String resendCooldownText(String email) => '';
+
+  @override
+  bool get verificationRequired => false;
+
+  @override
+  String? get maskedEmailFromLogin => null;
+
+  @override
+  RegistrationDraft? get registrationDraft => null;
+
+  @override
+  String? get registrationDeliveryStatus => null;
+
+  @override
+  String? get registrationMaskedEmail => null;
+
+  @override
+  void saveRegistrationDraft({
+    required String fullName,
+    required String mobile,
+    required String email,
+    required String password,
+  }) {}
+
+  @override
+  void requestRegistrationEmailEdit() {}
+
+  @override
+  void clearRegistrationDraft() {}
+
+  @override
+  bool canResendEmailOtp(String email) => true;
+
+  @override
+  String resendEmailOtpCooldownText(String email) => '';
+
+  @override
+  Future<Map<String, dynamic>> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    return {'status': 'success'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> resendEmailOtp({
+    required String email,
+  }) async {
+    return {'status': 'success'};
+  }
 
   @override
   Future<bool> login({

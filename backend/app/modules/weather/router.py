@@ -35,6 +35,14 @@ async def current_weather(
         min_length=2,
         max_length=100,
     ),
+    bypass_cache: bool = Query(
+        False,
+        description=(
+            "Force a fresh upstream request, bypassing the fresh-TTL "
+            "cache. Subject to a 30-second minimum interval per "
+            "coordinate pair to protect the provider."
+        ),
+    ),
 ):
 
     service = WeatherService()
@@ -43,6 +51,7 @@ async def current_weather(
         latitude=latitude,
         longitude=longitude,
         location=location,
+        bypass_cache=bypass_cache,
     )
 
     message = "Current weather retrieved successfully."

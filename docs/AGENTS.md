@@ -8,25 +8,25 @@ Permanent development instructions for OpenCode agents working on the FarmMate A
 
 Before starting any development task, read the following documentation in order:
 
-1. **`docs/AI_AGENT_CONTEXT.md`** - Primary project overview, architecture summary, tech stack, feature inventory, data flow, API patterns, database conventions, security requirements, and files to modify casually.
+1. **`docs/development/AI_AGENT_CONTEXT.md`** - Primary project overview, architecture summary, tech stack, feature inventory, data flow, API patterns, database conventions, security requirements, and files to modify casually.
 
-2. **`docs/COMPLETE_FEATURES.md`** - Comprehensive functional documentation of every existing feature, subfeature, workflow, validation, and implementation status. Reference this to understand what exists before adding new features.
+2. **`docs/features/COMPLETE_FEATURES.md`** - Comprehensive functional documentation of every existing feature, subfeature, workflow, validation, and implementation status. Reference this to understand what exists before adding new features.
 
-3. **`docs/ARCHITECTURE.md`** - Required when making architectural changes. Contains high-level architecture, component interactions, request-response lifecycle, data flow, authentication flow, and Mermaid diagrams.
+3. **`docs/architecture/ARCHITECTURE.md`** - Required when making architectural changes. Contains high-level architecture, component interactions, request-response lifecycle, data flow, authentication flow, and Mermaid diagrams.
 
-4. **`docs/DATABASE.md`** - Required before any database changes. Documents all models, tables, fields, relationships, constraints, indexes, migrations, and data access patterns. Includes ER diagram.
+4. **`docs/database/DATABASE.md`** - Required before any database changes. Documents all models, tables, fields, relationships, constraints, indexes, migrations, and data access patterns. Includes ER diagram.
 
-5. **`docs/API_DOCUMENTATION.md`** - Required before API changes. Documents all endpoints with HTTP method, URL path, purpose, authentication requirements, request parameters, request body, response structure, status codes, validation, and error responses.
+5. **`docs/api/API_DOCUMENTATION.md`** - Required before API changes. Documents all endpoints with HTTP method, URL path, purpose, authentication requirements, request parameters, request body, response structure, status codes, validation, and error responses.
 
-6. **`docs/KNOWN_ISSUES.md`** - Required before bug fixes. Lists confirmed incomplete functionality, existing TODOs, known technical debt, and recommended enhancements.
+6. **`docs/roadmap/KNOWN_ISSUES.md`** - Required before bug fixes. Lists confirmed incomplete functionality, existing TODOs, known technical debt, and recommended enhancements.
 
-7. **`docs/FEATURE_MATRIX.md`** - Feature matrix table (Feature × Subfeature × Frontend × Backend × API × Database × Status × Source Files).
+7. **`docs/features/FEATURE_MATRIX.md`** - Feature matrix table (Feature × Subfeature × Frontend × Backend × API × Database × Status × Source Files).
 
 8. **Other relevant docs** - Based on the task:
-   - `docs/BUSINESS_LOGIC.md` - For business rule changes
-   - `docs/ERROR_HANDLING.md` - For error/exception changes
-   - `docs/SECURITY.md` - For auth/security changes
-   - `docs/PERFORMANCE.md` - For performance-related changes
+   - `docs/features/BUSINESS_LOGIC.md` - For business rule changes
+   - `docs/architecture/ERROR_HANDLING.md` - For error/exception changes
+   - `docs/security/SECURITY.md` - For auth/security changes
+   - `docs/operations/PERFORMANCE.md` - For performance-related changes
 
 > **Do not assume documentation overrides actual source code.** Verify important details against current implementations by inspecting the relevant source files.
 
@@ -55,9 +55,9 @@ For every new feature, follow these steps:
 - Determine if the feature is truly new or an extension of existing functionality.
 
 ### Step 2: Search Existing Documentation
-- Read `docs/COMPLETE_FEATURES.md` to check if the feature already exists.
-- Read `docs/FEATURE_MATRIX.md` to understand the feature landscape.
-- Review `docs/KNOWN_ISSUES.md` to see if this is a known gap.
+- Read `docs/features/COMPLETE_FEATURES.md` to check if the feature already exists.
+- Read `docs/features/FEATURE_MATRIX.md` to understand the feature landscape.
+- Review `docs/roadmap/KNOWN_ISSUES.md` to see if this is a known gap.
 
 ### Step 3: Inspect the Relevant Source Code
 - Examine the appropriate module in `backend/app/modules/{module}/`:
@@ -125,7 +125,7 @@ For every bug, follow these steps:
 
 ### Step 1: Reproduce or Investigate the Issue
 - Use logs, symptoms, or user reports to understand the bug.
-- Check `docs/KNOWN_ISSUES.md` to see if this is a known issue with a workaround.
+- Check `docs/roadmap/KNOWN_ISSUES.md` to see if this is a known issue with a workaround.
 
 ### Step 2: Identify the Root Cause
 - Inspect the relevant source code.
@@ -133,7 +133,7 @@ For every bug, follow these steps:
 - Check for edge cases that might trigger the bug.
 
 ### Step 3: Check Related Known Issues
-- Review `docs/KNOWN_ISSUES.md` for similar documented issues.
+- Review `docs/roadmap/KNOWN_ISSUES.md` for similar documented issues.
 - Verify the bug isn't a documented trade-off or limitation.
 
 ### Step 4: Apply the Smallest Appropriate Fix
@@ -246,9 +246,9 @@ For every development task, report the following:
 - Manual testing: brief summary.
 
 **Documentation updated:**
-- `docs/COMPLETE_FEATURES.md` - Added new feature X.
-- `docs/API_DOCUMENTATION.md` - Added endpoint POST /api/v1/...
-- `docs/COMPLETE_FEATURES.md` - Updated feature status.
+- `docs/features/COMPLETE_FEATURES.md` - Added new feature X.
+- `docs/api/API_DOCUMENTATION.md` - Added endpoint POST /api/v1/...
+- `docs/features/COMPLETE_FEATURES.md` - Updated feature status.
 
 **Remaining issues or risks:**
 - Known limitations, open questions, areas needing future work.

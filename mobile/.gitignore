@@ -49,3 +49,6 @@ android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 backend/.env
 backend/.env.test
+
+# Generated golden failure diffs (never commit)
+/test/goldens/failures/

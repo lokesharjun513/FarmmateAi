@@ -127,6 +127,7 @@ async def recommend_crop(
 
     recommendation = await service.recommend(
         farm_id=farm.id,
+        sowing_date=request.sowing_date,
     )
 
     # --------------------------------------------------------

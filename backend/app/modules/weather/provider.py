@@ -152,7 +152,7 @@ class WeatherProvider:
         params = {
             "key": api_key,
             "q": f"{latitude},{longitude}",
-            "days": 1,
+            "days": settings.WEATHER_FORECAST_DAYS,
             "aqi": "no",
             "alerts": "no",
         }

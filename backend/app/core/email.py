@@ -31,17 +31,27 @@ class EmailError(Exception):
     """Raised when an email cannot be delivered by the active provider."""
 
 
+DELIVERY_ACCEPTED = "accepted"
+DELIVERY_DISABLED = "disabled"
+DELIVERY_QUEUED = "queued"
+
+
 class EmailService(abc.ABC):
     @abc.abstractmethod
-    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> None:
-        """Deliver an email. Raises EmailError on any failure."""
+    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> str:
+        """Deliver an email.
+
+        Returns "accepted" when the provider accepted the message or
+        "disabled" when delivery is disabled. Raises EmailError on any
+        failure.
+        """
 
 
 class SmtpEmailService(EmailService):
-    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> None:
+    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> str:
         if not settings.SMTP_ENABLED:
             logger.info("SMTP delivery is disabled (SMTP_ENABLED=false).")
-            return
+            return DELIVERY_DISABLED
 
         host, port = settings.SMTP_HOST, settings.SMTP_PORT
         username, password = settings.SMTP_USER, settings.SMTP_PASS
@@ -65,13 +75,14 @@ class SmtpEmailService(EmailService):
                 server.login(username, password)
                 server.send_message(msg)
             logger.info("Email submitted via SMTP (subject=%r)", subject)
+            return DELIVERY_ACCEPTED
         except Exception as e:
             logger.error("SMTP submission failed (subject=%r): %s", subject, e)
             raise EmailError(f"SMTP error: {e}") from e
 
 
 class BrevoEmailService(EmailService):
-    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> None:
+    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> str:
         if not settings.BREVO_API_KEY or not settings.BREVO_API_KEY.get_secret_value():
             raise EmailError("BREVO_API_KEY is not configured")
         if not settings.EMAIL_FROM:
@@ -117,11 +128,13 @@ class BrevoEmailService(EmailService):
             raise EmailError("Brevo returned an invalid response") from None
 
         logger.info("Email accepted by Brevo (subject=%r, messageId=%s)", subject, message_id)
+        return DELIVERY_ACCEPTED
 
 
 class DisabledEmailService(EmailService):
-    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> None:
+    def send_email(self, to_address: str, subject: str, html_content: str, text_content: str) -> str:
         logger.info("Email delivery disabled; skipping (subject=%r)", subject)
+        return DELIVERY_DISABLED
 
 
 def get_email_service() -> EmailService:

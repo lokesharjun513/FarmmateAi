@@ -102,8 +102,9 @@ def create_farm(
         district="Nellore",
         mandal="Test Mandal",
         village="Test Village",
-        latitude=None,
-        longitude=None,
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
         land_area=1.0,
         land_unit="Acres",
         soil_type="Clay",
@@ -1190,6 +1191,46 @@ def test_complete_missing_stage(
     assert response.json()["detail"] == (
         "Crop stage not found."
     )
+
+
+def test_complete_stage_unresolved_farm_timezone_is_actionable(
+    client,
+):
+    client, db, user, farmer, farm = client
+
+    farm.timezone = None
+    farm.latitude = None
+    farm.longitude = None
+    db.commit()
+
+    crop = create_crop_season(
+        db,
+        farm,
+        status=CropSeasonStatus.ACTIVE,
+    )
+
+    stage = create_stage(
+        db,
+        crop,
+        order=1,
+        stage_status=CropStageStatus.ACTIVE,
+    )
+
+    response = client.patch(
+        f"{BASE_URL}/{stage.id}/complete",
+    )
+
+    assert response.status_code == 400
+
+    body = response.json()
+
+    assert body["code"] == "farm_timezone_unresolved"
+    assert "farm location" in body["message"].lower()
+
+    db.refresh(stage)
+
+    assert stage.status == CropStageStatus.ACTIVE
+    assert stage.completed_at is None
 
 
 # ============================================================

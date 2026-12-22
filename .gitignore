@@ -57,3 +57,30 @@ Thumbs.db
 # Logs
 *.log
 *.tmp
+
+# Generated LGD datasets and download checkpoints
+/backend/app/data/lgd*.csv
+/backend/app/data/.lgd_*
+
+# Local integration snapshots and nested checkouts
+/.claude/integration_backups/
+/.claude/integration_workspace/
+/.claude/worktrees/
+/.claude/settings.local.json
+/backups/
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*.jks
+*.keystore
+*.p8
+key.properties
+*service-account*.json
+*-firebase-adminsdk-*.json
+google-services.json
+GoogleService-Info.plist
+/mobile/test_full_output.txt
+/mobile/test_conn_out.txt
+/mobile/tmp_full_suite.txt

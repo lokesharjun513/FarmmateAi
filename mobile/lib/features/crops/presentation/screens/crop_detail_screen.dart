@@ -1,14 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../core/utils/timezone_utils.dart';
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/ios/ios_layout.dart';
 import '../../../farm/data/models/farm_model.dart';
+import '../../../farm/presentation/screens/edit_farm_screen.dart';
+import '../../../tasks/providers/task_provider.dart';
+import '../../../tasks/presentation/screens/activity_details_screen.dart';
+import '../../data/crop_repository.dart';
 import '../../data/models/crop_plan_models.dart';
+import '../../data/models/crop_journey_summary.dart';
 import '../../data/models/crop_season_model.dart';
 import '../../providers/crop_provider.dart';
+import '../crop_form_utils.dart';
 import 'edit_crop_screen.dart';
 
-enum _ActivityAction { start, complete, reschedule, skip, delete }
+enum _ActivityAction { view }
 
 class CropDetailScreen extends StatefulWidget {
   const CropDetailScreen({super.key, required this.farm, required this.crop});
@@ -25,8 +35,10 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
   bool _isLoading = false;
   bool _isGeneratingPlan = false;
   bool _generationFailed = false;
+  bool _showingSavedPlan = false;
   String? _actionId;
   String? _errorMessage;
+  Map<String, String> _skipReasons = const {};
 
   bool get _isBusy => _isLoading || _isGeneratingPlan || _actionId != null;
 
@@ -45,18 +57,23 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
     setState(() {
       _isLoading = true;
       _generationFailed = false;
+      _showingSavedPlan = false;
       _errorMessage = null;
     });
 
+    final provider = context.read<CropProvider>();
+
     try {
-      await context.read<CropProvider>().loadCropPlan(
-        _crop.id,
-        allowEmpty: true,
-      );
+      await provider.loadCropPlan(_crop.id, allowEmpty: true);
     } catch (error) {
       if (mounted) {
+        final hasSavedPlan =
+            provider.planStages.isNotEmpty ||
+            provider.planActivities.isNotEmpty;
+
         setState(() {
-          _errorMessage = _cleanError(error);
+          _showingSavedPlan = hasSavedPlan;
+          _errorMessage = hasSavedPlan ? null : _cleanError(context, error);
         });
       }
     } finally {
@@ -66,6 +83,34 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         });
       }
     }
+
+    await _loadSkipReasons();
+  }
+
+  /// Skip reasons are not part of the crop plan response. Reuse the existing
+  /// Tasks crop-schedule contract instead of duplicating activity state.
+  Future<void> _loadSkipReasons() async {
+    final tasks = context.read<TaskProvider?>();
+
+    if (tasks == null || tasks.accountId == null) {
+      return;
+    }
+
+    await tasks.loadCropSchedule(_crop.id);
+
+    if (!mounted) {
+      return;
+    }
+
+    final schedule = tasks.cropSchedule(_crop.id);
+
+    setState(() {
+      _skipReasons = {
+        for (final activity in schedule?.activities ?? const [])
+          if (activity.skipReasonNote != null || activity.skipReason != null)
+            activity.id: activity.skipReasonNote ?? activity.skipReason!.label,
+      };
+    });
   }
 
   Future<void> _generatePlan() async {
@@ -111,7 +156,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
 
       setState(() {
         _generationFailed = !planExists;
-        _errorMessage = planExists ? null : _cleanError(error);
+        _errorMessage = planExists ? null : _cleanError(context, error);
       });
     } finally {
       if (mounted) {
@@ -153,7 +198,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        _showMessage(_cleanError(error), isError: true);
+        _showError(error);
       }
     } finally {
       if (mounted) {
@@ -191,7 +236,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        _showMessage(_cleanError(error), isError: true);
+        _showError(error);
       }
     } finally {
       if (mounted) {
@@ -206,35 +251,41 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
     await _runCropAction(
       key: 'crop-start',
       action: () => context.read<CropProvider>().activateCropSeason(_crop.id),
-      successMessage: 'Crop started.',
+      successMessage: context.l10n.t('cropStarted'),
     );
   }
 
   Future<void> _harvestCrop() async {
-    var harvestedDate = DateTime.now();
+    final l10n = context.l10n;
+    final farmToday = farmLocalToday(widget.farm.timezone)?.toDateTime();
+
+    // Never seed an agricultural date from the device clock: when the
+    // farm timezone is unresolved the backend decides (or rejects).
+    DateTime? harvestedDate = farmToday == null ? null : dateOnly(farmToday);
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Mark crop as harvested?'),
+          title: Text(l10n.t('markCropHarvestedTitle')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'This closes the crop season. All stages and activities '
-                'must already be completed or skipped.',
-              ),
+              Text(l10n.t('harvestDialogBody')),
               const SizedBox(height: 12),
               TextButton.icon(
                 key: const Key('crop_detail_harvest_date_button'),
                 onPressed: () async {
+                  final latestDate = farmToday == null
+                      ? DateTime.now()
+                      : dateOnly(farmToday);
+
                   final picked = await showDatePicker(
                     context: context,
-                    initialDate: harvestedDate,
+                    initialDate: harvestedDate ?? latestDate,
                     firstDate: _crop.sowingDate,
-                    lastDate: DateTime.now(),
+                    lastDate: latestDate,
                   );
 
                   if (picked != null) {
@@ -244,19 +295,25 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                   }
                 },
                 icon: const Icon(Icons.event_rounded, size: 18),
-                label: Text('Harvest date: ${_formatDate(harvestedDate)}'),
+                label: Text(
+                  harvestedDate == null
+                      ? l10n.t('harvestDateToday')
+                      : l10n.t('harvestDateValue', {
+                          'date': formatDate(harvestedDate!),
+                        }),
+                ),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Keep growing'),
+              child: Text(l10n.t('keepGrowing')),
             ),
             ElevatedButton(
               key: const Key('crop_detail_harvest_confirm_button'),
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Mark harvested'),
+              child: Text(l10n.t('markHarvested')),
             ),
           ],
         ),
@@ -273,34 +330,32 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         _crop.id,
         harvestedDate: harvestedDate,
       ),
-      successMessage: 'Crop marked as harvested.',
+      successMessage: context.l10n.t('cropHarvestedMessage'),
     );
   }
 
   Future<void> _cancelCrop() async {
+    final l10n = context.l10n;
     var reason = '';
 
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Cancel this crop?'),
+        title: Text(l10n.t('cancelCropTitle')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Cancelling stops this crop season. It will remain in your '
-              'history with the recorded reason.',
-            ),
+            Text(l10n.t('cancelCropBody')),
             const SizedBox(height: 12),
             TextField(
               key: const Key('crop_detail_cancel_reason_field'),
               onChanged: (value) => reason = value,
               maxLength: 1000,
               maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Reason (optional)',
-                hintText: 'For example: heavy rain damaged the nursery',
+              decoration: InputDecoration(
+                labelText: l10n.t('reasonOptional'),
+                hintText: l10n.t('cancelReasonHint'),
               ),
             ),
           ],
@@ -308,13 +363,16 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Keep crop'),
+            child: Text(l10n.t('keepCrop')),
           ),
           ElevatedButton(
             key: const Key('crop_detail_cancel_confirm_button'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.colors.critical,
+              foregroundColor: context.colors.onAccent,
+            ),
             onPressed: () => Navigator.pop(dialogContext, reason.trim()),
-            child: const Text('Cancel crop'),
+            child: Text(l10n.t('cancelCrop')),
           ),
         ],
       ),
@@ -330,29 +388,31 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         _crop.id,
         reason: result.isEmpty ? null : result,
       ),
-      successMessage: 'Crop cancelled.',
+      successMessage: context.l10n.t('cropCancelledMessage'),
     );
   }
 
   Future<void> _deleteCrop() async {
+    final l10n = context.l10n;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete this crop?'),
-        content: const Text(
-          'This permanently removes the crop and its plan. '
-          'This cannot be undone.',
-        ),
+        title: Text(l10n.t('deleteCropTitle')),
+        content: Text(l10n.t('deleteCropBody')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep crop'),
+            child: Text(l10n.t('keepCrop')),
           ),
           ElevatedButton(
             key: const Key('crop_detail_delete_confirm_button'),
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: context.colors.critical,
+              foregroundColor: context.colors.onAccent,
+            ),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
+            child: Text(l10n.t('delete')),
           ),
         ],
       ),
@@ -374,7 +434,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        _showMessage(_cleanError(error), isError: true);
+        _showError(error);
       }
     } finally {
       if (mounted) {
@@ -403,13 +463,13 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
   }
 
   Future<void> _handleStageAction(CropStageModel stage, bool complete) async {
+    final l10n = context.l10n;
+
     if (!complete) {
       final confirmed = await _confirm(
-        title: 'Skip this stage?',
-        message:
-            'Skipping "${stage.name}" moves the crop to the next stage '
-            'without completing its remaining work.',
-        confirmLabel: 'Skip stage',
+        title: l10n.t('skipStageTitle'),
+        message: l10n.t('skipStageBody', {'name': stage.name}),
+        confirmLabel: l10n.t('skipStage'),
       );
 
       if (!confirmed || !mounted) {
@@ -424,7 +484,9 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
       action: () => complete
           ? provider.completeCropStage(stage.id)
           : provider.skipCropStage(stage.id),
-      successMessage: complete ? 'Stage completed.' : 'Stage skipped.',
+      successMessage: complete
+          ? context.l10n.t('stageCompleted')
+          : context.l10n.t('stageSkipped'),
     );
   }
 
@@ -432,80 +494,27 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
     CropActivityModel activity,
     _ActivityAction action,
   ) async {
-    final provider = context.read<CropProvider>();
-
-    switch (action) {
-      case _ActivityAction.start:
-        await _runPlanAction(
-          key: 'activity-${activity.id}',
-          action: () => provider.startActivity(activity.id),
-          successMessage: 'Activity started.',
-        );
-        return;
-
-      case _ActivityAction.complete:
-        await _runPlanAction(
-          key: 'activity-${activity.id}',
-          action: () => provider.completeActivity(activity.id),
-          successMessage: 'Activity completed.',
-        );
-        return;
-
-      case _ActivityAction.reschedule:
-        final picked = await _pickDate(
-          title: 'Reschedule activity',
-          initialDate: activity.scheduledDate,
-        );
-
-        if (picked == null || !mounted) {
-          return;
-        }
-
-        await _runPlanAction(
-          key: 'activity-${activity.id}',
-          action: () => provider.rescheduleActivity(activity.id, picked),
-          successMessage: 'Activity rescheduled.',
-        );
-        return;
-
-      case _ActivityAction.skip:
-        final confirmed = await _confirm(
-          title: 'Skip this activity?',
-          message:
-              '"${activity.title}" will be marked as skipped. '
-              'Skipped activities count as finished for stage completion.',
-          confirmLabel: 'Skip activity',
-        );
-
-        if (!confirmed || !mounted) {
-          return;
-        }
-
-        await _runPlanAction(
-          key: 'activity-${activity.id}',
-          action: () => provider.skipActivity(activity.id),
-          successMessage: 'Activity skipped.',
-        );
-        return;
-
-      case _ActivityAction.delete:
-        final confirmed = await _confirm(
-          title: 'Delete this activity?',
-          message: '"${activity.title}" will be permanently removed.',
-          confirmLabel: 'Delete',
-          destructive: true,
-        );
-
-        if (!confirmed || !mounted) {
-          return;
-        }
-
-        await _runPlanAction(
-          key: 'activity-${activity.id}',
-          action: () => provider.deleteActivity(activity.id),
-          successMessage: 'Activity deleted.',
-        );
-        return;
+    final tasks = context.read<TaskProvider>();
+    final accountId = tasks.accountId;
+    final resolved = await tasks.loadActivityById(activity.id);
+    if (!mounted || accountId != tasks.accountId) return;
+    if (resolved == null || resolved.cropSeasonId != _crop.id) {
+      _showMessage(context.l10n.t('activityUnavailable'), isError: true);
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider<TaskProvider>.value(
+          value: tasks,
+          child: ActivityDetailsScreen(
+            activity: resolved,
+            readOnly: _crop.isHarvested || _crop.isCancelled,
+          ),
+        ),
+      ),
+    );
+    if (mounted && accountId == tasks.accountId) {
+      await _loadPlan(force: true);
     }
   }
 
@@ -515,6 +524,8 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
     required String confirmLabel,
     bool destructive = false,
   }) async {
+    final colors = context.colors;
+
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -523,11 +534,14 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Keep'),
+            child: Text(context.l10n.t('keep')),
           ),
           ElevatedButton(
             style: destructive
-                ? ElevatedButton.styleFrom(backgroundColor: AppColors.error)
+                ? ElevatedButton.styleFrom(
+                    backgroundColor: colors.critical,
+                    foregroundColor: colors.onAccent,
+                  )
                 : null,
             onPressed: () => Navigator.pop(dialogContext, true),
             child: Text(confirmLabel),
@@ -539,94 +553,123 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
     return result == true;
   }
 
-  Future<DateTime?> _pickDate({
-    required String title,
-    required DateTime initialDate,
+  void _showMessage(
+    String message, {
+    bool isError = false,
+    String? actionLabel,
+    VoidCallback? onAction,
   }) {
-    return showDatePicker(
-      context: context,
-      initialDate: initialDate,
-      firstDate: DateTime(initialDate.year - 2),
-      lastDate: DateTime(initialDate.year + 3),
-      helpText: title,
-    );
-  }
+    final colors = context.colors;
 
-  void _showMessage(String message, {bool isError = false}) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(message),
-          backgroundColor: isError ? AppColors.error : null,
+          backgroundColor: isError ? colors.critical : null,
+          action: actionLabel != null && onAction != null
+              ? SnackBarAction(
+                  label: actionLabel,
+                  textColor: isError ? colors.onAccent : colors.primaryAction,
+                  onPressed: onAction,
+                )
+              : null,
         ),
       );
   }
 
+  /// Shows a friendly error. Farm-timezone failures additionally offer a
+  /// farm-location correction action.
+  void _showError(Object error) {
+    final needsFarmLocation = error is CropFarmLocationRequiredException;
+
+    _showMessage(
+      _cleanError(context, error),
+      isError: true,
+      actionLabel: needsFarmLocation ? context.l10n.t('updateFarm') : null,
+      onAction: needsFarmLocation ? _openFarmLocation : null,
+    );
+  }
+
+  Future<void> _openFarmLocation() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditFarmScreen(farmId: widget.farm.id),
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    await context.read<CropProvider>().refreshCrops();
+
+    if (mounted) {
+      await _loadPlan(force: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
     final provider = context.watch<CropProvider>();
     final canEdit = _crop.isPlanned && provider.planStages.isEmpty;
     final canCancel = _crop.isPlanned || _crop.isActiveSeason;
     final canDelete = _crop.isPlanned || _crop.isCancelled;
     final hasMenu = canEdit || canCancel || canDelete;
 
-    return Scaffold(
+    return IOSPage(
       key: const Key('crop_detail_screen'),
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        backgroundColor: AppColors.backgroundLight,
-        elevation: 0,
-        title: const Text('Crop details'),
-        actions: [
-          if (hasMenu)
-            PopupMenuButton<String>(
-              key: const Key('crop_detail_actions_button'),
-              enabled: !_isBusy,
-              onSelected: (value) {
-                switch (value) {
-                  case 'edit':
-                    _editCrop();
-                    return;
-                  case 'cancel':
-                    _cancelCrop();
-                    return;
-                  case 'delete':
-                    _deleteCrop();
-                    return;
-                }
-              },
-              itemBuilder: (_) => [
-                if (canEdit)
-                  const PopupMenuItem<String>(
-                    key: Key('crop_detail_edit_action'),
-                    value: 'edit',
-                    child: Text('Edit crop details'),
-                  ),
-                if (canCancel)
-                  const PopupMenuItem<String>(
-                    key: Key('crop_detail_cancel_action'),
-                    value: 'cancel',
-                    child: Text('Cancel crop'),
-                  ),
-                if (canDelete)
-                  const PopupMenuItem<String>(
-                    key: Key('crop_detail_delete_action'),
-                    value: 'delete',
-                    child: Text('Delete crop'),
-                  ),
-              ],
-            ),
-          IconButton(
-            key: const Key('crop_detail_refresh_button'),
-            onPressed: _isBusy ? null : _loadPlan,
-            tooltip: 'Refresh crop plan',
-            icon: const Icon(Icons.refresh_rounded),
+      title: l10n.t('cropDetails'),
+      actions: [
+        if (hasMenu)
+          PopupMenuButton<String>(
+            key: const Key('crop_detail_actions_button'),
+            enabled: !_isBusy,
+            onSelected: (value) {
+              switch (value) {
+                case 'edit':
+                  _editCrop();
+                  return;
+                case 'cancel':
+                  _cancelCrop();
+                  return;
+                case 'delete':
+                  _deleteCrop();
+                  return;
+              }
+            },
+            itemBuilder: (_) => [
+              if (canEdit)
+                PopupMenuItem<String>(
+                  key: const Key('crop_detail_edit_action'),
+                  value: 'edit',
+                  child: Text(l10n.t('editCropDetails')),
+                ),
+              if (canCancel)
+                PopupMenuItem<String>(
+                  key: const Key('crop_detail_cancel_action'),
+                  value: 'cancel',
+                  child: Text(l10n.t('cancelCrop')),
+                ),
+              if (canDelete)
+                PopupMenuItem<String>(
+                  key: const Key('crop_detail_delete_action'),
+                  value: 'delete',
+                  child: Text(l10n.t('deleteCrop')),
+                ),
+            ],
           ),
-        ],
-      ),
-      body: RefreshIndicator(
-        color: AppColors.primary,
+        IconButton(
+          key: const Key('crop_detail_refresh_button'),
+          onPressed: _isBusy ? null : _loadPlan,
+          tooltip: l10n.t('refreshCropPlan'),
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      child: RefreshIndicator(
+        color: colors.primaryAction,
         onRefresh: _loadPlan,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(
@@ -637,23 +680,12 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
             _CropHeaderCard(farm: widget.farm, crop: _crop),
             if (_crop.isPlanned && provider.planStages.isNotEmpty) ...[
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  key: const Key('crop_detail_start_button'),
-                  onPressed: _isBusy ? null : _startCrop,
-                  icon: _actionId == 'crop-start'
-                      ? const SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(Icons.play_arrow_rounded, size: 20),
-                  label: const Text('Start farming'),
-                ),
+              IOSPrimaryButton(
+                key: const Key('crop_detail_start_button'),
+                label: l10n.t('startFarming'),
+                icon: Icons.play_arrow_rounded,
+                loading: _actionId == 'crop-start',
+                onPressed: _isBusy ? null : _startCrop,
               ),
             ],
             if (_crop.isActiveSeason) ...[
@@ -664,37 +696,72 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                   key: const Key('crop_detail_harvest_button'),
                   onPressed: _isBusy ? null : _harvestCrop,
                   icon: _actionId == 'crop-harvest'
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 17,
                           height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colors.primaryAction,
+                          ),
                         )
                       : const Icon(Icons.agriculture_rounded, size: 19),
-                  label: const Text('Mark harvested'),
+                  label: Text(l10n.t('markHarvested')),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    foregroundColor: colors.primaryAction,
+                    side: BorderSide(color: colors.separator),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        FarmMateMetrics.buttonRadius,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
             const SizedBox(height: 16),
             _CropTimelineCard(crop: _crop),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              key: const Key('view_crop_tasks'),
+              onPressed: () => context.read<TaskProvider>().openCropTasks(
+                farmId: widget.farm.id,
+                cropId: _crop.id,
+              ),
+              icon: const Icon(Icons.checklist_rounded),
+              label: Text(l10n.t('viewCropTasks')),
+            ),
+            if (!_isLoading && _errorMessage == null) ...[
+              const SizedBox(height: 16),
+              _JourneySummaryCard(
+                activities: provider.planActivities,
+                crop: _crop,
+                stages: provider.planStages,
+              ),
+            ],
             const SizedBox(height: 24),
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Crop plan',
+                    l10n.t('cropJourney'),
                     style: TextStyle(
-                      color: AppColors.primaryDark,
+                      color: colors.textPrimary,
                       fontSize: 20,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                     ),
                   ),
                 ),
                 if (!_isBusy && _errorMessage == null)
                   Text(
-                    '${provider.planStages.length} ${provider.planStages.length == 1 ? 'stage' : 'stages'}',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    provider.planStages.length == 1
+                        ? l10n.t('stageCountOne')
+                        : l10n.t('stageCountMany', {
+                            'count': provider.planStages.length,
+                          }),
+                    style: TextStyle(
+                      color: colors.textSecondary,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -702,10 +769,16 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
               ],
             ),
             const SizedBox(height: 12),
+            if ((_showingSavedPlan || provider.isUsingCachedPlan) &&
+                !_isLoading &&
+                !_isGeneratingPlan) ...[
+              _SavedPlanNotice(onRetry: _loadPlan),
+              const SizedBox(height: 10),
+            ],
             if (_isGeneratingPlan)
-              const _PlanLoadingCard(message: 'Generating the crop plan...')
+              _PlanLoadingCard(message: l10n.t('generatingCropPlan'))
             else if (_isLoading)
-              const _PlanLoadingCard()
+              _PlanLoadingCard(message: l10n.t('loadingCropPlan'))
             else if (_errorMessage != null)
               _PlanErrorCard(
                 message: _errorMessage!,
@@ -719,14 +792,25 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                 onRefresh: _loadPlan,
               )
             else
-              _PlanTimeline(
-                sowingDate: _crop.sowingDate,
-                stages: provider.planStages,
-                activities: provider.planActivities,
-                actionId: _actionId,
-                canManage: _crop.isActiveSeason,
-                onStageAction: _handleStageAction,
-                onActivityAction: _handleActivityAction,
+              _SkipReasons(
+                reasons: _skipReasons,
+                child: _PlanTimeline(
+                  sowingDate: _crop.sowingDate,
+                  stages: provider.planStages,
+                  activities: provider.planActivities,
+                  actionId: _actionId,
+                  canManage: _crop.isActiveSeason,
+                  onStageAction: _handleStageAction,
+                  onActivityAction: _handleActivityAction,
+                ),
+              ),
+            if (!_isBusy && _errorMessage == null)
+              _SkipReasons(
+                reasons: _skipReasons,
+                child: _ActivitiesOverview(
+                  activities: provider.planActivities,
+                  onActivityAction: _handleActivityAction,
+                ),
               ),
             if (!_isBusy &&
                 _errorMessage == null &&
@@ -742,6 +826,170 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
   }
 }
 
+class _JourneySummaryCard extends StatelessWidget {
+  const _JourneySummaryCard({
+    required this.activities,
+    required this.crop,
+    required this.stages,
+  });
+
+  final List<CropActivityModel> activities;
+  final CropSeasonModel crop;
+  final List<CropStageModel> stages;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final summary = CropJourneySummary(activities);
+    final current = CropJourneySummary.currentStage(crop, stages);
+    final stageActivities = activities
+        .where((activity) => activity.stageId == current?.id)
+        .toList();
+    final stageSummary = CropJourneySummary(stageActivities);
+    Widget counts(CropJourneySummary value) => Wrap(
+      spacing: 18,
+      runSpacing: 12,
+      children: [
+        for (final entry in [
+          ('journeyTotal', value.total),
+          ('completed', value.completed),
+          ('journeyRemaining', value.remaining),
+          if (value.skipped > 0) ('skipped', value.skipped),
+        ])
+          Text('${l10n.t(entry.$1)}: ${entry.$2}'),
+      ],
+    );
+    return Container(
+      key: const Key('crop_activity_summary'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.t('journeyActivitySummary'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 16),
+          counts(summary),
+          const SizedBox(height: 12),
+          Text(
+            l10n.t('journeyCompletion', {
+              'percent': summary.percentage.toStringAsFixed(1),
+            }),
+          ),
+          const SizedBox(height: 8),
+          LinearProgressIndicator(
+            value: summary.fraction,
+            color: context.colors.blue,
+            backgroundColor: context.colors.separator,
+            semanticsLabel: l10n.t('journeyActivitySummary'),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            l10n.t('journeyCurrentStage'),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (current == null)
+            Text(l10n.t('journeyNoActiveStage'))
+          else ...[
+            Text(current.name),
+            Text(
+              l10n.t('journeyStagePosition', {
+                'position': stages.indexOf(current) + 1,
+                'total': stages.length,
+              }),
+            ),
+            Text(_stageStatusLabel(context, current.status)),
+            const SizedBox(height: 12),
+            counts(stageSummary),
+            const SizedBox(height: 8),
+            _PlanProgress(
+              done: stageSummary.completed,
+              total: stageSummary.total,
+            ),
+            if (current.startedAt != null)
+              Text(
+                l10n.t('journeyActualStart', {
+                  'date': l10n.formatDate(current.startedAt!),
+                }),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivitiesOverview extends StatefulWidget {
+  const _ActivitiesOverview({
+    required this.activities,
+    required this.onActivityAction,
+  });
+  final List<CropActivityModel> activities;
+  final Future<void> Function(CropActivityModel, _ActivityAction)
+  onActivityAction;
+
+  @override
+  State<_ActivitiesOverview> createState() => _ActivitiesOverviewState();
+}
+
+class _ActivitiesOverviewState extends State<_ActivitiesOverview> {
+  String _filter = 'all';
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final filtered = widget.activities.where(
+      (activity) => switch (_filter) {
+        'completed' => activity.status == CropActivityStatus.completed,
+        'skipped' => activity.status == CropActivityStatus.skipped,
+        'remaining' =>
+          activity.status == CropActivityStatus.pending ||
+              activity.status == CropActivityStatus.inProgress,
+        _ => true,
+      },
+    );
+    return ExpansionTile(
+      key: const Key('crop_activities_overview'),
+      title: Text(l10n.t('journeyActivitiesOverview')),
+      children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final entry in [
+              ('all', 'filterAll'),
+              ('completed', 'completed'),
+              ('remaining', 'journeyRemaining'),
+              if (widget.activities.any(
+                (a) => a.status == CropActivityStatus.skipped,
+              ))
+                ('skipped', 'skipped'),
+            ])
+              ChoiceChip(
+                key: Key('journey_filter_${entry.$1}'),
+                label: Text(l10n.t(entry.$2)),
+                selected: _filter == entry.$1,
+                onSelected: (_) => setState(() => _filter = entry.$1),
+              ),
+          ],
+        ),
+        for (final activity in filtered)
+          _ActivityRow(
+            activity: activity,
+            actionId: null,
+            canManage: false,
+            onAction: widget.onActivityAction,
+          ),
+      ],
+    );
+  }
+}
+
 class _CropHeaderCard extends StatelessWidget {
   const _CropHeaderCard({required this.farm, required this.crop});
 
@@ -750,23 +998,17 @@ class _CropHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(crop.status);
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final statusColor = _seasonStatusColor(colors, crop.status);
     final location = farm.locationLabel;
 
     return Container(
       key: const Key('crop_detail_header'),
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -780,10 +1022,10 @@ class _CropHeaderCard extends StatelessWidget {
                   children: [
                     Text(
                       crop.cropName,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 25,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         height: 1.15,
                         letterSpacing: -0.5,
                       ),
@@ -792,8 +1034,8 @@ class _CropHeaderCard extends StatelessWidget {
                       const SizedBox(height: 5),
                       Text(
                         crop.cropVariety!,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: colors.textSecondary,
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
@@ -811,14 +1053,14 @@ class _CropHeaderCard extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.primarySurface,
+              color: colors.primaryAction.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(13),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.agriculture_rounded,
-                  color: AppColors.primary,
+                  color: colors.primaryAction,
                   size: 19,
                 ),
                 const SizedBox(width: 8),
@@ -833,19 +1075,19 @@ class _CropHeaderCard extends StatelessWidget {
                               farm.farmName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.primaryDark,
+                              style: TextStyle(
+                                color: colors.textPrimary,
                                 fontSize: 13,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                           if (farm.isPrimary) ...[
                             const SizedBox(width: 6),
-                            const Text(
-                              'Primary',
+                            Text(
+                              l10n.t('primaryBadge'),
                               style: TextStyle(
-                                color: AppColors.primary,
+                                color: colors.primaryAction,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -859,8 +1101,8 @@ class _CropHeaderCard extends StatelessWidget {
                           location,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: colors.textSecondary,
                             fontSize: 11,
                           ),
                         ),
@@ -878,12 +1120,12 @@ class _CropHeaderCard extends StatelessWidget {
             children: [
               _InfoPill(
                 icon: Icons.eco_outlined,
-                label: '${crop.season.label} ${crop.year}',
+                label: '${_seasonLabel(context, crop.season)} ${crop.year}',
               ),
               if (crop.landArea > 0)
                 _InfoPill(
                   icon: Icons.straighten_rounded,
-                  label: '${_formatNumber(crop.landArea)} ${crop.landUnit}',
+                  label: '${formatNumber(crop.landArea)} ${crop.landUnit}',
                 ),
             ],
           ),
@@ -900,28 +1142,29 @@ class _CropTimelineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(crop.status);
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final statusColor = _seasonStatusColor(colors, crop.status);
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         children: [
           _DetailRow(
             icon: Icons.spa_outlined,
-            label: 'Sown',
-            value: _formatDate(crop.sowingDate),
+            label: l10n.t('sown'),
+            value: formatDate(crop.sowingDate),
           ),
           if (crop.expectedHarvestDate != null) ...[
             const SizedBox(height: 10),
             _DetailRow(
               icon: Icons.event_outlined,
-              label: 'Expected harvest',
-              value: _formatDate(crop.expectedHarvestDate!),
+              label: l10n.t('expectedHarvest'),
+              value: formatDate(crop.expectedHarvestDate!),
               color: statusColor,
             ),
           ],
@@ -929,8 +1172,8 @@ class _CropTimelineCard extends StatelessWidget {
             const SizedBox(height: 10),
             _DetailRow(
               icon: Icons.task_alt_rounded,
-              label: 'Harvested',
-              value: _formatDate(crop.harvestedDate!),
+              label: l10n.t('statusHarvested'),
+              value: formatDate(crop.harvestedDate!),
               color: statusColor,
             ),
           ],
@@ -940,13 +1183,13 @@ class _CropTimelineCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.06),
+                color: colors.critical.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(11),
               ),
               child: Text(
                 crop.cancellationReason!,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: colors.textSecondary,
                   fontSize: 11.5,
                   height: 1.4,
                 ),
@@ -1000,9 +1243,15 @@ class _PlanTimeline extends StatelessWidget {
         )
         .toList(growable: false);
 
+    final completedStages = activities
+        .where((activity) => activity.status == CropActivityStatus.completed)
+        .length;
+
     return Column(
       key: const Key('crop_detail_plan'),
       children: [
+        if (stages.isNotEmpty)
+          _PlanProgress(done: completedStages, total: activities.length),
         for (var index = 0; index < stages.length; index++) ...[
           _StageCard(
             stage: stages[index],
@@ -1028,6 +1277,72 @@ class _PlanTimeline extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Thin completion track for the crop plan (activity completion is blue;
+/// biological crop growth stays green elsewhere).
+class _PlanProgress extends StatelessWidget {
+  const _PlanProgress({required this.done, required this.total});
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final fraction = total == 0
+        ? 0.0
+        : (done / total).clamp(0.0, 1.0).toDouble();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.check_circle_outline_rounded,
+                size: 13,
+                color: colors.blue,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  context.l10n.t('journeyActivitiesDone', {
+                    'done': done,
+                    'total': total,
+                  }),
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: fraction),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 650),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 5,
+                backgroundColor: colors.separator,
+                valueColor: AlwaysStoppedAnimation<Color>(colors.blue),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1060,7 +1375,9 @@ class _StageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _stageStatusColor(stage.status);
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final color = _stageStatusColor(colors, stage.status);
     final startDate = _stageDate(sowingDate, stage.startDay);
     final endDate = _stageDate(sowingDate, stage.endDay);
 
@@ -1068,21 +1385,27 @@ class _StageCard extends StatelessWidget {
       key: Key('crop_detail_stage_${stage.id}'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: Material(
+        color: Colors.transparent,
+        child: ExpansionTile(
+          key: PageStorageKey(
+            'journey_stage_${stage.id}_${canManage && stage.status == CropStageStatus.active}',
+          ),
+          initiallyExpanded:
+              canManage && stage.status == CropStageStatus.active,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: EdgeInsets.zero,
+          title: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.10),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Center(
@@ -1091,7 +1414,7 @@ class _StageCard extends StatelessWidget {
                     style: TextStyle(
                       color: color,
                       fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -1103,17 +1426,18 @@ class _StageCard extends StatelessWidget {
                   children: [
                     Text(
                       stage.name,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: colors.textPrimary,
                         fontSize: 16,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
                       ),
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${_formatDate(startDate)} - ${_formatDate(endDate)}',
-                      style: const TextStyle(
-                        color: AppColors.textHint,
+                      '${formatDate(startDate)} - ${formatDate(endDate)}',
+                      style: TextStyle(
+                        color: colors.textTertiary,
                         fontSize: 11,
                       ),
                     ),
@@ -1121,64 +1445,104 @@ class _StageCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _SmallStatusPill(status: stage.status.label, color: color),
+              _SmallStatusPill(
+                status: _stageStatusLabel(context, stage.status),
+                color: color,
+              ),
             ],
           ),
-          if (stage.description != null) ...[
-            const SizedBox(height: 11),
-            Text(
-              stage.description!,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                height: 1.45,
-              ),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: _PlanProgress(
+              done: CropJourneySummary(activities).completed,
+              total: activities.length,
             ),
-          ],
-          if (activities.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            const Divider(height: 1, color: AppColors.borderLight),
-            const SizedBox(height: 10),
-            for (var index = 0; index < activities.length; index++) ...[
-              _ActivityRow(
-                activity: activities[index],
-                actionId: actionId,
-                canManage: canManage,
-                onAction: onActivityAction,
+          ),
+          children: [
+            if (stage.startedAt != null)
+              Text(
+                l10n.t('journeyActualStart', {
+                  'date': l10n.formatDate(stage.startedAt!),
+                }),
               ),
-              if (index != activities.length - 1) const SizedBox(height: 8),
+            if (stage.completedAt != null)
+              Text(
+                l10n.t('journeyActualEnd', {
+                  'date': l10n.formatDate(stage.completedAt!),
+                }),
+              ),
+            if (stage.description != null) ...[
+              const SizedBox(height: 11),
+              Text(
+                stage.description!,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
+              ),
+            ],
+            if (activities.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Divider(height: 0.6, color: colors.separator),
+              const SizedBox(height: 10),
+              for (var index = 0; index < activities.length; index++) ...[
+                _ActivityRow(
+                  activity: activities[index],
+                  actionId: actionId,
+                  canManage: canManage,
+                  onAction: onActivityAction,
+                ),
+                if (index != activities.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+            if (canManage && stage.status == CropStageStatus.active) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      key: Key('crop_stage_complete_${stage.id}'),
+                      onPressed: actionId == null
+                          ? () => onStageAction(stage, true)
+                          : null,
+                      child: Text(l10n.t('completeStage')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextButton(
+                      key: Key('crop_stage_skip_${stage.id}'),
+                      onPressed: actionId == null
+                          ? () => onStageAction(stage, false)
+                          : null,
+                      child: Text(l10n.t('skipStage')),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ],
-          if (canManage && stage.status == CropStageStatus.active) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    key: Key('crop_stage_complete_${stage.id}'),
-                    onPressed: actionId == null
-                        ? () => onStageAction(stage, true)
-                        : null,
-                    child: const Text('Complete stage'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextButton(
-                    key: Key('crop_stage_skip_${stage.id}'),
-                    onPressed: actionId == null
-                        ? () => onStageAction(stage, false)
-                        : null,
-                    child: const Text('Skip stage'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Skip reasons come from the existing Tasks schedule contract, so the
+/// journey stays read-only while showing the same reason the farmer saw.
+class _SkipReasons extends InheritedWidget {
+  const _SkipReasons({required this.reasons, required super.child});
+
+  final Map<String, String> reasons;
+
+  static Map<String, String> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SkipReasons>()?.reasons ??
+      const {};
+
+  @override
+  bool updateShouldNotify(_SkipReasons oldWidget) =>
+      oldWidget.reasons != reasons;
 }
 
 class _ActivityRow extends StatelessWidget {
@@ -1198,108 +1562,86 @@ class _ActivityRow extends StatelessWidget {
   )
   onAction;
 
-  bool get _isActionable =>
-      activity.status == CropActivityStatus.pending ||
-      activity.status == CropActivityStatus.inProgress;
-
   @override
   Widget build(BuildContext context) {
-    final color = _activityStatusColor(activity.status);
-    final isBusy = actionId == 'activity-${activity.id}';
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 7,
-          height: 7,
-          margin: const EdgeInsets.only(top: 5),
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final color = _activityStatusColor(colors, activity.status);
+    return InkWell(
+      key: Key('crop_activity_${activity.id}'),
+      onTap: () => onAction(activity, _ActivityAction.view),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              margin: const EdgeInsets.only(top: 5),
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      activity.title,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          activity.title,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        formatDate(activity.scheduledDate),
+                        style: TextStyle(
+                          color: colors.textTertiary,
+                          fontSize: 10.5,
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right_rounded, size: 18),
+                    ],
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 2),
                   Text(
-                    _formatDate(activity.scheduledDate),
-                    style: const TextStyle(
-                      color: AppColors.textHint,
+                    l10n.t('activityMeta', {
+                      'status': _activityStatusLabel(context, activity.status),
+                      'timing': _activityTimingLabel(context, activity),
+                      'priority': _priorityLabel(context, activity.priority),
+                    }),
+                    style: TextStyle(
+                      color: colors.textSecondary,
                       fontSize: 10.5,
                     ),
                   ),
-                  if (canManage && _isActionable)
-                    SizedBox(
-                      width: 32,
-                      height: 28,
-                      child: isBusy
-                          ? const Padding(
-                              padding: EdgeInsets.all(7),
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : PopupMenuButton<_ActivityAction>(
-                              key: Key('crop_activity_actions_${activity.id}'),
-                              padding: EdgeInsets.zero,
-                              iconSize: 18,
-                              onSelected: (action) =>
-                                  onAction(activity, action),
-                              itemBuilder: (_) => [
-                                if (activity.status ==
-                                    CropActivityStatus.pending)
-                                  const PopupMenuItem<_ActivityAction>(
-                                    value: _ActivityAction.start,
-                                    child: Text('Start activity'),
-                                  ),
-                                if (activity.status ==
-                                    CropActivityStatus.inProgress)
-                                  const PopupMenuItem<_ActivityAction>(
-                                    value: _ActivityAction.complete,
-                                    child: Text('Complete activity'),
-                                  ),
-                                const PopupMenuItem<_ActivityAction>(
-                                  value: _ActivityAction.reschedule,
-                                  child: Text('Reschedule'),
-                                ),
-                                const PopupMenuItem<_ActivityAction>(
-                                  value: _ActivityAction.skip,
-                                  child: Text('Skip activity'),
-                                ),
-                                const PopupMenuItem<_ActivityAction>(
-                                  value: _ActivityAction.delete,
-                                  child: Text('Delete activity'),
-                                ),
-                              ],
-                            ),
+                  if (activity.status == CropActivityStatus.completed &&
+                      activity.completedDate != null)
+                    Text(
+                      l10n.t('journeyActualEnd', {
+                        'date': l10n.formatDate(activity.completedDate!),
+                      }),
+                    ),
+                  if (activity.status == CropActivityStatus.skipped)
+                    Text(
+                      _SkipReasons.of(context)[activity.id] ??
+                          activity.skipReasonNote ??
+                          activity.skipReason ??
+                          l10n.t('skipped'),
                     ),
                 ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${activity.status.label} · '
-                '${_activityTimingLabel(activity)} · '
-                '${activity.priority.label} priority',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 10.5,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -1323,22 +1665,23 @@ class _UnassignedActivities extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Other activities',
+          Text(
+            context.l10n.t('otherActivities'),
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 12),
@@ -1357,28 +1700,71 @@ class _UnassignedActivities extends StatelessWidget {
   }
 }
 
+class _SavedPlanNotice extends StatelessWidget {
+  const _SavedPlanNotice({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      key: const Key('crop_detail_saved_notice'),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 17, color: colors.warning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              context.l10n.t('offlineSaved'),
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 11.5,
+                height: 1.35,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(foregroundColor: colors.warning),
+            child: Text(context.l10n.t('retry')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PlanLoadingCard extends StatelessWidget {
-  const _PlanLoadingCard({this.message = 'Loading the crop plan...'});
+  const _PlanLoadingCard({required this.message});
 
   final String message;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       key: const Key('crop_detail_loading'),
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         children: [
-          const SizedBox(
+          SizedBox(
             width: 26,
             height: 26,
             child: CircularProgressIndicator(
-              color: AppColors.primary,
+              color: colors.primaryAction,
               strokeWidth: 2.4,
             ),
           ),
@@ -1386,10 +1772,7 @@ class _PlanLoadingCard extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12.5,
-            ),
+            style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
           ),
         ],
       ),
@@ -1405,13 +1788,15 @@ class _PlanErrorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       key: const Key('crop_detail_error'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.08),
+        color: colors.warning.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.22)),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1419,29 +1804,25 @@ class _PlanErrorCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.cloud_off_rounded,
-                color: AppColors.warning,
-                size: 21,
-              ),
+              Icon(Icons.cloud_off_rounded, color: colors.warning, size: 21),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Plan unavailable',
+                    Text(
+                      context.l10n.t('planUnavailable'),
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: colors.textPrimary,
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       message,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: colors.textSecondary,
                         fontSize: 12,
                         height: 1.4,
                       ),
@@ -1458,7 +1839,7 @@ class _PlanErrorCard extends StatelessWidget {
               key: const Key('crop_detail_retry_button'),
               onPressed: onRetry,
               icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Retry'),
+              label: Text(context.l10n.t('retry')),
             ),
           ),
         ],
@@ -1480,58 +1861,58 @@ class _PlanEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
       key: const Key('crop_detail_empty'),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.calendar_month_outlined,
-            color: AppColors.textHint,
+            color: colors.textTertiary,
             size: 34,
           ),
           const SizedBox(height: 10),
-          const Text(
-            'No plan available yet',
+          Text(
+            l10n.t('noPlanAvailableYet'),
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 15,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 5),
           Text(
             canGenerate
-                ? 'Generate a crop plan to see stages and scheduled activities.'
-                : 'Plans can only be generated while this crop is planned.',
+                ? l10n.t('generateCropPlanHint')
+                : l10n.t('generatePlanPlannedOnly'),
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: colors.textSecondary,
               fontSize: 12,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              key: const Key('crop_detail_generate_button'),
-              onPressed: canGenerate ? onGenerate : null,
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text('Generate Crop Plan'),
-            ),
+          IOSPrimaryButton(
+            key: const Key('crop_detail_generate_button'),
+            label: l10n.t('generateCropPlan'),
+            icon: Icons.auto_awesome_rounded,
+            onPressed: canGenerate ? onGenerate : null,
           ),
           const SizedBox(height: 8),
           TextButton.icon(
             key: const Key('crop_detail_empty_refresh_button'),
             onPressed: onRefresh,
             icon: const Icon(Icons.refresh_rounded, size: 17),
-            label: const Text('Refresh'),
+            label: Text(l10n.t('refresh')),
           ),
         ],
       ),
@@ -1546,28 +1927,30 @@ class _NotesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: colors.fillSubtle,
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Notes',
+          Text(
+            context.l10n.t('cropCreateNotes'),
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 13,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 5),
           Text(
             notes,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: colors.textSecondary,
               fontSize: 12,
               height: 1.45,
             ),
@@ -1589,12 +1972,12 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.16)),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Text(
-        status.label,
+        _seasonStatusLabel(context, status),
         style: TextStyle(
           color: color,
           fontSize: 10.5,
@@ -1616,7 +1999,7 @@ class _SmallStatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.09),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -1639,21 +2022,23 @@ class _InfoPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: colors.fillSubtle,
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.textSecondary, size: 13),
+          Icon(icon, color: colors.textSecondary, size: 13),
           const SizedBox(width: 5),
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: colors.textSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
@@ -1669,35 +2054,40 @@ class _DetailRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.value,
-    this.color = AppColors.textHint,
+    this.color,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Row(
       children: [
-        Icon(icon, color: color, size: 16),
+        Icon(icon, color: color ?? colors.textTertiary, size: 16),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-            ),
+            style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
           ),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
@@ -1705,25 +2095,25 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-String _cleanError(Object error) {
+String _cleanError(BuildContext context, Object error) {
   var message = error.toString().trim();
 
   while (message.startsWith('Exception: ')) {
     message = message.substring('Exception: '.length).trim();
   }
 
-  return message.isEmpty
-      ? 'Unable to load the crop plan. Please try again.'
-      : message;
+  return message.isEmpty ? context.l10n.t('unableLoadCropPlan') : message;
 }
 
-String _activityTimingLabel(CropActivityModel activity) {
+String _activityTimingLabel(BuildContext context, CropActivityModel activity) {
+  final l10n = context.l10n;
+
   if (activity.status == CropActivityStatus.completed) {
-    return 'Completed';
+    return l10n.t('completed');
   }
 
   if (activity.status == CropActivityStatus.skipped) {
-    return 'Skipped';
+    return l10n.t('skipped');
   }
 
   final now = DateTime.now();
@@ -1736,73 +2126,87 @@ String _activityTimingLabel(CropActivityModel activity) {
   final daysUntil = scheduled.difference(today).inDays;
 
   if (daysUntil < 0) {
-    return 'Overdue';
+    return l10n.t('overdue');
   }
 
   if (daysUntil == 0) {
-    return 'Due today';
+    return l10n.t('dueToday');
   }
 
-  return 'Upcoming';
+  return l10n.t('upcoming');
 }
 
-Color _statusColor(CropSeasonStatus status) {
+Color _seasonStatusColor(FarmMateColors colors, CropSeasonStatus status) {
   return switch (status) {
-    CropSeasonStatus.planned => AppColors.warning,
-    CropSeasonStatus.active => AppColors.primary,
-    CropSeasonStatus.harvested => AppColors.info,
-    CropSeasonStatus.cancelled => AppColors.error,
+    CropSeasonStatus.planned => colors.orange,
+    CropSeasonStatus.active => colors.green,
+    CropSeasonStatus.harvested => colors.blue,
+    CropSeasonStatus.cancelled => colors.critical,
   };
 }
 
-Color _stageStatusColor(CropStageStatus status) {
+Color _stageStatusColor(FarmMateColors colors, CropStageStatus status) {
   return switch (status) {
-    CropStageStatus.pending => AppColors.textHint,
-    CropStageStatus.active => AppColors.primary,
-    CropStageStatus.completed => AppColors.success,
-    CropStageStatus.skipped => AppColors.error,
+    CropStageStatus.pending => colors.textTertiary,
+    CropStageStatus.active => colors.green,
+    CropStageStatus.completed => colors.blue,
+    CropStageStatus.skipped => colors.critical,
   };
 }
 
-Color _activityStatusColor(CropActivityStatus status) {
+Color _activityStatusColor(FarmMateColors colors, CropActivityStatus status) {
   return switch (status) {
-    CropActivityStatus.pending => AppColors.warning,
-    CropActivityStatus.inProgress => AppColors.primary,
-    CropActivityStatus.completed => AppColors.success,
-    CropActivityStatus.skipped => AppColors.error,
+    CropActivityStatus.pending => colors.orange,
+    CropActivityStatus.inProgress => colors.orange,
+    CropActivityStatus.completed => colors.blue,
+    CropActivityStatus.skipped => colors.textTertiary,
+  };
+}
+
+String _seasonStatusLabel(BuildContext context, CropSeasonStatus status) {
+  return switch (status) {
+    CropSeasonStatus.planned => context.l10n.t('statusPlanned'),
+    CropSeasonStatus.active => context.l10n.t('statusActive'),
+    CropSeasonStatus.harvested => context.l10n.t('statusHarvested'),
+    CropSeasonStatus.cancelled => context.l10n.t('statusCancelled'),
+  };
+}
+
+String _stageStatusLabel(BuildContext context, CropStageStatus status) {
+  return switch (status) {
+    CropStageStatus.pending => context.l10n.t('statusPending'),
+    CropStageStatus.active => context.l10n.t('statusActive'),
+    CropStageStatus.completed => context.l10n.t('completed'),
+    CropStageStatus.skipped => context.l10n.t('skipped'),
+  };
+}
+
+String _activityStatusLabel(BuildContext context, CropActivityStatus status) {
+  return switch (status) {
+    CropActivityStatus.pending => context.l10n.t('statusPending'),
+    CropActivityStatus.inProgress => context.l10n.t('inProgress'),
+    CropActivityStatus.completed => context.l10n.t('completed'),
+    CropActivityStatus.skipped => context.l10n.t('skipped'),
+  };
+}
+
+String _priorityLabel(BuildContext context, CropActivityPriority priority) {
+  return switch (priority) {
+    CropActivityPriority.low => context.l10n.t('priorityLow'),
+    CropActivityPriority.medium => context.l10n.t('priorityMedium'),
+    CropActivityPriority.high => context.l10n.t('priorityHigh'),
+    CropActivityPriority.critical => context.l10n.t('critical'),
+  };
+}
+
+String _seasonLabel(BuildContext context, FarmingSeason season) {
+  return switch (season) {
+    FarmingSeason.kharif => context.l10n.t('seasonKharif'),
+    FarmingSeason.rabi => context.l10n.t('seasonRabi'),
+    FarmingSeason.zaid => context.l10n.t('seasonZaid'),
   };
 }
 
 DateTime _stageDate(DateTime sowingDate, int day) {
   return sowingDate.add(Duration(days: day - 1));
-}
-
-String _formatDate(DateTime date) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  return '${date.day} ${months[date.month - 1]} ${date.year}';
-}
-
-String _formatNumber(double value) {
-  if (value == value.roundToDouble()) {
-    return value.toStringAsFixed(0);
-  }
-
-  return value
-      .toStringAsFixed(2)
-      .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\.$'), '');
 }

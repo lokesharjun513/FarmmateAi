@@ -10,6 +10,23 @@ from pydantic import (
     model_validator,
 )
 
+from app.shared.constants import (
+    LAND_UNIT_ACRES,
+    SUPPORTED_LAND_UNITS,
+)
+
+
+def _normalize_land_unit(value: str) -> str:
+    text = value.strip()
+
+    for unit in SUPPORTED_LAND_UNITS:
+        if text.lower() == unit.lower():
+            return unit
+
+    raise ValueError(
+        "Land unit must be one of: " + ", ".join(SUPPORTED_LAND_UNITS) + ".",
+    )
+
 
 # ============================================================
 # CROP SEASON STATUS
@@ -146,10 +163,11 @@ class CropSeasonCreateRequest(BaseModel):
     land_area: float = Field(
         ...,
         gt=0,
+        allow_inf_nan=False,
     )
 
     land_unit: str = Field(
-        default="Acres",
+        default=LAND_UNIT_ACRES,
         min_length=1,
         max_length=20,
     )
@@ -161,14 +179,28 @@ class CropSeasonCreateRequest(BaseModel):
         value: str,
     ) -> str:
 
+        return _normalize_land_unit(value)
+
+    # Optional client idempotency key. A retry after a lost response
+    # resolves to the existing crop season.
+    client_request_id: str | None = Field(
+        default=None,
+        max_length=64,
+    )
+
+    @field_validator("client_request_id")
+    @classmethod
+    def validate_client_request_id(
+        cls,
+        value: str | None,
+    ) -> str | None:
+
+        if value is None:
+            return None
+
         value = value.strip()
 
-        if not value:
-            raise ValueError(
-                "Land unit cannot be empty."
-            )
-
-        return value
+        return value or None
 
     # ========================================================
     # NOTES
@@ -320,6 +352,7 @@ class CropSeasonUpdateRequest(BaseModel):
     land_area: float | None = Field(
         default=None,
         gt=0,
+        allow_inf_nan=False,
     )
 
     land_unit: str | None = Field(
@@ -338,14 +371,7 @@ class CropSeasonUpdateRequest(BaseModel):
         if value is None:
             return None
 
-        value = value.strip()
-
-        if not value:
-            raise ValueError(
-                "Land unit cannot be empty."
-            )
-
-        return value
+        return _normalize_land_unit(value)
 
     # ========================================================
     # NOTES

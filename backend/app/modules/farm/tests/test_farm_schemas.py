@@ -304,6 +304,157 @@ def test_create_request_rejects_invalid_land_area(
         )
 
 
+@pytest.mark.parametrize(
+    "land_area",
+    [
+        float("inf"),
+        float("-inf"),
+        float("nan"),
+    ],
+)
+def test_create_request_rejects_non_finite_land_area(
+    land_area,
+):
+
+    with pytest.raises(
+        ValidationError,
+    ):
+        FarmCreateRequest(
+            farm_name="My Farm",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village",
+            land_area=land_area,
+        )
+
+
+# ============================================================
+# LAND UNIT
+# ============================================================
+
+
+@pytest.mark.parametrize(
+    ("supplied", "expected"),
+    [
+        ("Acres", "Acres"),
+        ("acres", "Acres"),
+        ("Hectares", "Hectares"),
+        ("  hectares  ", "Hectares"),
+    ],
+)
+def test_create_request_normalizes_supported_land_unit(
+    supplied,
+    expected,
+):
+
+    request = FarmCreateRequest(
+        farm_name="My Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Village",
+        land_area=1.0,
+        land_unit=supplied,
+    )
+
+    assert request.land_unit == expected
+
+
+@pytest.mark.parametrize(
+    "land_unit",
+    [
+        "Guntha",
+        "Bigha",
+        "Sq. Feet",
+    ],
+)
+def test_create_request_rejects_unsupported_land_unit(
+    land_unit,
+):
+
+    with pytest.raises(
+        ValidationError,
+    ):
+        FarmCreateRequest(
+            farm_name="My Farm",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village",
+            land_area=1.0,
+            land_unit=land_unit,
+        )
+
+
+def test_update_request_normalizes_land_unit():
+
+    request = FarmUpdateRequest(
+        land_unit="  hectares  ",
+    )
+
+    assert request.land_unit == "Hectares"
+
+
+def test_update_request_rejects_unsupported_land_unit():
+
+    with pytest.raises(
+        ValidationError,
+    ):
+        FarmUpdateRequest(
+            land_unit="Guntha",
+        )
+
+
+# ============================================================
+# CLIENT REQUEST ID
+# ============================================================
+
+
+def test_create_request_client_request_id_defaults_to_none():
+
+    request = FarmCreateRequest(
+        farm_name="My Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Village",
+        land_area=1.0,
+    )
+
+    assert request.client_request_id is None
+
+
+def test_create_request_normalizes_client_request_id():
+
+    request = FarmCreateRequest(
+        farm_name="My Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Village",
+        land_area=1.0,
+        client_request_id="  request-123  ",
+    )
+
+    assert request.client_request_id == "request-123"
+
+
+def test_create_request_blank_client_request_id_is_none():
+
+    request = FarmCreateRequest(
+        farm_name="My Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Village",
+        land_area=1.0,
+        client_request_id="   ",
+    )
+
+    assert request.client_request_id is None
+
+
 # ============================================================
 # LATITUDE
 # ============================================================
@@ -597,6 +748,7 @@ def test_farm_response_from_attributes():
             "water_availability": "HIGH",
             "irrigation_method": "Drip",
             "is_primary": True,
+            "pin_code": None,
         },
     )()
 
@@ -609,3 +761,82 @@ def test_farm_response_from_attributes():
     assert response.farm_name == "My Farm"
     assert response.land_area == 2.0
     assert response.is_primary is True
+
+
+# ============================================================
+# FARM RESPONSE - TIMEZONE
+# ============================================================
+
+
+def test_farm_response_includes_timezone():
+
+    farm_id = uuid4()
+    farmer_id = uuid4()
+
+    farm = type(
+        "FarmObject",
+        (),
+        {
+            "id": farm_id,
+            "farmer_id": farmer_id,
+            "farm_name": "My Farm",
+            "state": "Andhra Pradesh",
+            "district": "Nellore",
+            "mandal": "Kavali",
+            "village": "Village",
+            "latitude": 14.4,
+            "longitude": 79.9,
+            "land_area": 2.0,
+            "land_unit": "Acres",
+            "soil_type": "Clay",
+            "water_source": "Borewell",
+            "water_availability": "HIGH",
+            "irrigation_method": "Drip",
+            "is_primary": True,
+            "pin_code": None,
+            "timezone": "Asia/Kolkata",
+        },
+    )()
+
+    response = FarmResponse.model_validate(
+        farm,
+    )
+
+    assert response.timezone == "Asia/Kolkata"
+
+
+def test_farm_response_timezone_defaults_to_none():
+    """Backward compatibility: farms without a timezone serialize as null."""
+
+    farm_id = uuid4()
+    farmer_id = uuid4()
+
+    farm = type(
+        "FarmObject",
+        (),
+        {
+            "id": farm_id,
+            "farmer_id": farmer_id,
+            "farm_name": "My Farm",
+            "state": "Andhra Pradesh",
+            "district": "Nellore",
+            "mandal": "Kavali",
+            "village": "Village",
+            "latitude": 14.4,
+            "longitude": 79.9,
+            "land_area": 2.0,
+            "land_unit": "Acres",
+            "soil_type": "Clay",
+            "water_source": "Borewell",
+            "water_availability": "HIGH",
+            "irrigation_method": "Drip",
+            "is_primary": True,
+            "pin_code": None,
+        },
+    )()
+
+    response = FarmResponse.model_validate(
+        farm,
+    )
+
+    assert response.timezone is None

@@ -1,14 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../core/utils/timezone_utils.dart';
+import '../../../../shared/widgets/ios/ios_states.dart';
 import '../../../farm/data/models/farm_model.dart';
-import '../../data/models/crop_recommendation_model.dart';
+import '../../../farm/presentation/screens/add_farm_screen.dart';
 import '../../providers/crop_provider.dart';
 import '../../providers/crop_recommendation_provider.dart';
-import '../crop_creation_outcome.dart';
-import 'crop_create_screen.dart';
+import '../crop_form_utils.dart';
+import 'analyzing_farm_screen.dart';
 
+/// Screen 02 - Add Crop (farm selection + planned sowing date).
+///
+/// Choosing a farm does NOT start an AI request. The user taps
+/// "Get AI Recommendations", which opens [AnalyzingFarmScreen] and starts the
+/// existing recommendation request exactly once there.
 class AddCropScreen extends StatefulWidget {
   const AddCropScreen({super.key});
 
@@ -17,131 +25,44 @@ class AddCropScreen extends StatefulWidget {
 }
 
 class _AddCropScreenState extends State<AddCropScreen> {
-  late final TextEditingController _manualCropController;
-  late final FocusNode _manualFocusNode;
-  late final ScrollController _scrollController;
-  final GlobalKey _manualSectionKey = GlobalKey();
-
   FarmModel? _selectedFarm;
-  String _selectedCropName = '';
-  String? _selectedRecommendationName;
-  RecommendedCropModel? _selectedRecommendation;
   DateTime? _selectedSowingDate;
-  bool _isOpeningDetails = false;
+  bool _isNavigating = false;
+
+  /// True once the user has explicitly picked a sowing date; a manually
+  /// chosen date is never overwritten by the farm-local default.
+  bool _dateManuallyPicked = false;
 
   @override
   void initState() {
     super.initState();
-    _manualCropController = TextEditingController();
-    _manualFocusNode = FocusNode();
-    _scrollController = ScrollController();
     _selectedSowingDate = _today();
   }
 
-  @override
-  void dispose() {
-    _manualCropController.dispose();
-    _manualFocusNode.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  bool get _canContinue {
-    final cropName = _selectedCropName.trim();
-
+  bool get _canGetRecommendations {
     return _selectedFarm != null &&
-        cropName.length >= 2 &&
-        cropName.length <= 100 &&
         _isValidSowingDate(_selectedSowingDate) &&
-        !_isOpeningDetails;
+        !_isNavigating;
   }
 
-  void _selectFarm(String? farmId) {
-    if (farmId == null) {
+  void _selectFarm(FarmModel farm) {
+    if (_isNavigating || _selectedFarm?.id == farm.id) {
       return;
     }
 
-    final farms = context.read<CropProvider>().farms;
-    FarmModel? farm;
-
-    for (final item in farms) {
-      if (item.id == farmId) {
-        farm = item;
-        break;
-      }
-    }
-
-    if (farm == null) {
-      return;
-    }
-
+    // Deliberately no AI request here: recommendations start on
+    // "Get AI Recommendations" and only run from the analyzing screen.
     setState(() {
       _selectedFarm = farm;
-      _selectedCropName = '';
-      _selectedRecommendationName = null;
-      _selectedRecommendation = null;
-      _selectedSowingDate = _today();
-      _manualCropController.clear();
-    });
-
-    context.read<CropRecommendationProvider>().loadRecommendations(farm.id);
-  }
-
-  void _selectRecommendation(
-    RecommendedCropModel crop,
-    CropRecommendationProvider provider,
-  ) {
-    final cropName = crop.cropName.trim();
-
-    setState(() {
-      _selectedCropName = cropName;
-      _selectedRecommendationName = cropName;
-      _selectedRecommendation = crop;
-      _selectedSowingDate = _isValidSowingDate(provider.recommendedSowingDate)
-          ? _dateOnly(provider.recommendedSowingDate!)
-          : _today();
-      _manualCropController.value = TextEditingValue(
-        text: cropName,
-        selection: TextSelection.collapsed(offset: cropName.length),
-      );
-    });
-  }
-
-  void _onManualCropChanged(String value) {
-    final cropName = value.trim();
-
-    setState(() {
-      _selectedCropName = cropName;
-
-      if (_selectedRecommendationName != cropName) {
-        _selectedRecommendationName = null;
-        _selectedRecommendation = null;
+      // Default the sowing date to farm-local today unless the user has
+      // already picked one explicitly.
+      if (!_dateManuallyPicked) {
+        _selectedSowingDate = farm.timezone?.isNotEmpty ?? false
+            ? (farmLocalToday(farm.timezone)?.toDateTime() ??
+                  _selectedSowingDate)
+            : _today();
       }
     });
-  }
-
-  void _clearCropSelection() {
-    setState(() {
-      _selectedCropName = '';
-      _selectedRecommendationName = null;
-      _selectedRecommendation = null;
-      _manualCropController.clear();
-    });
-  }
-
-  void _chooseManually() {
-    _manualFocusNode.requestFocus();
-
-    final manualContext = _manualSectionKey.currentContext;
-
-    if (manualContext != null) {
-      Scrollable.ensureVisible(
-        manualContext,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-        alignment: 0.18,
-      );
-    }
   }
 
   Future<void> _pickSowingDate() async {
@@ -151,7 +72,7 @@ class _AddCropScreenState extends State<AddCropScreen> {
       initialDate: initialDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: 'Select sowing date',
+      helpText: context.l10n.t('selectSowingDate'),
     );
 
     if (picked == null || !mounted) {
@@ -160,39 +81,42 @@ class _AddCropScreenState extends State<AddCropScreen> {
 
     setState(() {
       _selectedSowingDate = _dateOnly(picked);
+      _dateManuallyPicked = true;
     });
   }
 
-  Future<void> _continueToDetails() async {
-    if (!_canContinue) {
+  Future<void> _continueToAnalyzing() async {
+    if (!_canGetRecommendations) {
       return;
     }
 
     final farm = _selectedFarm;
+    final sowingDate = _selectedSowingDate;
 
-    if (farm == null) {
+    if (farm == null || sowingDate == null) {
       return;
     }
 
     FocusManager.instance.primaryFocus?.unfocus();
 
-    final cropProvider = context.read<CropProvider>();
-    final cropName = _selectedCropName.trim();
-    final sowingDate = _selectedSowingDate;
-
     setState(() {
-      _isOpeningDetails = true;
+      _isNavigating = true;
     });
 
-    final outcome = await Navigator.of(context).push<CropCreationOutcome>(
+    // The recommendation provider is owned by the MultiProvider that opens
+    // this screen (see CropsTab._openCreateCrop). Both providers are handed
+    // to the analyzing screen explicitly because pushed routes are siblings
+    // of this screen's provider scope on the navigator.
+    final recommendationProvider = context.read<CropRecommendationProvider>();
+    final cropProvider = context.read<CropProvider>();
+
+    final result = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => ChangeNotifierProvider<CropProvider>.value(
-          value: cropProvider,
-          child: CropCreateScreen(
-            farm: farm,
-            initialCropName: cropName,
-            initialSowingDate: sowingDate,
-          ),
+        builder: (_) => AnalyzingFarmScreen(
+          farm: farm,
+          sowingDate: sowingDate,
+          provider: recommendationProvider,
+          cropProvider: cropProvider,
         ),
       ),
     );
@@ -202,329 +126,239 @@ class _AddCropScreenState extends State<AddCropScreen> {
     }
 
     setState(() {
-      _isOpeningDetails = false;
+      _isNavigating = false;
     });
 
-    final cropWasSaved =
-        outcome?.cropWasSaved ?? cropProvider.createdCrop != null;
-
-    if (cropWasSaved) {
+    // The analyzing/results flow pops `true` only when a crop season was
+    // actually saved - refresh the crops dashboard then.
+    if (result == true) {
       Navigator.of(context).pop(true);
     }
   }
 
+  void _openAddFarm() {
+    if (_isNavigating) {
+      return;
+    }
+
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const AddFarmScreen()));
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final cropProvider = context.watch<CropProvider>();
-    final recommendationProvider = context.watch<CropRecommendationProvider>();
 
     return PopScope(
-      canPop: !_isOpeningDetails,
+      canPop: !_isNavigating,
       child: Scaffold(
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: colors.systemBackground,
         appBar: AppBar(
-          backgroundColor: AppColors.backgroundLight,
+          backgroundColor: colors.systemBackground,
           elevation: 0,
+          scrolledUnderElevation: 0,
           leading: IconButton(
             key: const Key('add_crop_back_button'),
-            onPressed: _isOpeningDetails
+            onPressed: _isNavigating
                 ? null
                 : () => Navigator.of(context).pop(false),
-            icon: const Icon(
-              Icons.arrow_back_rounded,
-              color: AppColors.primaryDark,
-            ),
+            icon: Icon(Icons.arrow_back_rounded, color: colors.textPrimary),
           ),
-          title: const Text('Add crop'),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.t('addCropTitle'),
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              Text(
+                context.l10n.t('addCropSubtitle'),
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          centerTitle: false,
         ),
         body: SafeArea(
           top: false,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final horizontalPadding = constraints.maxWidth < 380
-                  ? 20.0
-                  : 24.0;
-
-              return SingleChildScrollView(
-                key: const Key('add_crop_scroll'),
-                controller: _scrollController,
-                physics: const BouncingScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(
-                  horizontalPadding,
-                  12,
-                  horizontalPadding,
-                  28,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 560),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Choose your crop',
-                          style: TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            height: 1.14,
-                            letterSpacing: -0.7,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Select a farm to get AI recommendations, or enter the crop you want to grow.',
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 13.5,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        _FarmSection(
-                          farms: cropProvider.farms,
-                          selectedFarm: _selectedFarm,
-                          enabled: !_isOpeningDetails,
-                          onChanged: _selectFarm,
-                        ),
-                        const SizedBox(height: 16),
-                        if (_selectedFarm == null)
-                          const _RecommendationInitial()
-                        else ...[
-                          _buildRecommendations(recommendationProvider),
-                          const SizedBox(height: 16),
-                          _ManualCropSection(
-                            sectionKey: _manualSectionKey,
-                            controller: _manualCropController,
-                            focusNode: _manualFocusNode,
-                            selectedCropName: _selectedCropName,
-                            isSelectedRemotely:
-                                _selectedRecommendationName != null,
-                            enabled: !_isOpeningDetails,
-                            onChanged: _onManualCropChanged,
-                            onClear: _clearCropSelection,
-                          ),
-                          if (_selectedCropName.trim().isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            _SelectedCropSummary(
-                              cropName: _selectedCropName.trim(),
-                              recommendation: _selectedRecommendation,
-                              enabled: !_isOpeningDetails,
-                              onChange: _clearCropSelection,
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          _SowingDateSection(
-                            date: _selectedSowingDate,
-                            isRecommended: _selectedRecommendation != null,
-                            enabled: !_isOpeningDetails,
-                            onPick: _pickSowingDate,
-                          ),
-                        ],
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton(
-                            key: const Key(
-                              'crop_recommendation_continue_button',
-                            ),
-                            onPressed: _canContinue ? _continueToDetails : null,
-                            child: _isOpeningDetails
-                                ? const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SizedBox(
-                                        width: 19,
-                                        height: 19,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                      SizedBox(width: 10),
-                                      Flexible(
-                                        child: Text(
-                                          'Opening crop details...',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : const Text('Continue to crop details'),
-                          ),
-                        ),
-                        if (_selectedFarm != null &&
-                            _selectedCropName.trim().isEmpty) ...[
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Select a recommended crop or enter a crop name to continue.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textHint,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ],
+          child: SingleChildScrollView(
+            key: const Key('add_crop_scroll'),
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              FarmMateMetrics.screenMargin,
+              8,
+              FarmMateMetrics.screenMargin,
+              24,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _FarmSelectionSection(
+                      farms: cropProvider.farms,
+                      selectedFarm: _selectedFarm,
+                      isLoadingFarms: cropProvider.isInitialLoading,
+                      loadError: cropProvider.errorMessage,
+                      enabled: !_isNavigating,
+                      onSelect: _selectFarm,
+                      onAddFarm: _openAddFarm,
+                      onRetryFarms: cropProvider.retry,
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    _SowingDateSection(
+                      sowingDate: _selectedSowingDate,
+                      enabled: !_isNavigating,
+                      onPickSowingDate: _pickSowingDate,
+                    ),
+                  ],
                 ),
-              );
-            },
+              ),
+            ),
           ),
+        ),
+        bottomNavigationBar: _GetRecommendationsBar(
+          enabled: _canGetRecommendations,
+          isLoading: _isNavigating,
+          onTap: _continueToAnalyzing,
         ),
       ),
     );
   }
-
-  Widget _buildRecommendations(CropRecommendationProvider provider) {
-    final farm = _selectedFarm;
-
-    if (farm == null) {
-      return const SizedBox.shrink();
-    }
-
-    if (provider.isInitialLoading) {
-      return _RecommendationLoading(farmName: farm.farmName);
-    }
-
-    if (provider.hasError) {
-      return _RecommendationError(
-        message:
-            provider.errorMessage ??
-            'Unable to generate crop recommendations. Please try again.',
-        onRetry: provider.retry,
-        onChooseManually: _chooseManually,
-      );
-    }
-
-    if (!provider.hasLoaded) {
-      return _RecommendationLoading(farmName: farm.farmName);
-    }
-
-    final crops = provider.recommendedCrops.take(3).toList(growable: false);
-
-    if (crops.isEmpty) {
-      return _RecommendationEmpty(farmName: farm.farmName);
-    }
-
-    return Column(
-      key: const Key('crop_recommendations'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Recommended for ${farm.farmName}',
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 5),
-        const Text(
-          'Confidence is FarmMate AI\'s estimated suitability for this farm, from 0 to 100. It is not a yield guarantee.',
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12,
-            height: 1.4,
-          ),
-        ),
-        const SizedBox(height: 13),
-        for (var index = 0; index < crops.length; index++)
-          Padding(
-            padding: EdgeInsets.only(
-              bottom: index == crops.length - 1 ? 0 : 11,
-            ),
-            child: _RecommendationCard(
-              crop: crops[index],
-              index: index,
-              sowingDate: provider.recommendedSowingDate,
-              isSelected:
-                  _selectedRecommendationName == crops[index].cropName.trim(),
-              onSelect: () => _selectRecommendation(crops[index], provider),
-            ),
-          ),
-      ],
-    );
-  }
 }
 
-class _FarmSection extends StatelessWidget {
-  const _FarmSection({
+/// "Select a farm" - grouped container with full-width farm cards, the
+/// complete selected-farm address, and a compact no-farm state.
+class _FarmSelectionSection extends StatelessWidget {
+  const _FarmSelectionSection({
     required this.farms,
     required this.selectedFarm,
+    required this.isLoadingFarms,
+    required this.loadError,
     required this.enabled,
-    required this.onChanged,
+    required this.onSelect,
+    required this.onAddFarm,
+    required this.onRetryFarms,
   });
 
   final List<FarmModel> farms;
   final FarmModel? selectedFarm;
+  final bool isLoadingFarms;
+  final String? loadError;
   final bool enabled;
-  final ValueChanged<String?> onChanged;
+  final ValueChanged<FarmModel> onSelect;
+  final VoidCallback onAddFarm;
+  final VoidCallback onRetryFarms;
 
   @override
   Widget build(BuildContext context) {
-    return _Card(
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final farm = selectedFarm;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Farm',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.t('addCropSelectFarm'),
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+              if (farms.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.fillSubtle,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    farms.length == 1
+                        ? l10n.t('addCropOneFarm')
+                        : l10n.t('addCropFarmCount', {'count': farms.length}),
+                    style: TextStyle(
+                      color: colors.primaryAction,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
-          if (farms.isEmpty)
-            const Text(
-              'Add a farm before choosing a crop.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            )
-          else
-            DropdownButtonFormField<String>(
-              key: const Key('add_crop_farm_field'),
-              initialValue: selectedFarm?.id,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Select a farm *'),
-              hint: const Text('Select a farm'),
-              items: farms
-                  .map(
-                    (farm) => DropdownMenuItem(
-                      value: farm.id,
-                      child: Text(
-                        farm.farmName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  )
-                  .toList(growable: false),
-              onChanged: enabled ? onChanged : null,
-            ),
-          if (selectedFarm != null) ...[
+          if (isLoadingFarms)
+            const _FarmsLoading()
+          else if (loadError != null &&
+              loadError!.trim().isNotEmpty &&
+              farms.isEmpty)
+            _FarmsError(message: loadError!, onRetry: onRetryFarms)
+          else if (farms.isEmpty)
+            _NoFarmsState(onAddFarm: onAddFarm)
+          else ...[
+            for (var index = 0; index < farms.length; index++)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: index == farms.length - 1 ? 0 : 10,
+                ),
+                child: _FarmCard(
+                  farm: farms[index],
+                  selected: farm?.id == farms[index].id,
+                  enabled: enabled,
+                  onTap: () => onSelect(farms[index]),
+                ),
+              ),
+          ],
+          if (farm != null) ...[
+            const SizedBox(height: 14),
+            Divider(height: 1, color: colors.separator),
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  color: AppColors.textHint,
-                  size: 16,
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.location_on_rounded,
+                    color: colors.primaryAction,
+                    size: 17,
+                  ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    [
-                      selectedFarm!.locationLabel,
-                      if (selectedFarm!.isPrimary) 'Primary farm',
-                    ].where((value) => value.trim().isNotEmpty).join(' • '),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.4,
+                    _fullAddress(context, farm),
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 12.5,
+                      height: 1.45,
                     ),
                   ),
                 ),
@@ -535,32 +369,234 @@ class _FarmSection extends StatelessWidget {
       ),
     );
   }
+
+  static String _fullAddress(BuildContext context, FarmModel farm) {
+    final label = farm.locationLabel.trim();
+    final pin = farm.pinCode?.trim() ?? '';
+
+    if (label.isEmpty) {
+      return pin.isEmpty
+          ? context.l10n.t('addCropAddressUnavailable')
+          : context.l10n.t('addCropPinCode', {'pin': pin});
+    }
+
+    return pin.isEmpty
+        ? label
+        : '$label, ${context.l10n.t('addCropPinCode', {'pin': pin})}';
+  }
 }
 
-class _RecommendationInitial extends StatelessWidget {
-  const _RecommendationInitial();
+String _shortLocation(FarmModel farm) {
+  final parts = <String>[
+    if (farm.village.trim().isNotEmpty) farm.village.trim(),
+    if (farm.mandal.trim().isNotEmpty) farm.mandal.trim(),
+  ];
+
+  return parts.isEmpty ? farm.district.trim() : parts.join(' · ');
+}
+
+class _FarmCard extends StatelessWidget {
+  const _FarmCard({
+    required this.farm,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final FarmModel farm;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      key: const Key('crop_recommendation_initial'),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(20),
+    final colors = context.colors;
+
+    final background = selected
+        ? colors.primaryAction.withValues(alpha: 0.10)
+        : colors.surfaceSecondary;
+
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        key: Key('farm_card_${farm.id}'),
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected ? colors.primaryAction : colors.separator,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              // Circular farm photo slot. No farm photo asset exists yet, so
+              // this renders a branded monogram placeholder until real field
+              // photos are bundled.
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colors.primaryAction.withValues(alpha: 0.12),
+                ),
+                child: Center(
+                  child: Text(
+                    _initials(farm.farmName),
+                    style: TextStyle(
+                      color: colors.primaryAction,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      farm.farmName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _shortLocation(farm),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _MetaPill(
+                          icon: Icons.landscape_outlined,
+                          label: _areaLabel(farm),
+                        ),
+                        if (farm.soilType != null &&
+                            farm.soilType!.trim().isNotEmpty)
+                          _MetaPill(
+                            icon: Icons.layers_outlined,
+                            label: farm.soilType!.trim(),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Selection indicator.
+              Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? colors.primaryAction : Colors.transparent,
+                  border: Border.all(
+                    color: selected
+                        ? colors.primaryAction
+                        : colors.textTertiary,
+                    width: 1.5,
+                  ),
+                ),
+                child: selected
+                    ? Icon(
+                        Icons.check_rounded,
+                        color: colors.onAccent,
+                        size: 15,
+                      )
+                    : null,
+              ),
+            ],
+          ),
+        ),
       ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  static String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+
+    if (parts.isEmpty) {
+      return 'F';
+    }
+
+    if (parts.length == 1) {
+      return parts.first[0].toUpperCase();
+    }
+
+    return (parts.first[0] + parts.last[0]).toUpperCase();
+  }
+
+  static String _areaLabel(FarmModel farm) {
+    final unit = farm.landUnit.trim();
+    final area = farm.landArea;
+
+    String text;
+    if (area == area.roundToDouble()) {
+      text = area.toInt().toString();
+    } else {
+      text = area.toString();
+    }
+
+    return '$text $unit';
+  }
+}
+
+class _MetaPill extends StatelessWidget {
+  const _MetaPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: colors.fillSubtle,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.separator),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 21),
-          SizedBox(width: 11),
-          Expanded(
-            child: Text(
-              'Choose a farm to get crop recommendations based on its location, soil, water, and current weather.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12.5,
-                height: 1.45,
+          Icon(icon, color: colors.primaryAction, size: 13),
+          const SizedBox(width: 5),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 130),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -570,175 +606,69 @@ class _RecommendationInitial extends StatelessWidget {
   }
 }
 
-class _RecommendationLoading extends StatelessWidget {
-  const _RecommendationLoading({required this.farmName});
-
-  final String farmName;
+class _FarmsLoading extends StatelessWidget {
+  const _FarmsLoading();
 
   @override
   Widget build(BuildContext context) {
-    return _Card(
-      key: const Key('crop_recommendation_loading'),
+    return const IOSLoadingList(
+      key: Key('add_crop_farms_loading'),
+      count: 2,
+      height: 96,
+    );
+  }
+}
+
+class _FarmsError extends StatelessWidget {
+  const _FarmsError({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      key: const Key('add_crop_farms_error'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.warning.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.22)),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.auto_awesome_rounded,
-                color: AppColors.primary,
-                size: 21,
+              Icon(
+                Icons.warning_amber_rounded,
+                color: colors.warning,
+                size: 19,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Finding suitable crops for $farmName...',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
+                  message,
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 12,
                     height: 1.4,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 13),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: const LinearProgressIndicator(
-              minHeight: 4,
-              color: AppColors.primary,
-              backgroundColor: AppColors.surfaceMuted,
-            ),
-          ),
-          const SizedBox(height: 9),
-          const Text(
-            'Checking farm location, soil, water and weather. This may take a few seconds.',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-              height: 1.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecommendationEmpty extends StatelessWidget {
-  const _RecommendationEmpty({required this.farmName});
-
-  final String farmName;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Card(
-      key: const Key('crop_recommendation_empty'),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            Icons.info_outline_rounded,
-            color: AppColors.textSecondary,
-            size: 21,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'No AI recommendations were returned for $farmName. You can enter the crop manually below.',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12.5,
-                height: 1.45,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecommendationError extends StatelessWidget {
-  const _RecommendationError({
-    required this.message,
-    required this.onRetry,
-    required this.onChooseManually,
-  });
-
-  final String message;
-  final Future<void> Function() onRetry;
-  final VoidCallback onChooseManually;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('crop_recommendation_error'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.22)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.wb_cloudy_outlined,
-                color: AppColors.warning,
-                size: 20,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Recommendations unavailable',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      message,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              key: const Key('crop_recommendation_retry_button'),
+              key: const Key('add_crop_farms_retry_button'),
               onPressed: onRetry,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Try again'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
-              key: const Key('crop_recommendation_manual_button'),
-              onPressed: onChooseManually,
-              icon: const Icon(Icons.edit_outlined, size: 17),
-              label: const Text('Choose manually'),
+              icon: const Icon(Icons.refresh_rounded, size: 17),
+              label: Text(context.l10n.t('retry')),
             ),
           ),
         ],
@@ -747,502 +677,167 @@ class _RecommendationError extends StatelessWidget {
   }
 }
 
-class _RecommendationCard extends StatelessWidget {
-  const _RecommendationCard({
-    required this.crop,
-    required this.index,
-    required this.sowingDate,
-    required this.isSelected,
-    required this.onSelect,
-  });
+/// Compact no-farm state: prompt to add a farm.
+class _NoFarmsState extends StatelessWidget {
+  const _NoFarmsState({required this.onAddFarm});
 
-  final RecommendedCropModel crop;
-  final int index;
-  final DateTime? sowingDate;
-  final bool isSelected;
-  final VoidCallback onSelect;
+  final VoidCallback onAddFarm;
 
   @override
   Widget build(BuildContext context) {
-    final confidence = crop.confidence / 100;
+    final colors = context.colors;
+    final l10n = context.l10n;
 
-    return Material(
-      key: Key('crop_recommendation_card_$index'),
-      color: AppColors.surfaceLight,
-      borderRadius: BorderRadius.circular(20),
-      child: InkWell(
-        onTap: onSelect,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.borderLight,
-              width: isSelected ? 1.5 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 41,
-                    height: 41,
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySurface,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: const Icon(
-                      Icons.grass_rounded,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 11),
-                  Expanded(
-                    child: Text(
-                      crop.cropName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (isSelected)
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Suitability confidence',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${crop.confidence}/100',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: LinearProgressIndicator(
-                  value: confidence,
-                  minHeight: 5,
-                  backgroundColor: AppColors.surfaceMuted,
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 11),
-              Text(
-                crop.reason,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                  height: 1.45,
-                ),
-              ),
-              if (sowingDate != null) ...[
-                const SizedBox(height: 11),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.event_outlined,
-                      color: AppColors.textHint,
-                      size: 15,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Recommended sowing: ${_formatDate(sowingDate!)}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textHint,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: onSelect,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isSelected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                    side: BorderSide(
-                      color: isSelected
-                          ? AppColors.primary
-                          : AppColors.borderStrong,
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    textStyle: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  child: Text(isSelected ? 'Selected' : 'Select this crop'),
-                ),
-              ),
-            ],
-          ),
-        ),
+    return Container(
+      key: const Key('add_crop_no_farms'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.fillSubtle,
+        borderRadius: BorderRadius.circular(18),
       ),
-    );
-  }
-}
-
-class _ManualCropSection extends StatelessWidget {
-  const _ManualCropSection({
-    required this.sectionKey,
-    required this.controller,
-    required this.focusNode,
-    required this.selectedCropName,
-    required this.isSelectedRemotely,
-    required this.enabled,
-    required this.onChanged,
-    required this.onClear,
-  });
-
-  final GlobalKey sectionKey;
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final String selectedCropName;
-  final bool isSelectedRemotely;
-  final bool enabled;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final cropName = selectedCropName.trim();
-    final isTooShort = cropName.isNotEmpty && cropName.length < 2;
-
-    return _Card(
-      key: sectionKey,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Manual crop name',
+          Icon(
+            Icons.add_home_work_outlined,
+            color: colors.primaryAction,
+            size: 30,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.t('addCropAddFarmFirst'),
             style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
+              color: colors.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 5),
-          const Text(
-            'Enter any crop you plan to grow. A verified crop catalogue is not connected yet.',
+          const SizedBox(height: 3),
+          Text(
+            l10n.t('addCropAddFarmFirstHint'),
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: colors.textSecondary,
               fontSize: 12,
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 13),
-          TextField(
-            key: const Key('crop_manual_name_field'),
-            controller: controller,
-            focusNode: focusNode,
-            enabled: enabled,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.done,
-            maxLength: 100,
-            onChanged: onChanged,
-            decoration: InputDecoration(
-              labelText: 'Crop name *',
-              hintText: 'e.g. Rice, Cotton, Tomato',
-              counterText: '',
-              errorText: isTooShort
-                  ? 'Crop name must be at least 2 characters'
-                  : null,
-              suffixIcon: cropName.isEmpty
-                  ? null
-                  : IconButton(
-                      key: const Key('crop_manual_clear_button'),
-                      onPressed: enabled ? onClear : null,
-                      tooltip: 'Clear crop',
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                    ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton.icon(
+              key: const Key('add_crop_add_farm_button'),
+              onPressed: onAddFarm,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.t('addCropAddFarm')),
             ),
           ),
-          if (isSelectedRemotely && cropName.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                const Icon(
-                  Icons.check_circle_rounded,
-                  color: AppColors.primary,
-                  size: 17,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Selected: $cropName',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
         ],
       ),
     );
   }
 }
 
-class _SelectedCropSummary extends StatelessWidget {
-  const _SelectedCropSummary({
-    required this.cropName,
-    required this.recommendation,
+/// "Planned sowing date" - separate grouped container.
+class _SowingDateSection extends StatelessWidget {
+  const _SowingDateSection({
+    required this.sowingDate,
     required this.enabled,
-    required this.onChange,
+    required this.onPickSowingDate,
   });
 
-  final String cropName;
-  final RecommendedCropModel? recommendation;
+  final DateTime? sowingDate;
   final bool enabled;
-  final VoidCallback onChange;
+  final Future<void> Function() onPickSowingDate;
 
   @override
   Widget build(BuildContext context) {
-    final recommended = recommendation;
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final date = sowingDate;
 
-    return _Card(
-      key: const Key('add_crop_selected_summary'),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.primarySurface,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: const Icon(
-                  Icons.check_circle_outline_rounded,
-                  color: AppColors.primary,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Selected crop',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      cropName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                key: const Key('add_crop_change_crop_button'),
-                onPressed: enabled ? onChange : null,
-                child: const Text('Change Crop'),
-              ),
-            ],
+          Text(
+            l10n.t('addCropPlannedSowingTitle'),
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             decoration: BoxDecoration(
-              color: recommended == null
-                  ? AppColors.surfaceMuted
-                  : AppColors.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(10),
+              color: colors.fillSubtle,
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               children: [
                 Icon(
-                  recommended == null
-                      ? Icons.edit_outlined
-                      : Icons.auto_awesome_rounded,
-                  color: recommended == null
-                      ? AppColors.textSecondary
-                      : AppColors.primary,
-                  size: 15,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    recommended == null
-                        ? 'Manual entry (unverified)'
-                        : 'AI recommendation • ${recommended.confidence}/100 suitability',
-                    style: TextStyle(
-                      color: recommended == null
-                          ? AppColors.textSecondary
-                          : AppColors.primary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (recommended != null) ...[
-            const SizedBox(height: 9),
-            Text(
-              recommended.reason,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 11.5,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SowingDateSection extends StatelessWidget {
-  const _SowingDateSection({
-    required this.date,
-    required this.isRecommended,
-    required this.enabled,
-    required this.onPick,
-  });
-
-  final DateTime? date;
-  final bool isRecommended;
-  final bool enabled;
-  final Future<void> Function() onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final sowingDate = date;
-
-    return _Card(
-      key: const Key('add_crop_sowing_date_section'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Sowing date *',
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              TextButton(
-                key: const Key('add_crop_sowing_date_button'),
-                onPressed: enabled ? onPick : null,
-                child: Text(sowingDate == null ? 'Choose date' : 'Change'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.event_outlined,
-                  color: AppColors.primary,
-                  size: 18,
+                  Icons.event_rounded,
+                  color: colors.primaryAction,
+                  size: 19,
                 ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    sowingDate == null
-                        ? 'Choose the planned sowing date'
-                        : _formatDate(sowingDate),
+                    date == null
+                        ? l10n.t('addCropChoosePlannedSowingDate')
+                        : formatDate(date),
                     style: TextStyle(
-                      color: sowingDate == null
-                          ? AppColors.textHint
-                          : AppColors.textPrimary,
-                      fontSize: 13,
+                      color: date == null
+                          ? colors.textTertiary
+                          : colors.textPrimary,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w700,
                     ),
+                  ),
+                ),
+                TextButton(
+                  key: const Key('add_crop_sowing_date_button'),
+                  onPressed: enabled ? onPickSowingDate : null,
+                  child: Text(
+                    date == null
+                        ? l10n.t('addCropChooseDate')
+                        : l10n.t('addCropChange'),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            sowingDate == null
-                ? 'A valid sowing date is required before continuing.'
-                : isRecommended
-                ? 'Prefilled from the recommendation. You can change it.'
-                : 'Used to estimate the crop season and plan dates.',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-              height: 1.4,
-            ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                color: colors.textSecondary,
+                size: 16,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  l10n.t('addCropSowingDateHint'),
+                  style: TextStyle(
+                    color: colors.textSecondary,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1250,28 +845,64 @@ class _SowingDateSection extends StatelessWidget {
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({super.key, required this.child});
+/// Full-width primary "Get AI Recommendations" action bar.
+class _GetRecommendationsBar extends StatelessWidget {
+  const _GetRecommendationsBar({
+    required this.enabled,
+    required this.isLoading,
+    required this.onTap,
+  });
 
-  final Widget child;
+  final bool enabled;
+  final bool isLoading;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.separator)),
       ),
-      child: child,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              key: const Key('add_crop_get_recommendations_button'),
+              onPressed: enabled ? onTap : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: colors.primaryAction,
+                foregroundColor: colors.onAccent,
+                disabledBackgroundColor: colors.primaryAction.withValues(
+                  alpha: 0.4,
+                ),
+                disabledForegroundColor: colors.onAccent.withValues(
+                  alpha: 0.85,
+                ),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 19),
+              label: Text(
+                isLoading
+                    ? context.l10n.t('addCropStartingAnalysis')
+                    : context.l10n.t('addCropGetAiRecommendations'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1286,23 +917,4 @@ DateTime _dateOnly(DateTime date) {
 
 bool _isValidSowingDate(DateTime? date) {
   return date != null && date.year >= 2000 && date.year <= 2100;
-}
-
-String _formatDate(DateTime date) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-
-  return '${date.day} ${months[date.month - 1]} ${date.year}';
 }

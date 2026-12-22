@@ -39,6 +39,7 @@ class FakeMessagingClient implements PushMessagingClient {
   int permissionRequests = 0;
   int unregisterCalls = 0;
   int foregroundConfigurationCalls = 0;
+  bool failForegroundConfiguration = false;
 
   final _registered = StreamController<String>.broadcast();
   final _messages = StreamController<PushMessage>.broadcast();
@@ -79,6 +80,9 @@ class FakeMessagingClient implements PushMessagingClient {
   @override
   Future<void> configureForegroundPresentation() async {
     foregroundConfigurationCalls += 1;
+    if (failForegroundConfiguration) {
+      throw Exception('Presentation unavailable.');
+    }
   }
 
   void emitForeground(PushMessage message) {
@@ -132,6 +136,21 @@ Future<PushNotificationService> buildService({
 }
 
 void main() {
+  test(
+    'startup tolerates unavailable Firebase with the default client',
+    () async {
+      final service = PushNotificationService(
+        deviceRepository: FakeDeviceRepository(),
+        initializeFirebase: () async =>
+            throw StateError('Firebase unavailable'),
+      );
+      addTearDown(service.dispose);
+
+      expect(await service.initialize(), isFalse);
+      expect(service.isAvailable, isFalse);
+    },
+  );
+
   test('Firebase initialization failure is non-fatal', () async {
     final repository = FakeDeviceRepository();
     final messaging = FakeMessagingClient();
@@ -152,6 +171,44 @@ void main() {
 
     expect(repository.registrations, isEmpty);
     expect(messaging.permissionRequests, 0);
+
+    service.dispose();
+  });
+
+  test(
+    'auth sync before Firebase is ready registers only after initialize',
+    () async {
+      final repository = FakeDeviceRepository();
+      final messaging = FakeMessagingClient();
+      final service = PushNotificationService(
+        deviceRepository: repository,
+        messaging: messaging,
+        initializeFirebase: () async {},
+      );
+      addTearDown(service.dispose);
+
+      final auth = FakeAuthState(true);
+      service.bind(
+        authListenable: auth,
+        isAuthenticated: () => auth.authenticated,
+      );
+
+      await service.syncAuthState();
+      expect(repository.registrations, isEmpty);
+
+      expect(await service.initialize(), isTrue);
+
+      await service.syncAuthState();
+      expect(repository.registrations, ['fid-1']);
+    },
+  );
+
+  test('foreground presentation failure is non-fatal', () async {
+    final messaging = FakeMessagingClient()..failForegroundConfiguration = true;
+    final service = await buildService(messaging: messaging);
+
+    expect(service.isAvailable, isTrue);
+    expect(messaging.foregroundConfigurationCalls, 1);
 
     service.dispose();
   });
@@ -282,6 +339,55 @@ void main() {
     service.dispose();
   });
 
+  test('auth loss without explicit logout unregisters the device', () async {
+    final repository = FakeDeviceRepository();
+    final messaging = FakeMessagingClient();
+    final service = await buildService(
+      repository: repository,
+      messaging: messaging,
+    );
+    final auth = FakeAuthState(true);
+
+    service.bind(
+      authListenable: auth,
+      isAuthenticated: () => auth.authenticated,
+    );
+    await service.syncAuthState();
+
+    auth.setAuthenticated(false);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+
+    expect(repository.deactivations, ['fid-1']);
+    expect(messaging.unregisterCalls, 1);
+
+    service.dispose();
+  });
+
+  test('permission enabled later registers on the next check', () async {
+    final repository = FakeDeviceRepository();
+    final messaging = FakeMessagingClient()..permissionGranted = false;
+    final service = await buildService(
+      repository: repository,
+      messaging: messaging,
+    );
+    final auth = FakeAuthState(true);
+
+    service.bind(
+      authListenable: auth,
+      isAuthenticated: () => auth.authenticated,
+    );
+    await service.syncAuthState();
+
+    expect(repository.registrations, isEmpty);
+
+    messaging.permissionGranted = true;
+    await service.registerCurrentDevice();
+
+    expect(repository.registrations, ['fid-1']);
+
+    service.dispose();
+  });
+
   test('foreground and opened messages are exposed once', () async {
     final messaging = FakeMessagingClient();
     final service = await buildService(messaging: messaging);
@@ -345,7 +451,11 @@ void main() {
 
       expect(
         NotificationNavigation.resolveRoute(unknown, isAuthenticated: true),
-        '/dashboard',
+        '/notifications',
+      );
+      expect(
+        NotificationNavigation.resolveRoute(unknown, isAuthenticated: true),
+        isNot('/admin'),
       );
       expect(
         NotificationNavigation.resolveRoute(ask, isAuthenticated: false),

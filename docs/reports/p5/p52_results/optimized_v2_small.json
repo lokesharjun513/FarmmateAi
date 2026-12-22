@@ -1,0 +1,347 @@
+{
+  "label": "optimized_v2_small",
+  "size": "small",
+  "generated_at": "2026-12-21T02:45:21.061936+00:00",
+  "target": "postgresql+psycopg://127.0.0.1:64875/p52_perf_test",
+  "postgres": "disposable PostgreSQL",
+  "dataset": {
+    "farms": 1,
+    "crops_per_farm": 1,
+    "stages_per_crop": 3,
+    "activities_per_crop": 10,
+    "notifications": 5,
+    "chat_messages": 4,
+    "activities": 10,
+    "crop_seasons": 1
+  },
+  "external_providers": "mocked at provider boundary (WeatherProvider, AIProvider)",
+  "mocks": {
+    "weather": "WeatherProvider.get_current_weather",
+    "ai": "AIProvider.generate"
+  },
+  "cold": {
+    "latency_ms": 576.35,
+    "sql_queries": 8,
+    "db_time_ms": 98.45,
+    "payload_bytes": 2337,
+    "external_calls": {
+      "weather": 1,
+      "ai": 1
+    },
+    "sql_statements": [
+      {
+        "count": 1,
+        "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT activities.status AS activities_status, count(activities.id) AS count_1 FROM activities WHERE activities.crop_season_id IN (%(crop_season_id_1_1)s::UUID) GROUP BY activities.status"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id FROM ask_fm_sessions WHERE ask_fm_sessions.farmer_id = %(farmer_id_1)s::UUID AND ask_fm_sessions.status = %(status_1)s AND ask_fm_sessions.expires_at > %(expires_at_1)s::TIMESTAMP WITH TIME ZO"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at, users_1.id AS id_1, users_1.full_name, users_1.mobil"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+      },
+      {
+        "count": 1,
+        "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+      }
+    ]
+  },
+  "warm": {
+    "latency_ms": 25.88,
+    "sql_queries": 8,
+    "db_time_ms": 8.33,
+    "payload_bytes": 2337,
+    "external_calls": {
+      "weather": 0,
+      "ai": 1
+    },
+    "sql_statements": [
+      {
+        "count": 1,
+        "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT activities.status AS activities_status, count(activities.id) AS count_1 FROM activities WHERE activities.crop_season_id IN (%(crop_season_id_1_1)s::UUID) GROUP BY activities.status"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id FROM ask_fm_sessions WHERE ask_fm_sessions.farmer_id = %(farmer_id_1)s::UUID AND ask_fm_sessions.status = %(status_1)s AND ask_fm_sessions.expires_at > %(expires_at_1)s::TIMESTAMP WITH TIME ZO"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at, users_1.id AS id_1, users_1.full_name, users_1.mobil"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+      },
+      {
+        "count": 1,
+        "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+      }
+    ]
+  },
+  "cache": {
+    "cold": {
+      "latency_ms": 576.35,
+      "sql_queries": 8,
+      "db_time_ms": 98.45,
+      "payload_bytes": 2337,
+      "external_calls": {
+        "weather": 1,
+        "ai": 1
+      },
+      "sql_statements": [
+        {
+          "count": 1,
+          "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT activities.status AS activities_status, count(activities.id) AS count_1 FROM activities WHERE activities.crop_season_id IN (%(crop_season_id_1_1)s::UUID) GROUP BY activities.status"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id FROM ask_fm_sessions WHERE ask_fm_sessions.farmer_id = %(farmer_id_1)s::UUID AND ask_fm_sessions.status = %(status_1)s AND ask_fm_sessions.expires_at > %(expires_at_1)s::TIMESTAMP WITH TIME ZO"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at, users_1.id AS id_1, users_1.full_name, users_1.mobil"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+        },
+        {
+          "count": 1,
+          "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+        }
+      ]
+    },
+    "warm": {
+      "latency_ms": 25.88,
+      "sql_queries": 8,
+      "db_time_ms": 8.33,
+      "payload_bytes": 2337,
+      "external_calls": {
+        "weather": 0,
+        "ai": 1
+      },
+      "sql_statements": [
+        {
+          "count": 1,
+          "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT activities.status AS activities_status, count(activities.id) AS count_1 FROM activities WHERE activities.crop_season_id IN (%(crop_season_id_1_1)s::UUID) GROUP BY activities.status"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id FROM ask_fm_sessions WHERE ask_fm_sessions.farmer_id = %(farmer_id_1)s::UUID AND ask_fm_sessions.status = %(status_1)s AND ask_fm_sessions.expires_at > %(expires_at_1)s::TIMESTAMP WITH TIME ZO"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at, users_1.id AS id_1, users_1.full_name, users_1.mobil"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+        },
+        {
+          "count": 1,
+          "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+        }
+      ]
+    }
+  },
+  "levels": {
+    "1": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 34.15,
+      "latency_ms": {
+        "p50": 29.59,
+        "p95": 36.13,
+        "p99": 37.11,
+        "mean": 29.26
+      },
+      "sql_queries_per_request": {
+        "median": 8.0,
+        "min": 8,
+        "max": 8
+      },
+      "db_time_ms": {
+        "median": 8.42,
+        "p95": 10.05
+      },
+      "max_payload_bytes": 2337,
+      "pool": {
+        "current": 0,
+        "max": 1,
+        "checkouts": 36,
+        "checkins": 36
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "5": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 26.64,
+      "latency_ms": {
+        "p50": 100.89,
+        "p95": 620.36,
+        "p99": 628.67,
+        "mean": 172.93
+      },
+      "sql_queries_per_request": {
+        "median": 8.0,
+        "min": 8,
+        "max": 8
+      },
+      "db_time_ms": {
+        "median": 14.16,
+        "p95": 116.01
+      },
+      "max_payload_bytes": 2337,
+      "pool": {
+        "current": 0,
+        "max": 5,
+        "checkouts": 66,
+        "checkins": 66
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "10": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 18.71,
+      "latency_ms": {
+        "p50": 523.16,
+        "p95": 845.46,
+        "p99": 855.58,
+        "mean": 508.75
+      },
+      "sql_queries_per_request": {
+        "median": 8.0,
+        "min": 8,
+        "max": 8
+      },
+      "db_time_ms": {
+        "median": 29.09,
+        "p95": 128.34
+      },
+      "max_payload_bytes": 2337,
+      "pool": {
+        "current": 0,
+        "max": 10,
+        "checkouts": 96,
+        "checkins": 96
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "25": {
+      "requests": 75,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 27.0,
+      "latency_ms": {
+        "p50": 604.8,
+        "p95": 1756.25,
+        "p99": 1903.98,
+        "mean": 881.41
+      },
+      "sql_queries_per_request": {
+        "median": 8,
+        "min": 8,
+        "max": 8
+      },
+      "db_time_ms": {
+        "median": 19.25,
+        "p95": 142.79
+      },
+      "max_payload_bytes": 2337,
+      "pool": {
+        "current": 0,
+        "max": 15,
+        "checkouts": 171,
+        "checkins": 171
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 75
+      }
+    }
+  },
+  "pool": {
+    "current": 0,
+    "max": 15,
+    "checkouts": 171,
+    "checkins": 171
+  },
+  "memory_working_set_mb": {
+    "start": null,
+    "after_seed": null,
+    "end": null
+  },
+  "notes": [
+    "In-process ASGI benchmark (httpx ASGITransport), single uvicorn-equivalent worker.",
+    "Synchronous SQLAlchemy calls in async endpoints serialize on the event loop.",
+    "External weather/AI HTTP is mocked at the provider boundary; service logic, weather cache and SQL run for real.",
+    "Local benchmark numbers are not production capacity claims."
+  ]
+}

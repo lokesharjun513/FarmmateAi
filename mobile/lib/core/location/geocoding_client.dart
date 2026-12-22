@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+import 'package:flutter/foundation.dart' show kDebugMode;
+
+import '../utils/secure_logging.dart';
 
 /// ============================================================
 /// GEOCODED PLACE
@@ -19,6 +23,10 @@ class GeocodedPlace {
   final String? district;
   final String? state;
 
+  /// Six-digit Indian PIN code, only when the provider reports a
+  /// valid one (never fabricated).
+  final String? postcode;
+
   const GeocodedPlace({
     required this.latitude,
     required this.longitude,
@@ -27,6 +35,7 @@ class GeocodedPlace {
     this.mandal,
     this.district,
     this.state,
+    this.postcode,
   });
 
   bool get hasAddressParts =>
@@ -52,22 +61,32 @@ class NominatimClient {
     Dio? dio,
     this.baseUrl = 'https://nominatim.openstreetmap.org',
     this.throttleInterval = const Duration(seconds: 1),
-  }) : _dio = dio ?? Dio(
-         BaseOptions(
-           connectTimeout: const Duration(seconds: 10),
-           receiveTimeout: const Duration(seconds: 10),
-           headers: const {
-             'User-Agent': 'FarmMateAI/1.0 (farmmate.in mobile app)',
-             'Accept': 'application/json',
-           },
-         ),
-       );
+    this.userAgent = 'FarmMateAI/1.0 (+https://farmmate.in)',
+    this.maxRetries = 2,
+    this.retryBaseDelay = const Duration(milliseconds: 500),
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 10),
+               receiveTimeout: const Duration(seconds: 10),
+             ),
+           );
 
   final Dio _dio;
   final String baseUrl;
   final Duration throttleInterval;
+  final String userAgent;
+  final int maxRetries;
+  final Duration retryBaseDelay;
+
+  static const String attribution = '© OpenStreetMap contributors';
+  static const String source = 'OpenStreetMap Nominatim';
 
   DateTime? _lastRequestAt;
+  Future<void> _throttleTail = Future<void>.value();
+  final Map<String, Future<List<GeocodedPlace>>> _inFlightSearch = {};
+  final Map<String, Future<GeocodedPlace?>> _inFlightReverse = {};
 
   /// Simple bounded in-memory cache: query/lat,lon -> result(s).
   /// Evicted wholesale when the cap is hit (fine for a mobile
@@ -96,11 +115,27 @@ class NominatimClient {
       return cached;
     }
 
-    await _throttle();
+    final existing = _inFlightSearch[cacheKey];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runSearch(q, cacheKey);
+    _inFlightSearch[cacheKey] = future;
 
     try {
-      final response = await _dio.get(
-        '$baseUrl/search',
+      return await future;
+    } finally {
+      if (identical(_inFlightSearch[cacheKey], future)) {
+        _inFlightSearch.remove(cacheKey);
+      }
+    }
+  }
+
+  Future<List<GeocodedPlace>> _runSearch(String q, String cacheKey) async {
+    try {
+      final response = await _getWithRetry(
+        '/search',
         queryParameters: {
           'format': 'jsonv2',
           'q': q,
@@ -133,7 +168,7 @@ class NominatimClient {
       return places;
     } on DioException catch (e) {
       if (kDebugMode) {
-        debugPrint('[nominatim] search failed: ${e.message}');
+        secureDebugPrint('[nominatim] search failed: ${e.message}');
       }
       return const [];
     }
@@ -154,11 +189,35 @@ class NominatimClient {
       return cached;
     }
 
-    await _throttle();
+    final existing = _inFlightReverse[cacheKey];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runReverse(
+      latitude: latitude,
+      longitude: longitude,
+      cacheKey: cacheKey,
+    );
+    _inFlightReverse[cacheKey] = future;
 
     try {
-      final response = await _dio.get(
-        '$baseUrl/reverse',
+      return await future;
+    } finally {
+      if (identical(_inFlightReverse[cacheKey], future)) {
+        _inFlightReverse.remove(cacheKey);
+      }
+    }
+  }
+
+  Future<GeocodedPlace?> _runReverse({
+    required double latitude,
+    required double longitude,
+    required String cacheKey,
+  }) async {
+    try {
+      final response = await _getWithRetry(
+        '/reverse',
         queryParameters: {
           'format': 'jsonv2',
           'lat': latitude,
@@ -184,10 +243,58 @@ class NominatimClient {
       return place;
     } on DioException catch (e) {
       if (kDebugMode) {
-        debugPrint('[nominatim] reverse failed: ${e.message}');
+        secureDebugPrint('[nominatim] reverse failed: ${e.message}');
       }
       return null;
     }
+  }
+
+  Future<Response<dynamic>> _getWithRetry(
+    String path, {
+    required Map<String, dynamic> queryParameters,
+  }) async {
+    for (var attempt = 0; ; attempt++) {
+      await _throttle();
+
+      try {
+        return await _dio.get(
+          '$baseUrl$path',
+          queryParameters: queryParameters,
+          options: Options(
+            headers: {'User-Agent': userAgent, 'Accept': 'application/json'},
+          ),
+        );
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        final retryable = status == 429 || (status != null && status >= 500);
+
+        if (!retryable || attempt >= maxRetries) {
+          rethrow;
+        }
+
+        final retryAfter = _parseRetryAfter(
+          e.response?.headers.value('retry-after'),
+        );
+        final delay = retryAfter ?? retryBaseDelay * (attempt + 1);
+
+        if (delay > Duration.zero) {
+          await Future<void>.delayed(delay);
+        }
+      }
+    }
+  }
+
+  Duration? _parseRetryAfter(String? raw) {
+    if (raw == null) {
+      return null;
+    }
+
+    final seconds = int.tryParse(raw.trim());
+    if (seconds == null) {
+      return null;
+    }
+
+    return Duration(seconds: seconds.clamp(0, 30));
   }
 
   // ============================================================
@@ -216,7 +323,8 @@ class NominatimClient {
     }
 
     final state = take('state');
-    final district = take('state_district') ?? take('county') ?? take('district');
+    final district =
+        take('state_district') ?? take('county') ?? take('district');
 
     final village =
         take('village') ??
@@ -244,6 +352,17 @@ class NominatimClient {
       mandal = null;
     }
 
+    // Indian PIN codes are exactly six digits and never start with 0.
+    // Anything else (foreign postcodes, short/overlong values) is
+    // dropped — never surfaced as a PIN.
+    final rawPostcode = take('postcode');
+    final postcode =
+        rawPostcode != null &&
+            RegExp(r'^\d{6}$').hasMatch(rawPostcode) &&
+            !rawPostcode.startsWith('0')
+        ? rawPostcode
+        : null;
+
     return GeocodedPlace(
       latitude: lat,
       longitude: lon,
@@ -252,6 +371,7 @@ class NominatimClient {
       mandal: mandal,
       district: district,
       state: state,
+      postcode: postcode,
     );
   }
 
@@ -260,21 +380,30 @@ class NominatimClient {
   // ============================================================
 
   Future<void> _throttle() async {
-    final last = _lastRequestAt;
+    final previous = _throttleTail;
+    final gate = Completer<void>();
+    _throttleTail = gate.future;
 
-    if (last == null) {
+    await previous;
+
+    try {
+      final last = _lastRequestAt;
+
+      if (last != null) {
+        final elapsed = DateTime.now().difference(last);
+
+        if (elapsed < throttleInterval) {
+          final wait = throttleInterval - elapsed;
+          if (wait > Duration.zero) {
+            await Future<void>.delayed(wait);
+          }
+        }
+      }
+
       _lastRequestAt = DateTime.now();
-      return;
+    } finally {
+      gate.complete();
     }
-
-    final elapsed = DateTime.now().difference(last);
-
-    if (elapsed < throttleInterval) {
-      final wait = throttleInterval - elapsed;
-      await Future<void>.delayed(wait);
-    }
-
-    _lastRequestAt = DateTime.now();
   }
 
   T? _readCache<T>(String key) {

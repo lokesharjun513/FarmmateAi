@@ -53,11 +53,13 @@ class RecommendedCropModel {
   final String cropName;
   final int confidence;
   final String reason;
+  final String? season;
 
   const RecommendedCropModel({
     required this.cropName,
     required this.confidence,
     required this.reason,
+    this.season,
   });
 
   factory RecommendedCropModel.fromJson(Map<String, dynamic> json) {
@@ -85,8 +87,38 @@ class RecommendedCropModel {
       cropName: cropName,
       confidence: confidence,
       reason: reason,
+      season: _parseSeason(json['season']),
     );
   }
+
+  /// Qualitative suitability band derived from the AI's confidence score.
+  /// The raw score is intentionally not exposed in the UI because it is an
+  /// uncalibrated model judgement, not a validated measurement.
+  String get suitabilityLabel {
+    if (confidence >= 75) {
+      return 'High suitability';
+    }
+
+    if (confidence >= 50) {
+      return 'Moderate suitability';
+    }
+
+    return 'Low suitability';
+  }
+}
+
+String? _parseSeason(dynamic value) {
+  if (value is! String) {
+    return null;
+  }
+
+  final season = value.trim();
+
+  if (season.isEmpty || season.length > 20) {
+    return null;
+  }
+
+  return season;
 }
 
 int? _parseConfidence(dynamic value) {

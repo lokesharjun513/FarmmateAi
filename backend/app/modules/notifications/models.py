@@ -141,6 +141,23 @@ class Notification(Base, TimestampMixin):
     )
 
     # ========================================================
+    # RELATED ACTIVITY (optional)
+    #
+    # Used for actionable notifications. SET NULL keeps the
+    # delivered history when a planned activity is deleted.
+    # ========================================================
+
+    activity_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "activities.id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+        index=True,
+    )
+
+    # ========================================================
     # NOTIFICATION TITLE
     # ========================================================
 

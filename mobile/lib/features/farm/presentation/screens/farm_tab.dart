@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/ios/ios_states.dart';
+import '../../../dashboard/providers/dashboard_provider.dart';
 import '../../data/models/farm_model.dart';
 import '../../providers/farm_provider.dart';
 import '../widgets/add_farm_sheet.dart';
@@ -17,7 +22,7 @@ class FarmTab extends StatefulWidget {
 }
 
 class _FarmTabState extends State<FarmTab> {
-  static const double _horizontalPadding = 20;
+  static const double _horizontalPadding = FarmMateMetrics.screenMargin;
 
   final Set<String> _expandedFarmIds = {};
 
@@ -83,7 +88,9 @@ class _FarmTabState extends State<FarmTab> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text('${primaryFarm.farmName} is now your primary farm.'),
+            content: Text(
+              context.l10n.t('farmPrimaryNow', {'name': primaryFarm.farmName}),
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -96,11 +103,49 @@ class _FarmTabState extends State<FarmTab> {
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(_cleanError(error)),
+            content: Text(_cleanError(context, error)),
             behavior: SnackBarBehavior.floating,
           ),
         );
     }
+  }
+
+  Future<void> _updateFarmLocation(FarmModel farm) async {
+    final farmProvider = context.read<FarmProvider>();
+    final dashboardProvider = context.read<DashboardProvider>();
+
+    final result = await context.push<bool>('/farm/${farm.id}/edit');
+
+    if (result == true && mounted) {
+      // Farm was updated — refresh farm and dashboard providers so the
+      // resolved timezone and new coordinates are reflected everywhere.
+      await farmProvider.refreshFarms();
+      await dashboardProvider.refreshDashboard();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(context.l10n.t('farmUpdated')),
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+      }
+    }
+  }
+
+  Future<void> _openFarmDetails(FarmModel farm) async {
+    final farmProvider = context.read<FarmProvider>();
+    final dashboardProvider = context.read<DashboardProvider>();
+
+    await context.push('/farm/${farm.id}');
+
+    if (!mounted) return;
+
+    // The details screen (and its edit/delete flow) may have changed or
+    // removed the farm. Always reconcile when returning.
+    await farmProvider.refreshFarms();
+    await dashboardProvider.refreshDashboard();
   }
 
   @override
@@ -136,6 +181,8 @@ class _FarmTabState extends State<FarmTab> {
       onAddFarm: _openAddFarm,
       onToggleFarm: _toggleFarm,
       onSetPrimary: _setPrimary,
+      onUpdateLocation: _updateFarmLocation,
+      onViewDetails: _openFarmDetails,
     );
   }
 }
@@ -148,6 +195,8 @@ class _FarmPortfolioView extends StatelessWidget {
     required this.onAddFarm,
     required this.onToggleFarm,
     required this.onSetPrimary,
+    required this.onUpdateLocation,
+    required this.onViewDetails,
   });
 
   final FarmProvider provider;
@@ -156,14 +205,16 @@ class _FarmPortfolioView extends StatelessWidget {
   final VoidCallback onAddFarm;
   final ValueChanged<String> onToggleFarm;
   final ValueChanged<FarmModel> onSetPrimary;
+  final ValueChanged<FarmModel> onUpdateLocation;
+  final ValueChanged<FarmModel> onViewDetails;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final farms = provider.farms;
-    final primaryFarm = _primaryFarm(farms);
 
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: colors.primaryAction,
       onRefresh: onRefresh,
       child: CustomScrollView(
         key: const Key('farm_tab_scroll'),
@@ -172,83 +223,77 @@ class _FarmPortfolioView extends StatelessWidget {
         ),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               _FarmTabState._horizontalPadding,
-              14,
+              20,
               _FarmTabState._horizontalPadding,
               30,
             ),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                _FarmHeader(
-                  canAddFarm: provider.canCreateFarm,
-                  onAddFarm: onAddFarm,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList(
+                  delegate: SliverChildListDelegate([
+                    _FarmHeader(
+                      canAddFarm: provider.canCreateFarm,
+                      onAddFarm: onAddFarm,
+                    ),
+
+                    if (provider.hasError) ...[
+                      const SizedBox(height: 14),
+                      _FarmStaleBanner(
+                        isRefreshing: provider.isRefreshing,
+                        onRetry: () {
+                          provider.refreshFarms();
+                        },
+                      ),
+                    ],
+
+                    const SizedBox(height: 20),
+
+                    _FarmPortfolioSummary(farms: farms),
+
+                    const SizedBox(height: 20),
+
+                    _FarmListHeading(count: farms.length),
+
+                    const SizedBox(height: 12),
+                  ]),
+                ),
+                SliverList.builder(
+                  itemCount: farms.length,
+                  itemBuilder: (context, index) {
+                    final farm = farms[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _FarmCard(
+                        farm: farm,
+                        expanded: expandedFarmIds.contains(farm.id),
+                        isSettingPrimary: provider.isSettingPrimaryFor(farm.id),
+                        onToggle: () {
+                          onToggleFarm(farm.id);
+                        },
+                        onSetPrimary: () {
+                          onSetPrimary(farm);
+                        },
+                        onUpdateLocation: () {
+                          onUpdateLocation(farm);
+                        },
+                        onViewDetails: () {
+                          onViewDetails(farm);
+                        },
+                      ),
+                    );
+                  },
                 ),
 
-                if (provider.hasError) ...[
-                  const SizedBox(height: 14),
-                  _FarmStaleBanner(
-                    isRefreshing: provider.isRefreshing,
-                    onRetry: () {
-                      provider.refreshFarms();
-                    },
-                  ),
-                ],
-
-                const SizedBox(height: 18),
-
-                _FarmPortfolioSummary(farms: farms, primaryFarm: primaryFarm),
-
-                const SizedBox(height: 22),
-
-                Row(
+                SliverList.list(
                   children: [
-                    const Expanded(
-                      child: Text(
-                        'Your farms',
-                        style: TextStyle(
-                          color: AppColors.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                    ),
-                    if (provider.isRefreshing)
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.primary,
-                        ),
-                      ),
+                    const SizedBox(height: 8),
+
+                    _FarmFooter(provider: provider),
                   ],
                 ),
-
-                const SizedBox(height: 10),
-
-                ...farms.map((farm) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 11),
-                    child: _FarmCard(
-                      farm: farm,
-                      expanded: expandedFarmIds.contains(farm.id),
-                      isSettingPrimary: provider.isSettingPrimaryFor(farm.id),
-                      onToggle: () {
-                        onToggleFarm(farm.id);
-                      },
-                      onSetPrimary: () {
-                        onSetPrimary(farm);
-                      },
-                    ),
-                  );
-                }),
-
-                const SizedBox(height: 8),
-
-                _FarmFooter(provider: provider),
-              ]),
+              ],
             ),
           ),
         ],
@@ -256,6 +301,10 @@ class _FarmPortfolioView extends StatelessWidget {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Page header: "My Farms" + Add farm action, single horizontal row.
+// ---------------------------------------------------------------------------
 
 class _FarmHeader extends StatelessWidget {
   const _FarmHeader({required this.canAddFarm, required this.onAddFarm});
@@ -265,258 +314,217 @@ class _FarmHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final colors = context.colors;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'My farms',
-                    style: TextStyle(
-                      color: AppColors.primaryDark,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
-                      height: 1.1,
-                    ),
-                  ),
-                  SizedBox(height: 5),
-                  Text(
-                    'Your land, water and farm profile in one place.',
-                    style: TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-              ),
+        Expanded(
+          child: Text(
+            context.l10n.t('myFarms'),
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.8,
+              height: 1.1,
             ),
-            const SizedBox(width: 12),
-            _AddFarmButton(
-              key: const Key('farm_tab_add_button'),
-              enabled: canAddFarm,
-              onTap: onAddFarm,
-            ),
-          ],
+          ),
         ),
+        const SizedBox(width: 12),
+        _AddFarmButton(enabled: canAddFarm, onTap: onAddFarm),
       ],
     );
   }
 }
 
 class _AddFarmButton extends StatelessWidget {
-  const _AddFarmButton({super.key, required this.enabled, required this.onTap});
+  const _AddFarmButton({required this.enabled, required this.onTap});
 
   final bool enabled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton.icon(
-      onPressed: enabled ? onTap : null,
-      icon: const Icon(Icons.add_rounded, size: 18),
-      label: const Text('Add farm'),
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    final colors = context.colors;
+
+    return Material(
+      color: colors.fillSubtle,
+      shape: const CircleBorder(),
+      child: InkWell(
+        key: const Key('farm_tab_add_button'),
+        customBorder: const CircleBorder(),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(
+            Icons.add_rounded,
+            size: 22,
+            color: enabled ? colors.primaryAction : colors.textTertiary,
+          ),
+        ),
       ),
     );
   }
 }
 
+// ---------------------------------------------------------------------------
+// Compact portfolio summary: semantic panel, two columns.
+// ---------------------------------------------------------------------------
+
 class _FarmPortfolioSummary extends StatelessWidget {
-  const _FarmPortfolioSummary({required this.farms, required this.primaryFarm});
+  const _FarmPortfolioSummary({required this.farms});
 
   final List<FarmModel> farms;
-  final FarmModel? primaryFarm;
 
   @override
   Widget build(BuildContext context) {
-    final landTotals = _landTotals(farms);
-    final primaryName = primaryFarm?.farmName.trim() ?? '';
-    final metrics = <Widget>[
-      _SummaryMetric(
-        icon: Icons.agriculture_rounded,
-        value: '${farms.length}',
-        label: farms.length == 1 ? 'Farm' : 'Farms',
-      ),
-      ...landTotals.map(
-        (total) => _SummaryMetric(
-          icon: Icons.square_foot_rounded,
-          value: _formatNumber(total.area),
-          label: total.unit,
-        ),
-      ),
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final summary = summarizeFarmAreas(farms);
+
+    final notes = [
+      if (summary.isMixed) l10n.t('farmHectaresConverted'),
+      if (summary.unsupportedCount > 0)
+        l10n.t('farmUnsupportedUnit', {
+          'count': summary.unsupportedCount,
+          'unit': summary.unsupportedCount == 1
+              ? l10n.t('farmUnitOne')
+              : l10n.t('farmUnitMany'),
+        }),
     ];
 
     return Container(
       key: const Key('farm_portfolio_summary'),
-      padding: const EdgeInsets.all(18),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: BoxDecoration(
-        color: AppColors.primaryDark,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.18),
-            blurRadius: 22,
-            offset: const Offset(0, 9),
-          ),
-        ],
+        color: colors.primaryAction.withValues(
+          alpha: colors.isDark ? 0.16 : 0.10,
+        ),
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: const Icon(
-                  Icons.landscape_rounded,
-                  color: Colors.white,
-                  size: 22,
+              Expanded(
+                child: _SummaryColumn(
+                  value: '${farms.length}',
+                  unit: farms.length == 1
+                      ? l10n.t('farmUnitOne')
+                      : l10n.t('farmUnitMany'),
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Farm portfolio',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'A quick view of all your registered land.',
-                      style: TextStyle(
-                        color: Color(0xFFC7D8CB),
-                        fontSize: 11,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
+              Container(width: 1, height: 44, color: colors.separator),
+              Expanded(
+                child: _SummaryColumn(value: summary.value, unit: summary.unit),
               ),
             ],
           ),
-
-          if (primaryName.isNotEmpty) ...[
-            const SizedBox(height: 13),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.star_rounded,
-                    color: AppColors.accentAmber,
-                    size: 14,
-                  ),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      'Primary · $primaryName',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              notes.join(' '),
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 10.5,
+                height: 1.35,
               ),
             ),
           ],
-
-          const SizedBox(height: 16),
-
-          Wrap(spacing: 8, runSpacing: 8, children: metrics),
         ],
       ),
     );
   }
 }
 
-class _SummaryMetric extends StatelessWidget {
-  const _SummaryMetric({
-    required this.icon,
-    required this.value,
-    required this.label,
-  });
+class _SummaryColumn extends StatelessWidget {
+  const _SummaryColumn({required this.value, required this.unit});
 
-  final IconData icon;
   final String value;
-  final String label;
+  final String unit;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 190),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: const Color(0xFFD8E9DC), size: 14),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+    final colors = context.colors;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontSize: 28,
+            fontWeight: FontWeight.w500,
+            height: 1.1,
           ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFFC7D8CB),
-                fontSize: 10,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          unit,
+          style: TextStyle(
+            color: colors.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            height: 1.3,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Farm list heading: "Your farms" + count, count right-aligned.
+// ---------------------------------------------------------------------------
+
+class _FarmListHeading extends StatelessWidget {
+  const _FarmListHeading({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            l10n.t('farmYourFarms'),
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.2,
+              height: 1.3,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          '$count ${count == 1 ? l10n.t('farmUnitOne') : l10n.t('farmUnitMany')}',
+          style: TextStyle(
+            color: colors.textSecondary,
+            fontSize: 12,
+            fontWeight: FontWeight.w400,
+            height: 1.3,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Collapsed farm card.
+// ---------------------------------------------------------------------------
 
 class _FarmCard extends StatelessWidget {
   const _FarmCard({
@@ -525,6 +533,8 @@ class _FarmCard extends StatelessWidget {
     required this.isSettingPrimary,
     required this.onToggle,
     required this.onSetPrimary,
+    required this.onUpdateLocation,
+    required this.onViewDetails,
   });
 
   final FarmModel farm;
@@ -532,29 +542,20 @@ class _FarmCard extends StatelessWidget {
   final bool isSettingPrimary;
   final VoidCallback onToggle;
   final VoidCallback onSetPrimary;
+  final VoidCallback onUpdateLocation;
+  final VoidCallback onViewDetails;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final location = farm.locationLabel.trim();
-    final details = _farmDetails(farm);
+    final hasLand = farm.landArea > 0;
 
     return Container(
       key: Key('farm_card_${farm.id}'),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: farm.isPrimary
-              ? AppColors.primary.withValues(alpha: 0.30)
-              : AppColors.borderLight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -564,23 +565,23 @@ class _FarmCard extends StatelessWidget {
             child: InkWell(
               key: Key('farm_card_toggle_${farm.id}'),
               onTap: onToggle,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 46,
-                      height: 46,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: AppColors.primarySurface,
-                        borderRadius: BorderRadius.circular(15),
+                        color: colors.primaryAction.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.agriculture_rounded,
-                        color: AppColors.primary,
-                        size: 23,
+                        color: colors.primaryAction,
+                        size: 22,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -591,19 +592,19 @@ class _FarmCard extends StatelessWidget {
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
+                              Flexible(
                                 child: Text(
                                   farm.farmName.trim().isEmpty
-                                      ? 'My Farm'
+                                      ? context.l10n.t('farmUnnamed')
                                       : farm.farmName.trim(),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
+                                  style: TextStyle(
+                                    color: colors.textPrimary,
                                     fontSize: 16,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w600,
                                     letterSpacing: -0.2,
-                                    height: 1.2,
+                                    height: 1.25,
                                   ),
                                 ),
                               ),
@@ -614,15 +615,15 @@ class _FarmCard extends StatelessWidget {
                             ],
                           ),
                           if (location.isNotEmpty) ...[
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 4),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 1),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
                                   child: Icon(
                                     Icons.location_on_outlined,
-                                    color: AppColors.textSecondary,
+                                    color: colors.textSecondary,
                                     size: 14,
                                   ),
                                 ),
@@ -632,14 +633,27 @@ class _FarmCard extends StatelessWidget {
                                     location,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
-                                      fontSize: 11.5,
+                                    style: TextStyle(
+                                      color: colors.textSecondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400,
                                       height: 1.35,
                                     ),
                                   ),
                                 ),
                               ],
+                            ),
+                          ],
+                          if (hasLand) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '${_formatNumber(farm.landArea)} ${_landUnit(context, farm)}',
+                              style: TextStyle(
+                                color: colors.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                height: 1.35,
+                              ),
                             ),
                           ],
                         ],
@@ -650,9 +664,9 @@ class _FarmCard extends StatelessWidget {
                       turns: expanded ? 0.5 : 0,
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOutCubic,
-                      child: const Icon(
+                      child: Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        color: AppColors.textSecondary,
+                        color: colors.textTertiary,
                         size: 24,
                       ),
                     ),
@@ -661,7 +675,6 @@ class _FarmCard extends StatelessWidget {
               ),
             ),
           ),
-
           AnimatedSize(
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
@@ -670,81 +683,12 @@ class _FarmCard extends StatelessWidget {
                 ? Container(
                     key: Key('farm_card_details_${farm.id}'),
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: Column(
-                      children: [
-                        const Divider(
-                          height: 1,
-                          thickness: 0.7,
-                          color: AppColors.borderLight,
-                        ),
-                        const SizedBox(height: 13),
-                        ...details,
-                        if (!farm.isPrimary) ...[
-                          const SizedBox(height: 2),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              key: Key('farm_set_primary_${farm.id}'),
-                              onPressed: isSettingPrimary ? null : onSetPrimary,
-                              icon: isSettingPrimary
-                                  ? const SizedBox(
-                                      width: 15,
-                                      height: 15,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.primary,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.star_outline_rounded,
-                                      size: 18,
-                                    ),
-                              label: Text(
-                                isSettingPrimary
-                                    ? 'Setting as primary…'
-                                    : 'Set as primary',
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: AppColors.primary,
-                                minimumSize: const Size(0, 44),
-                                side: BorderSide(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.28,
-                                  ),
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(13),
-                                ),
-                                textStyle: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        const Row(
-                          children: [
-                            Icon(
-                              Icons.visibility_outlined,
-                              color: AppColors.textHint,
-                              size: 14,
-                            ),
-                            SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Farm details are view-only.',
-                                style: TextStyle(
-                                  color: AppColors.textHint,
-                                  fontSize: 10.5,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                    child: _FarmDetailsContent(
+                      farm: farm,
+                      isSettingPrimary: isSettingPrimary,
+                      onSetPrimary: onSetPrimary,
+                      onUpdateLocation: onUpdateLocation,
+                      onViewDetails: onViewDetails,
                     ),
                   )
                 : const SizedBox(width: double.infinity),
@@ -753,6 +697,11 @@ class _FarmCard extends StatelessWidget {
       ),
     );
   }
+
+  String _landUnit(BuildContext context, FarmModel farm) {
+    final unit = farm.landUnit.trim();
+    return unit.isNotEmpty ? unit : context.l10n.t('farmAcres');
+  }
 }
 
 class _PrimaryBadge extends StatelessWidget {
@@ -760,23 +709,25 @@ class _PrimaryBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.primarySurface,
+        color: colors.primaryAction.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, color: AppColors.primary, size: 12),
-          SizedBox(width: 3),
+          Icon(Icons.star_rounded, color: colors.primaryAction, size: 10),
+          const SizedBox(width: 4),
           Text(
-            'Primary',
+            context.l10n.t('farmPrimary'),
             style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
+              color: colors.primaryAction,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -785,8 +736,190 @@ class _PrimaryBadge extends StatelessWidget {
   }
 }
 
-class _FarmDetailRow extends StatelessWidget {
-  const _FarmDetailRow({
+// ---------------------------------------------------------------------------
+// Expanded farm card content: compact two-column information layout.
+// ---------------------------------------------------------------------------
+
+class _FarmDetailsContent extends StatelessWidget {
+  const _FarmDetailsContent({
+    required this.farm,
+    required this.isSettingPrimary,
+    required this.onSetPrimary,
+    required this.onUpdateLocation,
+    required this.onViewDetails,
+  });
+
+  final FarmModel farm;
+  final bool isSettingPrimary;
+  final VoidCallback onSetPrimary;
+  final VoidCallback onUpdateLocation;
+  final VoidCallback onViewDetails;
+
+  bool get _hasCoordinates => farm.latitude != null && farm.longitude != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Divider(height: 1, thickness: 0.7, color: colors.separator),
+        const SizedBox(height: 10),
+        ..._pairedInfoRows(context),
+        if (_hasCoordinates) ...[
+          const SizedBox(height: 10),
+          _DetailCell(
+            icon: Icons.my_location_rounded,
+            label: l10n.t('farmCoordinates'),
+            value:
+                '${farm.latitude!.toStringAsFixed(5)}, ${farm.longitude!.toStringAsFixed(5)}',
+          ),
+        ],
+        if (farm.needsLocationUpdate) ...[
+          const SizedBox(height: 14),
+          IOSPrimaryButton(
+            key: Key('farm_update_location_${farm.id}'),
+            label: l10n.t('farmUpdateLocation'),
+            icon: Icons.edit_location_rounded,
+            onPressed: onUpdateLocation,
+          ),
+        ],
+        const SizedBox(height: 10),
+        IOSSecondaryButton(
+          key: Key('farm_view_details_${farm.id}'),
+          label: l10n.t('farmViewDetails'),
+          icon: Icons.visibility_outlined,
+          onPressed: onViewDetails,
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: TextButton.icon(
+            key: Key('farm_edit_${farm.id}'),
+            onPressed: onUpdateLocation,
+            icon: const Icon(Icons.edit_outlined, size: 17),
+            label: Text(l10n.t('farmEdit')),
+            style: TextButton.styleFrom(
+              foregroundColor: colors.textSecondary,
+              minimumSize: const Size(0, 44),
+              textStyle: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        if (!farm.isPrimary) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: Key('farm_set_primary_${farm.id}'),
+              onPressed: isSettingPrimary ? null : onSetPrimary,
+              icon: isSettingPrimary
+                  ? SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: colors.primaryAction,
+                      ),
+                    )
+                  : const Icon(Icons.star_outline_rounded, size: 18),
+              label: Text(
+                isSettingPrimary
+                    ? l10n.t('farmSettingPrimary')
+                    : l10n.t('farmSetPrimary'),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.primaryAction,
+                minimumSize: const Size(0, 44),
+                side: BorderSide(color: colors.separator),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _pairedInfoRows(BuildContext context) {
+    final l10n = context.l10n;
+    final cells = <Widget>[];
+    if (farm.soilType != null) {
+      cells.add(
+        _DetailCell(
+          icon: Icons.layers_outlined,
+          label: l10n.t('farmSoilType'),
+          value: farm.soilType!,
+        ),
+      );
+    }
+    if (farm.waterSource != null) {
+      cells.add(
+        _DetailCell(
+          icon: Icons.water_drop_outlined,
+          label: l10n.t('farmWaterSource'),
+          value: farm.waterSource!,
+        ),
+      );
+    }
+    if (farm.waterAvailability != null) {
+      cells.add(
+        _DetailCell(
+          icon: Icons.water_outlined,
+          label: l10n.t('farmWaterAvailability'),
+          value: _availabilityLabel(context, farm.waterAvailability!),
+        ),
+      );
+    }
+    if (farm.irrigationMethod != null) {
+      cells.add(
+        _DetailCell(
+          icon: Icons.water_rounded,
+          label: l10n.t('farmIrrigationMethod'),
+          value: farm.irrigationMethod!,
+        ),
+      );
+    }
+
+    if (cells.isEmpty) {
+      return const <Widget>[];
+    }
+
+    final narrow = MediaQuery.of(context).size.width < 360;
+    final rows = <Widget>[];
+    var i = 0;
+    while (i < cells.length) {
+      final children = <Widget>[Expanded(child: cells[i])];
+      i++;
+      if (!narrow && i < cells.length) {
+        children.add(const SizedBox(width: 12));
+        children.add(Expanded(child: cells[i]));
+        i++;
+      }
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: children),
+        ),
+      );
+    }
+    return rows;
+  }
+}
+
+class _DetailCell extends StatelessWidget {
+  const _DetailCell({
     required this.icon,
     required this.label,
     required this.value,
@@ -798,40 +931,43 @@ class _FarmDetailRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 30,
-            height: 30,
+            width: 28,
+            height: 28,
             decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(9),
+              color: colors.fillSubtle,
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: AppColors.primary, size: 15),
+            child: Icon(icon, color: colors.textSecondary, size: 14),
           ),
-          const SizedBox(width: 9),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: AppColors.textHint,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w600,
+                  style: TextStyle(
+                    color: colors.textTertiary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w400,
+                    height: 1.3,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
                     height: 1.35,
                   ),
                 ),
@@ -844,6 +980,10 @@ class _FarmDetailRow extends StatelessWidget {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stale banner, footer, loading, empty and error states.
+// ---------------------------------------------------------------------------
+
 class _FarmStaleBanner extends StatelessWidget {
   const _FarmStaleBanner({required this.isRefreshing, required this.onRetry});
 
@@ -852,26 +992,24 @@ class _FarmStaleBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
       decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.08),
+        color: colors.warning.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.20)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.cloud_off_rounded,
-            color: AppColors.warning,
-            size: 18,
-          ),
+          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 18),
           const SizedBox(width: 9),
-          const Expanded(
+          Expanded(
             child: Text(
-              'Couldn’t refresh. Showing your last loaded farms.',
+              l10n.t('farmStaleBanner'),
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 11.5,
                 height: 1.35,
                 fontWeight: FontWeight.w500,
@@ -879,14 +1017,14 @@ class _FarmStaleBanner extends StatelessWidget {
             ),
           ),
           if (isRefreshing)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: SizedBox(
                 width: 16,
                 height: 16,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: AppColors.warning,
+                  color: colors.warning,
                 ),
               ),
             )
@@ -895,13 +1033,16 @@ class _FarmStaleBanner extends StatelessWidget {
               key: const Key('farm_tab_stale_retry_button'),
               onPressed: onRetry,
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.warning,
+                foregroundColor: colors.warning,
                 minimumSize: const Size(48, 40),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
-              child: const Text(
-                'Retry',
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              child: Text(
+                l10n.t('retry'),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
         ],
@@ -917,22 +1058,21 @@ class _FarmFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final lastUpdated = provider.lastUpdated;
 
     if (lastUpdated == null) {
       return const SizedBox(height: 4);
     }
 
-    final hour = lastUpdated.hour % 12 == 0 ? 12 : lastUpdated.hour % 12;
-    final minute = lastUpdated.minute.toString().padLeft(2, '0');
-    final period = lastUpdated.hour >= 12 ? 'PM' : 'AM';
+    final time = TimeOfDay.fromDateTime(lastUpdated).format(context);
 
     return Center(
       child: Text(
-        'Last updated $hour:$minute $period',
-        style: const TextStyle(
-          color: AppColors.textHint,
-          fontSize: 10,
+        context.l10n.t('farmLastUpdated', {'time': time}),
+        style: TextStyle(
+          color: colors.textTertiary,
+          fontSize: 11,
           fontWeight: FontWeight.w500,
           letterSpacing: 0.2,
         ),
@@ -962,65 +1102,17 @@ class _FarmLoadingView extends StatelessWidget {
         SizedBox(height: 9),
         _SkeletonBox(width: 250, height: 13),
         SizedBox(height: 22),
-        _SkeletonCard(),
-        SizedBox(height: 12),
-        _SkeletonCard(),
-        SizedBox(height: 12),
-        _SkeletonCard(),
+        IOSLoadingList(count: 3, height: 92),
       ],
     );
   }
 }
 
-class _SkeletonCard extends StatelessWidget {
-  const _SkeletonCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _SkeletonBox(width: 46, height: 46, radius: 15),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SkeletonBox(width: 150, height: 16),
-                    SizedBox(height: 8),
-                    _SkeletonBox(width: 210, height: 12),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 16),
-          _SkeletonBox(width: 100, height: 24, radius: 12),
-        ],
-      ),
-    );
-  }
-}
-
 class _SkeletonBox extends StatelessWidget {
-  const _SkeletonBox({
-    required this.width,
-    required this.height,
-    this.radius = 7,
-  });
+  const _SkeletonBox({required this.width, required this.height});
 
   final double width;
   final double height;
-  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -1028,8 +1120,8 @@ class _SkeletonBox extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(radius),
+        color: context.colors.fillSubtle,
+        borderRadius: BorderRadius.circular(7),
       ),
     );
   }
@@ -1048,6 +1140,9 @@ class _FarmErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return ListView(
       key: const Key('farm_tab_error'),
       physics: const AlwaysScrollableScrollPhysics(
@@ -1060,22 +1155,22 @@ class _FarmErrorView extends StatelessWidget {
             width: 68,
             height: 68,
             decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.08),
+              color: colors.critical.withValues(alpha: 0.08),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.cloud_off_rounded,
-              color: AppColors.error,
+              color: colors.critical,
               size: 30,
             ),
           ),
         ),
         const SizedBox(height: 18),
-        const Text(
-          'Couldn’t load your farms',
+        Text(
+          l10n.t('farmLoadErrorTitle'),
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: colors.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.2,
@@ -1083,10 +1178,10 @@ class _FarmErrorView extends StatelessWidget {
         ),
         const SizedBox(height: 7),
         Text(
-          message ?? 'Something went wrong. Please try again.',
+          message ?? l10n.t('farmLoadErrorBody'),
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: colors.textSecondary,
             fontSize: 12.5,
             height: 1.45,
           ),
@@ -1096,7 +1191,7 @@ class _FarmErrorView extends StatelessWidget {
           key: const Key('farm_tab_retry_button'),
           onPressed: isRetrying ? null : onRetry,
           icon: const Icon(Icons.refresh_rounded),
-          label: Text(isRetrying ? 'Retrying…' : 'Try again'),
+          label: Text(isRetrying ? l10n.t('farmRetrying') : l10n.t('tryAgain')),
         ),
       ],
     );
@@ -1116,8 +1211,11 @@ class _FarmEmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: colors.primaryAction,
       onRefresh: onRefresh,
       child: ListView(
         key: const Key('farm_tab_empty'),
@@ -1126,54 +1224,21 @@ class _FarmEmptyView extends StatelessWidget {
         ),
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
         children: [
-          const Text(
-            'My farms',
+          Text(
+            l10n.t('myFarms'),
             style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.7,
+              color: colors.textPrimary,
+              fontSize: 32,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.8,
+              height: 1.1,
             ),
           ),
           const SizedBox(height: 44),
-          Center(
-            child: Container(
-              width: 94,
-              height: 94,
-              decoration: BoxDecoration(
-                color: AppColors.primarySurface,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                ),
-              ),
-              child: const Icon(
-                Icons.agriculture_rounded,
-                color: AppColors.primary,
-                size: 42,
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'No farms yet',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Add your first farm to keep land, water and crop guidance in one place.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 13,
-              height: 1.5,
-            ),
+          IOSEmptyState(
+            icon: Icons.agriculture_rounded,
+            title: l10n.t('noFarmsYet'),
+            message: l10n.t('farmEmptyHint'),
           ),
           if (provider.hasError) ...[
             const SizedBox(height: 18),
@@ -1189,7 +1254,7 @@ class _FarmEmptyView extends StatelessWidget {
             key: const Key('farm_tab_empty_add_button'),
             onPressed: provider.canCreateFarm ? onAddFarm : null,
             icon: const Icon(Icons.add_rounded),
-            label: const Text('Add your first farm'),
+            label: Text(l10n.t('farmAddFirst')),
           ),
         ],
       ),
@@ -1197,122 +1262,31 @@ class _FarmEmptyView extends StatelessWidget {
   }
 }
 
-List<_FarmDetailRow> _farmDetails(FarmModel farm) {
-  final details = <_FarmDetailRow>[
-    _FarmDetailRow(
-      icon: Icons.square_foot_rounded,
-      label: 'Land area',
-      value: farm.landArea > 0
-          ? '${_formatNumber(farm.landArea)} ${farm.landUnit.trim()}'
-          : 'Not provided',
-    ),
-  ];
+String _availabilityLabel(BuildContext context, String value) {
+  final l10n = context.l10n;
 
-  if (farm.soilType != null) {
-    details.add(
-      _FarmDetailRow(
-        icon: Icons.layers_outlined,
-        label: 'Soil type',
-        value: farm.soilType!,
-      ),
-    );
+  switch (value.toUpperCase()) {
+    case 'LOW':
+      return l10n.t('farmLow');
+    case 'MEDIUM':
+      return l10n.t('farmMedium');
+    case 'HIGH':
+      return l10n.t('farmHigh');
+    case 'RAIN_FED':
+      return l10n.t('farmWaterRainFed');
   }
 
-  if (farm.waterSource != null) {
-    details.add(
-      _FarmDetailRow(
-        icon: Icons.water_drop_outlined,
-        label: 'Water source',
-        value: farm.waterSource!,
-      ),
-    );
-  }
-
-  if (farm.waterAvailability != null) {
-    details.add(
-      _FarmDetailRow(
-        icon: Icons.water_outlined,
-        label: 'Water availability',
-        value: _humanize(farm.waterAvailability!),
-      ),
-    );
-  }
-
-  if (farm.irrigationMethod != null) {
-    details.add(
-      _FarmDetailRow(
-        icon: Icons.water_rounded,
-        label: 'Irrigation method',
-        value: farm.irrigationMethod!,
-      ),
-    );
-  }
-
-  if (farm.latitude != null && farm.longitude != null) {
-    details.add(
-      _FarmDetailRow(
-        icon: Icons.my_location_rounded,
-        label: 'Coordinates',
-        value:
-            '${farm.latitude!.toStringAsFixed(5)}, ${farm.longitude!.toStringAsFixed(5)}',
-      ),
-    );
-  }
-
-  return details;
+  return humanizeFarmValue(value);
 }
 
-FarmModel? _primaryFarm(List<FarmModel> farms) {
-  for (final farm in farms) {
-    if (farm.isPrimary) {
-      return farm;
-    }
-  }
-
-  return null;
-}
-
-List<_LandTotal> _landTotals(List<FarmModel> farms) {
-  final totals = <String, double>{};
-
-  for (final farm in farms) {
-    if (farm.landArea <= 0) {
-      continue;
-    }
-
-    final unit = farm.landUnit.trim().isEmpty ? 'Acres' : farm.landUnit.trim();
-    totals[unit] = (totals[unit] ?? 0) + farm.landArea;
-  }
-
-  return totals.entries
-      .map((entry) => _LandTotal(unit: entry.key, area: entry.value))
-      .toList(growable: false);
-}
-
-String _humanize(String value) {
-  final normalized = value.trim().replaceAll('_', ' ').toLowerCase();
-
-  if (normalized == 'rain fed') {
-    return 'Rain-fed';
-  }
-
-  return normalized
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty)
-      .map((part) => part[0].toUpperCase() + part.substring(1))
-      .join(' ');
-}
-
-String _cleanError(Object error) {
+String _cleanError(BuildContext context, Object error) {
   var message = error.toString().trim();
 
   while (message.startsWith('Exception: ')) {
     message = message.substring('Exception: '.length).trim();
   }
 
-  return message.isEmpty
-      ? 'Unable to set your primary farm. Please try again.'
-      : message;
+  return message.isEmpty ? context.l10n.t('farmSetPrimaryError') : message;
 }
 
 String _formatNumber(double value) {
@@ -1321,11 +1295,4 @@ String _formatNumber(double value) {
   }
 
   return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
-}
-
-class _LandTotal {
-  const _LandTotal({required this.unit, required this.area});
-
-  final String unit;
-  final double area;
 }

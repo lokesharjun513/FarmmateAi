@@ -1,6 +1,8 @@
+from collections.abc import Iterable, Mapping
 from datetime import date
 from uuid import UUID
 
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import Session
 
 from app.modules.activity.models import (
@@ -169,6 +171,55 @@ class ActivityRepository:
             )
             .all()
         )
+
+    def get_today_activities_by_crops(
+        self,
+        crop_dates: Mapping[UUID, date],
+    ) -> dict[UUID, list[Activity]]:
+        """
+        Batch equivalent of ``get_today_activities`` for multiple crops,
+        each evaluated against its own farm-local date. Returns a list
+        per requested crop in the same per-crop ordering as
+        ``get_today_activities``.
+        """
+
+        if not crop_dates:
+            return {}
+
+        ids_by_date: dict[date, list[UUID]] = {}
+
+        for crop_id, day in crop_dates.items():
+            ids_by_date.setdefault(day, []).append(crop_id)
+
+        conditions = [
+            and_(
+                Activity.crop_season_id.in_(crop_ids),
+                Activity.scheduled_date == day,
+            )
+            for day, crop_ids in ids_by_date.items()
+        ]
+
+        rows = (
+            self.db.query(Activity)
+            .filter(or_(*conditions))
+            .order_by(
+                Activity.crop_season_id.asc(),
+                Activity.priority.desc(),
+                Activity.created_at.asc(),
+            )
+            .all()
+        )
+
+        grouped: dict[UUID, list[Activity]] = {
+            crop_id: [] for crop_id in crop_dates
+        }
+
+        for activity in rows:
+            bucket = grouped.get(activity.crop_season_id)
+            if bucket is not None:
+                bucket.append(activity)
+
+        return grouped
 
     # ========================================================
     # GET TODAY INCOMPLETE
@@ -718,6 +769,47 @@ class ActivityRepository:
             )
             .count()
         )
+
+    def count_by_status_for_crop_seasons(
+        self,
+        crop_season_ids: Iterable[UUID],
+    ) -> dict[ActivityStatus, int]:
+        """
+        Aggregate status counts for all activities belonging to the
+        supplied crop seasons. Used by the dashboard instead of loading
+        every activity row just to compute summary statistics.
+        """
+
+        ids = list(dict.fromkeys(crop_season_ids))
+
+        if not ids:
+            return {}
+
+        rows = (
+            self.db.query(
+                Activity.status,
+                func.count(Activity.id),
+            )
+            .filter(
+                Activity.crop_season_id.in_(ids),
+            )
+            .group_by(
+                Activity.status,
+            )
+            .all()
+        )
+
+        counts: dict[ActivityStatus, int] = {}
+
+        for status, count in rows:
+            key = (
+                status
+                if isinstance(status, ActivityStatus)
+                else ActivityStatus(str(status))
+            )
+            counts[key] = int(count)
+
+        return counts
 
     # ========================================================
     # COUNT BY SOURCE

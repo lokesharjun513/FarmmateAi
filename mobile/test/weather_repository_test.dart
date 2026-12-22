@@ -55,16 +55,6 @@ WeatherRepository buildRepository(
   return WeatherRepository(apiClient: apiClient);
 }
 
-Matcher throwsExceptionWith(String message) {
-  return throwsA(
-    isA<Exception>().having(
-      (error) => error.toString(),
-      'message',
-      contains(message),
-    ),
-  );
-}
-
 Future<CurrentWeatherModel> _currentWeather(WeatherRepository repository) {
   return repository.getCurrentWeather(
     latitude: 15.21542,
@@ -171,10 +161,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      _currentWeather(repository),
-      throwsExceptionWith('Weather service is temporarily unavailable.'),
-    );
+    try {
+      await _currentWeather(repository);
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Weather service is temporarily unavailable.'));
+    }
   });
 
   test('rejects a missing data envelope', () async {
@@ -182,10 +174,12 @@ void main() {
       (_) => jsonResponse({'success': true}),
     );
 
-    await expectLater(
-      _currentWeather(repository),
-      throwsExceptionWith('Weather data is unavailable.'),
-    );
+    try {
+      await _currentWeather(repository);
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Weather data is unavailable.'));
+    }
   });
 
   test('surfaces server error messages from http failures', () async {
@@ -196,9 +190,11 @@ void main() {
       ),
     );
 
-    await expectLater(
-      _currentWeather(repository),
-      throwsExceptionWith('Server error.'),
-    );
+    try {
+      await _currentWeather(repository);
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Server error.'));
+    }
   });
 }

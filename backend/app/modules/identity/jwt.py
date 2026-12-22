@@ -1,10 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from jose import JWTError, jwt
+import jwt
+from jwt import InvalidTokenError
 
 from app.core.config import settings
-
 
 # ============================================================
 # TOKEN PAYLOAD
@@ -35,9 +35,15 @@ def create_token_payload(user_id: str, *, type: str = "access", minutes: int | N
 
         # ----------------------------------------------------
         # Token issued-at time
+        #
+        # `iat` is a whole-second NumericDate for JWT interop.
+        # `iat_ts` preserves sub-second precision so password
+        # resets and password-changed checks cannot misclassify
+        # tokens issued within the same second.
         # ----------------------------------------------------
 
         "iat": now,
+        "iat_ts": now.timestamp(),
 
         # ----------------------------------------------------
         # Token expiration time
@@ -110,6 +116,7 @@ def decode_access_token(token: str) -> dict:
             algorithms=[
                 settings.JWT_ALGORITHM,
             ],
+            options={"require": ["exp"]},
         )
 
         # ----------------------------------------------------
@@ -125,7 +132,7 @@ def decode_access_token(token: str) -> dict:
 
         return payload
 
-    except JWTError as exc:
+    except InvalidTokenError as exc:
 
         raise ValueError(
             "Invalid or expired token.",

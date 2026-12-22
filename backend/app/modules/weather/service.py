@@ -1,5 +1,6 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
+from time import monotonic
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.modules.weather.cache import (
@@ -14,6 +15,8 @@ from app.modules.weather.provider import (
 from app.modules.weather.location_provider import LocationProvider
 from app.modules.weather.schemas import (
     CurrentWeatherResponse,
+    ForecastDay,
+    HourlyForecast,
     WeatherRecommendationResponse,
 )
 
@@ -29,6 +32,16 @@ class WeatherResult:
 
     data: CurrentWeatherResponse
     stale: bool = False
+
+
+# Minimum wall-clock spacing between forced (cache-bypassing)
+# refreshes for the same coordinates. Guards the upstream provider
+# against refresh spamming while still allowing genuine refresh taps.
+_REFRESH_MIN_INTERVAL_SECONDS = 30.0
+
+# Module-level (services are created per request) — keyed by the
+# rounded-coordinate cache key.
+_last_forced_refresh: dict[str, float] = {}
 
 
 class WeatherService:
@@ -56,9 +69,18 @@ class WeatherService:
         latitude: float,
         longitude: float,
         location: str | None = None,
+        bypass_cache: bool = False,
     ) -> WeatherResult:
 
         key = build_weather_cache_key(latitude, longitude)
+
+        force = False
+        if bypass_cache:
+            now = monotonic()
+            last = _last_forced_refresh.get(key)
+            if last is None or now - last >= _REFRESH_MIN_INTERVAL_SECONDS:
+                _last_forced_refresh[key] = now
+                force = True
 
         result = await self.cache.get_or_fetch(
             key,
@@ -67,10 +89,42 @@ class WeatherService:
                 longitude=longitude,
                 location=location,
             ),
+            force=force,
+        )
+
+        # The cache is coordinate-keyed and may have been populated by a
+        # different farm/device. Never hand one caller another caller's
+        # exact coordinates or a farm-specific label:
+        # - coordinates are rounded to the cache-key precision (~11 m),
+        # - a caller-supplied label always wins,
+        # - a cached label is not reused for callers that supplied none.
+        data = result.data
+
+        caller_label = (
+            location.strip()
+            if location
+            and location.strip()
+            and location.strip() not in ("Current Location", "Unknown Location")
+            else None
+        )
+        if caller_label is None:
+            if result.cached:
+                resolved_label = "Current Location"
+            else:
+                resolved_label = data.location
+        else:
+            resolved_label = caller_label
+
+        data = data.model_copy(
+            update={
+                "location": resolved_label,
+                "latitude": round(float(latitude), 4),
+                "longitude": round(float(longitude), 4),
+            }
         )
 
         return WeatherResult(
-            data=result.data,
+            data=data,
             stale=result.stale,
         )
 
@@ -81,6 +135,11 @@ class WeatherService:
         longitude: float,
         location: str | None,
     ) -> CurrentWeatherResponse:
+
+        # Stamp fetch time once so the payload can distinguish the
+        # provider's observation time (last_updated) from when the
+        # data was actually retrieved.
+        fetched_at = datetime.now(timezone.utc)
 
         # ------------------------------------------------------
         # 1. Resolve actual location
@@ -182,19 +241,50 @@ class WeatherService:
         )
 
         # ------------------------------------------------------
-        # 7. Return response
+        # 7. Forecasts (hourly + daily), when the provider returns
+        #    them. The request asks for WEATHER_FORECAST_DAYS days.
+        # ------------------------------------------------------
+
+        tz_id = api_location.get("tz_id")
+
+        hourly_forecast = self._parse_hourly_forecast(
+            forecastday,
+            tz_id,
+        )
+
+        daily_forecast = self._parse_daily_forecast(
+            forecastday,
+            tz_id,
+        )
+
+        daily_high = self._opt_float(day.get("maxtemp_c"))
+        daily_low = self._opt_float(day.get("mintemp_c"))
+
+        wind_direction = current.get("wind_dir")
+
+        if not isinstance(wind_direction, str) or not wind_direction.strip():
+            wind_direction = None
+
+        # ------------------------------------------------------
+        # 8. Return response
         # ------------------------------------------------------
 
         return CurrentWeatherResponse(
             location=resolved_location,
             provider_location=provider_location,
+            timezone=tz_id
+            if isinstance(tz_id, str)
+            and tz_id.strip()
+            else None,
             last_updated=last_updated,
+            fetched_at=fetched_at,
             latitude=latitude,
             longitude=longitude,
             temperature=temperature,
             feels_like=self._opt_float(current.get("feelslike_c")),
             humidity=self._opt_int(current.get("humidity")),
             wind_speed=wind_speed,
+            wind_direction=wind_direction,
             pressure=self._opt_float(current.get("pressure_mb")),
             visibility=self._opt_float(current.get("vis_km")),
             uv_index=self._opt_float(current.get("uv")),
@@ -204,9 +294,187 @@ class WeatherService:
             rain_probability=self._opt_int(
                 day.get("daily_chance_of_rain")
             ),
+            daily_high=daily_high,
+            daily_low=daily_low,
             sunrise=sunrise,
             sunset=sunset,
+            hourly_forecast=hourly_forecast,
+            daily_forecast=daily_forecast,
         )
+
+    @classmethod
+    def _parse_hourly_forecast(
+        cls,
+        forecastday: list,
+        tz_id: str | None,
+    ) -> list[HourlyForecast]:
+
+        if not tz_id:
+            return []
+
+        parsed: list[HourlyForecast] = []
+
+        for day_entry in forecastday:
+            if not isinstance(day_entry, dict):
+                continue
+
+            hours = day_entry.get("hour")
+
+            if not isinstance(hours, list):
+                continue
+
+            for hour in hours:
+                if not isinstance(hour, dict):
+                    continue
+
+                local_time = cls._parse_local_datetime(
+                    hour.get("time"),
+                    tz_id,
+                )
+
+                temperature = cls._opt_float(hour.get("temp_c"))
+
+                condition = hour.get("condition") or {}
+
+                if not isinstance(condition, dict):
+                    condition = {}
+
+                api_code = condition.get("code")
+
+                if local_time is None or temperature is None:
+                    continue
+
+                if not isinstance(api_code, int):
+                    continue
+
+                weather_code = int(
+                    WEATHERAPI_TO_WMO.get(api_code, api_code)
+                )
+
+                text = condition.get("text")
+
+                parsed.append(
+                    HourlyForecast(
+                        time=local_time,
+                        temperature=temperature,
+                        weather_code=weather_code,
+                        weather_condition=(
+                            text.strip()
+                            if isinstance(text, str) and text.strip()
+                            else "Unknown"
+                        ),
+                        rain_probability=cls._opt_int(
+                            hour.get("chance_of_rain")
+                        ),
+                    )
+                )
+
+        return parsed
+
+    @classmethod
+    def _parse_daily_forecast(
+        cls,
+        forecastday: list,
+        tz_id: str | None,
+    ) -> list[ForecastDay]:
+
+        if not tz_id:
+            return []
+
+        parsed: list[ForecastDay] = []
+
+        for day_entry in forecastday:
+            if not isinstance(day_entry, dict):
+                continue
+
+            local_date = cls._parse_local_datetime(
+                day_entry.get("date"),
+                tz_id,
+            )
+
+            day = day_entry.get("day") or {}
+
+            if not isinstance(day, dict):
+                day = {}
+
+            max_temperature = cls._opt_float(day.get("maxtemp_c"))
+            min_temperature = cls._opt_float(day.get("mintemp_c"))
+
+            if (
+                local_date is None
+                or max_temperature is None
+                or min_temperature is None
+            ):
+                continue
+
+            condition = day.get("condition") or {}
+
+            if not isinstance(condition, dict):
+                condition = {}
+
+            api_code = condition.get("code")
+
+            weather_code = (
+                int(WEATHERAPI_TO_WMO.get(api_code, api_code))
+                if isinstance(api_code, int)
+                else None
+            )
+
+            text = condition.get("text")
+
+            parsed.append(
+                ForecastDay(
+                    date=local_date,
+                    min_temperature=min_temperature,
+                    max_temperature=max_temperature,
+                    weather_condition=(
+                        text.strip()
+                        if isinstance(text, str) and text.strip()
+                        else "Unknown"
+                    ),
+                    rain_probability=cls._opt_int(
+                        day.get("daily_chance_of_rain")
+                    ),
+                    weather_code=weather_code,
+                    rainfall_mm=cls._opt_float(
+                        day.get("totalprecip_mm")
+                    ),
+                )
+            )
+
+        return parsed
+
+    @staticmethod
+    def _parse_local_datetime(
+        value,
+        tz_id: str,
+    ):
+        if not value or not tz_id:
+            return None
+
+        try:
+            tz = ZoneInfo(str(tz_id))
+        except (TypeError, ValueError, ZoneInfoNotFoundError):
+            return None
+
+        text = str(value).strip()
+
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
+            try:
+                naive = datetime.strptime(text, fmt)
+            except ValueError:
+                continue
+
+            return datetime(
+                naive.year,
+                naive.month,
+                naive.day,
+                naive.hour,
+                naive.minute,
+                tzinfo=tz,
+            )
+
+        return None
 
     @staticmethod
     def _opt_float(value) -> float | None:

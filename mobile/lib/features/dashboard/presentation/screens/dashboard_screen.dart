@@ -492,9 +492,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ? fallback.weatherCondition
         : weather.condition;
 
-    final humidity = hasFallback
-        ? (fallback.humidity ?? 0)
-        : weather.humidity;
+    final humidity = hasFallback ? fallback.humidity : weather.humidity;
 
     final rainProbability = hasFallback
         ? fallback.rainProbability
@@ -535,7 +533,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 const Text(
                   'Weather information is currently unavailable.',
-                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 TextButton(
@@ -591,7 +592,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 _weatherInfo(
                   Icons.water_drop_outlined,
-                  '$humidity%',
+                  humidity == null ? '--' : '$humidity%',
                   'Humidity',
                 ),
 

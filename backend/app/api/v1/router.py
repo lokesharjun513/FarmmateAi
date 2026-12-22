@@ -57,6 +57,10 @@ from app.modules.notifications.router import (
     router as notifications_router,
 )
 
+from app.modules.locations.router import (
+    router as locations_router,
+)
+
 from app.modules.crop_recommendation.router import (
     router as crop_recommendation_router,
 )
@@ -67,6 +71,10 @@ from app.modules.farming.router import (
 
 from app.modules.scheduler.router import (
     router as scheduler_router,
+)
+
+from app.modules.schedule.router import (
+    router as schedule_router,
 )
 
 # ============================================================
@@ -119,6 +127,10 @@ api_router.include_router(
     activity_router,
 )
 
+api_router.include_router(
+    schedule_router,
+)
+
 
 # ============================================================
 # FARMER SUPPORT
@@ -130,6 +142,10 @@ api_router.include_router(
 
 api_router.include_router(
     weather_router,
+)
+
+api_router.include_router(
+    locations_router,
 )
 
 api_router.include_router(

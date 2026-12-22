@@ -17,10 +17,16 @@ class FakeRecommendationRepository extends CropRepository {
   Object? error;
   Map<String, Completer<void>> gates;
   final List<String> requestedFarmIds = [];
+  final List<DateTime?> requestedSowingDates = [];
 
   @override
-  Future<CropRecommendationModel> getCropRecommendations(String farmId) async {
+  Future<CropRecommendationModel> getCropRecommendations(
+    String farmId, {
+    DateTime? sowingDate,
+    bool forceRefresh = false,
+  }) async {
     requestedFarmIds.add(farmId);
+    requestedSowingDates.add(sowingDate);
 
     final gate = gates[farmId];
 
@@ -194,6 +200,114 @@ void main() {
     expect(provider.hasError, isTrue);
     expect(provider.errorMessage, 'Select a farm to get crop recommendations.');
     expect(repository.requestedFarmIds, ['farm-1']);
+  });
+
+  test('passes the planned sowing date to the repository', () async {
+    final repository = FakeRecommendationRepository(
+      results: {'farm-1': recommendationFor('farm-1')},
+    );
+    final provider = buildProvider(repository);
+
+    await provider.loadRecommendations(
+      'farm-1',
+      plannedSowingDate: DateTime(2026, 12, 20),
+    );
+
+    expect(provider.plannedSowingDate, DateTime(2026, 12, 20));
+    expect(repository.requestedSowingDates, [DateTime(2026, 12, 20)]);
+  });
+
+  test('reloads when the planned sowing date changes', () async {
+    final repository = FakeRecommendationRepository(
+      results: {'farm-1': recommendationFor('farm-1')},
+    );
+    final provider = buildProvider(repository);
+
+    await provider.loadRecommendations(
+      'farm-1',
+      plannedSowingDate: DateTime(2026, 12, 1),
+    );
+    await provider.loadRecommendations(
+      'farm-1',
+      plannedSowingDate: DateTime(2026, 12, 20),
+    );
+
+    expect(repository.requestedFarmIds, ['farm-1', 'farm-1']);
+    expect(repository.requestedSowingDates, [
+      DateTime(2026, 12, 1),
+      DateTime(2026, 12, 20),
+    ]);
+    expect(provider.plannedSowingDate, DateTime(2026, 12, 20));
+  });
+
+  test('does not reload the same farm with the same date', () async {
+    final repository = FakeRecommendationRepository(
+      results: {'farm-1': recommendationFor('farm-1')},
+    );
+    final provider = buildProvider(repository);
+
+    await provider.loadRecommendations(
+      'farm-1',
+      plannedSowingDate: DateTime(2026, 12, 20),
+    );
+    await provider.loadRecommendations(
+      'farm-1',
+      plannedSowingDate: DateTime(2026, 12, 20),
+    );
+
+    expect(repository.requestedFarmIds, ['farm-1']);
+  });
+
+  test('keeps existing recommendations during a refresh', () async {
+    final gate = Completer<void>();
+    final repository = FakeRecommendationRepository(
+      results: {'farm-1': recommendationFor('farm-1')},
+      gates: {'farm-1': gate},
+    );
+    final provider = buildProvider(repository);
+
+    // The gate blocks the repository, so the load must be in flight when the
+    // gate completes — awaiting the load first would deadlock.
+    final loading = provider.loadRecommendations('farm-1');
+    gate.complete();
+    await loading;
+
+    expect(provider.hasLoaded, isTrue);
+
+    final refresh = provider.loadRecommendations(
+      'farm-1',
+      forceRefresh: true,
+    );
+
+    // During the refresh the old recommendations remain visible.
+    expect(provider.isLoading, isTrue);
+    expect(provider.hasLoaded, isTrue);
+    expect(provider.recommendedCrops.single.cropName, 'Rice');
+
+    await refresh;
+
+    expect(provider.isLoading, isFalse);
+    expect(provider.hasLoaded, isTrue);
+  });
+
+  test('keeps existing recommendations when a refresh fails', () async {
+    final repository = FakeRecommendationRepository(
+      results: {'farm-1': recommendationFor('farm-1')},
+    );
+    final provider = buildProvider(repository);
+
+    await provider.loadRecommendations('farm-1');
+
+    repository.error = Exception('Refresh failed.');
+
+    await provider.loadRecommendations(
+      'farm-1',
+      forceRefresh: true,
+    );
+
+    expect(provider.hasError, isTrue);
+    expect(provider.hasLoaded, isTrue);
+    expect(provider.recommendedCrops.single.cropName, 'Rice');
   });
 
   test('clear cancels an in-flight request', () async {

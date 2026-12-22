@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 import '../../data/models/farm_model.dart';
 import '../../providers/farm_provider.dart';
 import 'add_farm_form.dart';
@@ -16,8 +17,9 @@ Future<FarmModel?> showAddFarmSheet(
     isScrollControlled: true,
     useSafeArea: true,
     enableDrag: false,
+    isDismissible: false,
     backgroundColor: Colors.transparent,
-    barrierColor: AppColors.primaryDark.withValues(alpha: 0.42),
+    barrierColor: Colors.black.withValues(alpha: 0.42),
     builder: (_) {
       return ChangeNotifierProvider<FarmProvider>.value(
         value: provider,
@@ -54,11 +56,13 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
       return;
     }
 
-    Navigator.of(context).pop();
+    Navigator.of(context).maybePop();
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final l10n = context.l10n;
     final mediaQuery = MediaQuery.of(context);
     final provider = context.watch<FarmProvider>();
     final isPrimary = provider.nextFarmIsPrimary ?? false;
@@ -75,9 +79,9 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
         child: Container(
           key: const Key('add_farm_sheet'),
           height: sheetHeight,
-          decoration: const BoxDecoration(
-            color: AppColors.backgroundLight,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: SafeArea(
             top: false,
@@ -88,7 +92,7 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
                   width: 42,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.borderStrong,
+                    color: colors.separator,
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
@@ -101,10 +105,10 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Add farm',
+                            Text(
+                              l10n.t('farmAdd'),
                               style: TextStyle(
-                                color: AppColors.primaryDark,
+                                color: colors.textPrimary,
                                 fontSize: 22,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.4,
@@ -113,10 +117,10 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
                             const SizedBox(height: 3),
                             Text(
                               isPrimary
-                                  ? 'Set up your first farm.'
-                                  : 'Add another farm to your profile.',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                                  ? l10n.t('farmSheetFirstSubtitle')
+                                  : l10n.t('farmSheetAnotherSubtitle'),
+                              style: TextStyle(
+                                color: colors.textSecondary,
                                 fontSize: 12,
                                 height: 1.35,
                               ),
@@ -127,10 +131,10 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
                       IconButton(
                         key: const Key('add_farm_sheet_close_button'),
                         onPressed: _isSubmitting ? null : _close,
-                        tooltip: 'Close',
-                        icon: const Icon(
+                        tooltip: l10n.t('farmClose'),
+                        icon: Icon(
                           Icons.close_rounded,
-                          color: AppColors.textSecondary,
+                          color: colors.textSecondary,
                         ),
                       ),
                     ],
@@ -142,7 +146,7 @@ class _AddFarmSheetState extends State<_AddFarmSheet> {
                     child: AddFarmForm(
                       createFarm: provider.createFarm,
                       isPrimary: isPrimary,
-                      successActionLabel: 'View my farms',
+                      successActionLabel: l10n.t('farmViewMyFarms'),
                       onCreated: widget.onCreated,
                       onSubmittingChanged: _handleSubmittingChanged,
                       onContinue: (farm) {

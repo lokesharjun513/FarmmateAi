@@ -1,0 +1,23 @@
+﻿  status   | count
+-----------+-------
+ CANCELLED |     2
+ PENDING   |     5
+(2 rows)
+
+  type  | count
+--------+-------
+ SYSTEM |     7
+(1 row)
+
+ device_tokens
+---------------
+             0
+(1 row)
+
+    title    |  status
+-------------+-----------
+ 0 (P5.4.7)  | COMPLETED
+ 10 (P5.4.7) | PENDING
+ 14 (P5.4.7) | PENDING
+ 20 (P5.4.7) | PENDING
+(4 rows)

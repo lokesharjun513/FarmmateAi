@@ -29,6 +29,16 @@ def test_create_request_default_language():
 
     assert request.preferred_language == "English"
     assert request.experience_years is None
+    assert request.complete_onboarding is False
+
+
+def test_create_request_accepts_completion_intent():
+
+    request = FarmerCreateRequest(
+        complete_onboarding=True,
+    )
+
+    assert request.complete_onboarding is True
 
 
 def test_create_request_trims_language():
@@ -117,6 +127,20 @@ def test_update_request_can_be_empty():
     assert request.model_dump(
         exclude_unset=True,
     ) == {}
+    assert request.complete_onboarding is False
+
+
+def test_update_request_carries_completion_intent():
+
+    request = FarmerUpdateRequest(
+        complete_onboarding=True,
+    )
+
+    data = request.model_dump(
+        exclude_unset=True,
+    )
+
+    assert data == {"complete_onboarding": True}
 
 
 def test_update_request_trims_language():

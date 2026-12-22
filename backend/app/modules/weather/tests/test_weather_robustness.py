@@ -389,7 +389,7 @@ async def test_cache_fresh_hit_skips_fetcher():
     first = await cache.get_or_fetch("k", fetcher)
     second = await cache.get_or_fetch("k", fetcher)
 
-    assert first == second
+    assert first.data == second.data
     assert not first.stale
     assert fetched["n"] == 1
 
@@ -452,7 +452,7 @@ async def test_cache_concurrent_requests_deduplicate():
     results = await asyncio.gather(task_a, task_b)
 
     assert fetched["n"] == 1
-    assert results[0] == results[1]
+    assert results[0].data == results[1].data
     assert results[0].data == {"temp": 42}
 
 

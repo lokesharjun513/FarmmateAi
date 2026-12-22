@@ -233,6 +233,32 @@ def test_create_primary_farm(
     assert body["data"]["is_primary"] is True
 
 
+def test_create_farm_ignores_client_supplied_farmer_id(
+    client,
+    db,
+):
+    other_farmer_id = uuid4()
+
+    response = client.post(
+        FARMS_URL,
+        json={
+            **farm_payload(farm_name="Ownership Farm"),
+            "farmer_id": str(other_farmer_id),
+        },
+    )
+
+    assert response.status_code == 201
+
+    farm = db.get(
+        Farm,
+        UUID(response.json()["data"]["id"]),
+    )
+
+    assert farm is not None
+    assert farm.farmer_id == TEST_FARMER_ID
+    assert farm.farmer_id != other_farmer_id
+
+
 # ============================================================
 # GET ALL FARMS
 # ============================================================

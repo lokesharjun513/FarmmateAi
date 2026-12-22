@@ -1,96 +1,59 @@
+"""
+Scheduler bootstrap (Phase 05/06).
+
+Replaces the old global APScheduler 6 AM cron. The persistent
+dispatcher polls PostgreSQL (the source of truth) every
+``SCHEDULER_INTERVAL_SECONDS``; APScheduler is no longer used for
+agricultural job state or dispatch.
+
+Safety guard: the dispatcher never starts in the local test
+environment (``APP_ENV=test``), under pytest (``APP_ENV=testing``),
+or in local development (``APP_ENV=development`` unless
+``SCHEDULER_ENABLED=true``). The scheduler only runs in production.
+"""
+
 import logging
 
-from apscheduler.schedulers.asyncio import AsyncIOScheduler
-
 from app.core.config import settings
-from app.database.session import SessionLocal
-
-from app.modules.activity.repository import ActivityRepository
-from app.modules.chat.session_repository import SessionRepository
-from app.modules.crop_season.repository import CropSeasonRepository
-from app.modules.farm.repository import FarmRepository
-from app.modules.farmer.repository import FarmerRepository
-from app.modules.notifications.repository import NotificationRepository
-from app.modules.scheduler.service import SchedulerService
-
+from app.modules.scheduler.dispatcher import Dispatcher
 
 logger = logging.getLogger(__name__)
 
-scheduler = AsyncIOScheduler()
+_dispatcher: Dispatcher | None = None
 
 
-async def run_scheduler_job():
+def start_scheduler() -> None:
+    """Start the persistent dispatcher loop (idempotent)."""
+    global _dispatcher
 
-    db = SessionLocal()
-
-    try:
-
-        service = SchedulerService(
-            farm_repository=FarmRepository(db),
-            farmer_repository=FarmerRepository(db),
-            crop_repository=CropSeasonRepository(db),
-            activity_repository=ActivityRepository(db),
-            notification_repository=NotificationRepository(db),
-            session_repository=SessionRepository(db),
-        )
-
-        result = await service.run()
-
+    # Never run background jobs against the shared application database
+    # in local development or test environments. The scheduler only runs
+    # in production when SCHEDULER_ENABLED=true.
+    if (
+        settings.is_local_test
+        or settings.APP_ENV in ("testing", "development")
+        or not settings.SCHEDULER_ENABLED
+    ):
         logger.info(
-            "Scheduler completed successfully: %s",
-            result.model_dump(),
+            "Scheduler disabled in environment %s (SCHEDULER_ENABLED=%s).",
+            settings.APP_ENV,
+            settings.SCHEDULER_ENABLED,
         )
-
-    except Exception:
-
-        logger.exception(
-            "Scheduler execution failed.",
-        )
-
-    finally:
-
-        db.close()
-
-
-def start_scheduler():
-
-    #
-    # Prevent duplicate scheduler when using uvicorn --reload
-    #
-
-    if scheduler.running:
         return
 
-    # The local test environment must never run background jobs
-    # against its database (or emit notifications/weather calls).
-    if settings.is_local_test:
-        logger.info("Scheduler disabled in the local test environment.")
+    if _dispatcher is not None and _dispatcher.running:
         return
 
-    #
-    # Development
-    #
-    # scheduler.add_job(
-    #     run_scheduler_job,
-    #     trigger="interval",
-    #     minutes=1,
-    #     id="farmmate_scheduler",
-    #     replace_existing=True,
-    # )
+    _dispatcher = Dispatcher(settings=settings)
+    _dispatcher.start()
+    logger.info("Persistent scheduler dispatcher started.")
 
-    #
-    # Production
-    #
 
-    scheduler.add_job(
-        run_scheduler_job,
-        trigger="cron",
-        hour=6,
-        minute=0,
-        id="farmmate_scheduler",
-        replace_existing=True,
-    )
+def stop_scheduler() -> None:
+    """Stop the persistent dispatcher loop (idempotent)."""
+    global _dispatcher
 
-    scheduler.start()
-
-    logger.info("Scheduler started.")
+    if _dispatcher is not None:
+        _dispatcher.stop()
+        _dispatcher = None
+        logger.info("Persistent scheduler dispatcher stopped.")

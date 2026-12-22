@@ -2,14 +2,29 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_scoped_notifier.dart';
 import '../data/models/dashboard_model.dart';
 import '../data/repositories/dashboard_repository.dart';
 
-class DashboardProvider extends ChangeNotifier {
+class DashboardProvider extends ChangeNotifier
+    with SessionScopedChangeNotifier {
   final DashboardRepository _repository;
 
   DashboardProvider({DashboardRepository? repository})
-    : _repository = repository ?? DashboardRepository();
+    : _repository = repository ?? DashboardRepository() {
+    initSessionScope();
+  }
+
+  int _requestId = 0;
+  bool _dirty = false;
+  bool get needsRefresh => _dirty && !_isLoading;
+
+  void invalidateSchedule() {
+    if (_dirty) return;
+    _dirty = true;
+    notifyListeners();
+  }
 
   // ============================================================
   // STATE
@@ -23,12 +38,28 @@ class DashboardProvider extends ChangeNotifier {
   String? _errorMessage;
 
   DateTime? _lastUpdated;
+  bool _fromCache = false;
+
+  /// The most recent GPS timezone the backend resolved successfully.
+  /// Used when the latest request has no timezone (GPS denied or
+  /// location resolution failed), so the greeting date can still use
+  /// a *geographical* zone — never a farm or device zone.
+  String? _lastKnownGpsTimezone;
 
   // ============================================================
   // GETTERS
   // ============================================================
 
   DashboardModel? get dashboard => _dashboard;
+
+  /// Current verified GPS timezone from the last response (when the
+  /// backend resolved it), else the last-known GPS timezone.
+  String? get greetingTimezone => _dashboard?.timezone ?? _lastKnownGpsTimezone;
+
+  /// True when [greetingTimezone] comes from the last-known cache
+  /// (clearly identified in the UI) rather than the current response.
+  bool get isUsingLastKnownGpsTimezone =>
+      _dashboard?.timezone == null && _lastKnownGpsTimezone != null;
 
   bool get isLoading => _isLoading;
 
@@ -43,6 +74,9 @@ class DashboardProvider extends ChangeNotifier {
 
   DateTime? get lastUpdated => _lastUpdated;
 
+  /// True when the visible dashboard was restored from the offline cache.
+  bool get isUsingCachedData => _fromCache;
+
   bool get isRefreshing => _isLoading && _dashboard != null;
 
   bool get isInitialLoading => _isLoading && _dashboard == null;
@@ -51,7 +85,11 @@ class DashboardProvider extends ChangeNotifier {
   // LOAD DASHBOARD
   // ============================================================
 
-  Future<void> loadDashboard({bool forceRefresh = false}) async {
+  Future<void> loadDashboard({
+    bool forceRefresh = false,
+    double? latitude,
+    double? longitude,
+  }) async {
     // ----------------------------------------------------------
     // Prevent duplicate requests
     // ----------------------------------------------------------
@@ -65,42 +103,71 @@ class DashboardProvider extends ChangeNotifier {
     // unless explicitly requested.
     // ----------------------------------------------------------
 
-    if (_hasLoaded && !forceRefresh) {
+    if (_hasLoaded && !forceRefresh && !_dirty) {
       return;
     }
 
+    final generation = AuthSession.currentGeneration;
+    final requestId = ++_requestId;
+
+    _dirty = false;
     _isLoading = true;
 
     // Clear the previous error when starting a new request.
     _errorMessage = null;
 
     if (kDebugMode) {
-      debugPrint('[dashboard-provider] loadDashboard start '
-          'forceRefresh=$forceRefresh hasLoaded=$_hasLoaded');
+      debugPrint(
+        '[dashboard-provider] loadDashboard start '
+        'forceRefresh=$forceRefresh hasLoaded=$_hasLoaded',
+      );
     }
 
     notifyListeners();
 
     try {
-      final result = await _repository.getDashboard();
+      final result = await _repository.getDashboard(
+        latitude: latitude,
+        longitude: longitude,
+      );
+
+      if (!_isCurrent(generation, requestId)) {
+        return;
+      }
 
       // --------------------------------------------------------
       // SUCCESS
       // --------------------------------------------------------
 
+      if (_dirty) return;
       _dashboard = result;
+      _fromCache = _repository.servedFromCache;
+
+      // Remember the latest verified GPS timezone so the greeting can
+      // still use a geographical zone when a later request has none.
+      if (result.timezone != null) {
+        _lastKnownGpsTimezone = result.timezone;
+      }
 
       _hasLoaded = true;
 
-      _lastUpdated = DateTime.now();
+      _lastUpdated = _fromCache
+          ? (_repository.cachedAt ?? DateTime.now())
+          : DateTime.now();
 
       _errorMessage = null;
 
       if (kDebugMode) {
-        debugPrint('[dashboard-provider] dashboard loaded '
-            'weatherAvailable=${result.weather.isAvailable}');
+        debugPrint(
+          '[dashboard-provider] dashboard loaded '
+          'weatherAvailable=${result.weather.isAvailable}',
+        );
       }
     } catch (error) {
+      if (!_isCurrent(generation, requestId)) {
+        return;
+      }
+
       // --------------------------------------------------------
       // FAILURE
       // --------------------------------------------------------
@@ -129,9 +196,11 @@ class DashboardProvider extends ChangeNotifier {
       // This is much better UX for mobile.
       // --------------------------------------------------------
     } finally {
-      _isLoading = false;
+      if (_isCurrent(generation, requestId)) {
+        _isLoading = false;
 
-      notifyListeners();
+        notifyListeners();
+      }
     }
   }
 
@@ -147,8 +216,12 @@ class DashboardProvider extends ChangeNotifier {
   // REFRESH
   // ============================================================
 
-  Future<void> refreshDashboard() async {
-    await loadDashboard(forceRefresh: true);
+  Future<void> refreshDashboard({double? latitude, double? longitude}) async {
+    await loadDashboard(
+      forceRefresh: true,
+      latitude: latitude,
+      longitude: longitude,
+    );
   }
 
   // ============================================================
@@ -189,15 +262,8 @@ class DashboardProvider extends ChangeNotifier {
   // ============================================================
 
   void clear() {
-    _dashboard = null;
-
-    _hasLoaded = false;
-
-    _errorMessage = null;
-
-    _lastUpdated = null;
-
-    _isLoading = false;
+    _requestId++;
+    _clearState();
 
     notifyListeners();
   }
@@ -225,6 +291,14 @@ class DashboardProvider extends ChangeNotifier {
   // ============================================================
 
   void reset() {
+    _requestId++;
+    _clearState();
+
+    notifyListeners();
+  }
+
+  void _clearState() {
+    _dirty = false;
     _dashboard = null;
 
     _isLoading = false;
@@ -235,7 +309,25 @@ class DashboardProvider extends ChangeNotifier {
 
     _lastUpdated = null;
 
-    notifyListeners();
+    _fromCache = false;
+
+    _lastKnownGpsTimezone = null;
+  }
+
+  bool _isCurrent(int generation, int requestId) {
+    return requestId == _requestId && isSessionActive(generation);
+  }
+
+  @override
+  void resetForSessionChange() {
+    _requestId++;
+    _clearState();
+  }
+
+  @override
+  void dispose() {
+    _requestId++;
+    super.dispose();
   }
 
   // ============================================================

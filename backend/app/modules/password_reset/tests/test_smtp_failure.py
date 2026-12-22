@@ -75,4 +75,4 @@ def test_forgot_password_returns_generic_status_when_smtp_fails():
         result = forgot_password(fake_user.email, db=MagicMock())
 
     assert result["status"] == "sent"
-    assert "reset code has been sent" in result["detail"]
+    assert "reset code will be sent" in result["detail"]

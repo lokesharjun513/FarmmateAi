@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_scoped_notifier.dart';
 import '../../farm/data/farm_repository.dart';
 import '../../farm/data/models/farm_model.dart';
 import '../data/crop_repository.dart';
@@ -23,33 +25,42 @@ class CropFarmGroup {
 }
 
 class _FarmCropResult {
-  const _FarmCropResult.success(this.farm, this.crops) : error = null;
+  const _FarmCropResult.success(this.farm, this.crops, {this.fromCache = false})
+    : error = null;
 
-  const _FarmCropResult.failure(this.farm, this.error) : crops = const [];
+  const _FarmCropResult.failure(this.farm, this.error)
+    : crops = const [],
+      fromCache = false;
 
   final FarmModel farm;
   final List<CropSeasonModel> crops;
   final String? error;
+  final bool fromCache;
 
   bool get isSuccess => error == null;
 }
 
-class CropProvider extends ChangeNotifier {
+class CropProvider extends ChangeNotifier with SessionScopedChangeNotifier {
   CropProvider({CropRepository? repository, FarmRepository? farmRepository})
     : _repository = repository ?? CropRepository(),
-      _farmRepository = farmRepository ?? FarmRepository();
+      _farmRepository = farmRepository ?? FarmRepository() {
+    initSessionScope();
+  }
 
   final CropRepository _repository;
   final FarmRepository _farmRepository;
+  int _sessionToken = 0;
 
   List<FarmModel> _farms = const [];
   List<CropFarmGroup> _groups = const [];
   List<CropSeasonModel> _crops = const [];
   bool _isLoading = false;
   bool _hasLoaded = false;
+  bool _fromCache = false;
   bool _isCreatingCrop = false;
   bool _isGeneratingPlan = false;
   bool _isLoadingPlan = false;
+  bool _planFromCache = false;
   String? _errorMessage;
   String? _planErrorMessage;
   DateTime? _lastUpdated;
@@ -97,6 +108,9 @@ class CropProvider extends ChangeNotifier {
 
   bool get isLoadingPlan => _isLoadingPlan;
 
+  /// True when the visible plan was served by the persistent cache.
+  bool get isUsingCachedPlan => _planFromCache;
+
   bool get isWorkingOnPlan => _isGeneratingPlan || _isLoadingPlan;
 
   bool get hasGeneratedPlan => _planSummary != null;
@@ -125,6 +139,9 @@ class CropProvider extends ChangeNotifier {
 
   bool get isShowingStaleData => _hasLoaded && hasError;
 
+  /// True when the visible crop list was restored from the offline cache.
+  bool get isUsingCachedData => _fromCache;
+
   bool get hasMultipleFarms => _farms.length > 1;
 
   int get farmCount => _farms.length;
@@ -149,6 +166,9 @@ class CropProvider extends ChangeNotifier {
       return;
     }
 
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     _isLoading = true;
     _errorMessage = null;
     _farmErrors.clear();
@@ -157,7 +177,7 @@ class CropProvider extends ChangeNotifier {
     try {
       final farms = _sortFarms(await _farmRepository.getFarms());
 
-      if (_isDisposed) {
+      if (!_isCurrent(generation, sessionToken)) {
         return;
       }
 
@@ -166,16 +186,18 @@ class CropProvider extends ChangeNotifier {
       };
       final results = await Future.wait(farms.map(_loadFarmCrops));
 
-      if (_isDisposed) {
+      if (!_isCurrent(generation, sessionToken)) {
         return;
       }
 
       final groups = <CropFarmGroup>[];
       var successfulFarms = 0;
+      var cachedFarms = 0;
 
       for (final result in results) {
         if (result.isSuccess) {
           successfulFarms += 1;
+          if (result.fromCache) cachedFarms += 1;
           groups.add(
             CropFarmGroup(farm: result.farm, crops: _sortCrops(result.crops)),
           );
@@ -197,7 +219,10 @@ class CropProvider extends ChangeNotifier {
         _hasLoaded = true;
 
         if (successfulFarms > 0) {
-          _lastUpdated = DateTime.now();
+          _fromCache = cachedFarms == successfulFarms;
+          _lastUpdated = _fromCache
+              ? (_repository.cachedAt ?? DateTime.now())
+              : DateTime.now();
         }
 
         _errorMessage = _farmErrors.isEmpty
@@ -207,9 +232,11 @@ class CropProvider extends ChangeNotifier {
         _errorMessage = _partialFailureMessage(farms.length);
       }
     } catch (error) {
-      _errorMessage = _cleanError(error);
+      if (_isCurrent(generation, sessionToken)) {
+        _errorMessage = _cleanError(error);
+      }
     } finally {
-      if (!_isDisposed) {
+      if (_isCurrent(generation, sessionToken)) {
         _isLoading = false;
         _notifyListeners();
       }
@@ -234,6 +261,9 @@ class CropProvider extends ChangeNotifier {
       return;
     }
 
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     _isLoading = true;
     _errorMessage = null;
     _notifyListeners();
@@ -248,7 +278,7 @@ class CropProvider extends ChangeNotifier {
             .map((farmId) => _loadFarmCrops(farmsById[farmId]!)),
       );
 
-      if (_isDisposed) {
+      if (!_isCurrent(generation, sessionToken)) {
         return;
       }
 
@@ -283,9 +313,11 @@ class CropProvider extends ChangeNotifier {
           ? null
           : _partialFailureMessage(_farms.length);
     } catch (error) {
-      _errorMessage = _cleanError(error);
+      if (_isCurrent(generation, sessionToken)) {
+        _errorMessage = _cleanError(error);
+      }
     } finally {
-      if (!_isDisposed) {
+      if (_isCurrent(generation, sessionToken)) {
         _isLoading = false;
         _notifyListeners();
       }
@@ -304,6 +336,9 @@ class CropProvider extends ChangeNotifier {
       throw Exception('A crop is already being created. Please wait.');
     }
 
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     _isCreatingCrop = true;
     _createdCrop = null;
     _planSummary = null;
@@ -318,7 +353,7 @@ class CropProvider extends ChangeNotifier {
         input: input,
       );
 
-      if (_isDisposed) {
+      if (!_isCurrent(generation, sessionToken)) {
         return crop;
       }
 
@@ -326,9 +361,8 @@ class CropProvider extends ChangeNotifier {
 
       return crop;
     } finally {
-      _isCreatingCrop = false;
-
-      if (!_isDisposed) {
+      if (_isCurrent(generation, sessionToken)) {
+        _isCreatingCrop = false;
         _notifyListeners();
       }
     }
@@ -346,6 +380,9 @@ class CropProvider extends ChangeNotifier {
     String? landUnit,
     String? notes,
   }) async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     final updated = await _repository.updateCropSeason(
       cropSeasonId: cropSeasonId,
       cropName: cropName,
@@ -359,15 +396,22 @@ class CropProvider extends ChangeNotifier {
       notes: notes,
     );
 
-    _replaceCrop(updated);
+    if (_isCurrent(generation, sessionToken)) {
+      await _replaceCrop(updated);
+    }
 
     return updated;
   }
 
   Future<CropSeasonModel> activateCropSeason(String cropSeasonId) async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     final updated = await _repository.activateCropSeason(cropSeasonId);
 
-    _replaceCrop(updated);
+    if (_isCurrent(generation, sessionToken)) {
+      await _replaceCrop(updated);
+    }
 
     return updated;
   }
@@ -377,13 +421,18 @@ class CropProvider extends ChangeNotifier {
     DateTime? harvestedDate,
     String? notes,
   }) async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     final updated = await _repository.harvestCropSeason(
       cropSeasonId,
       harvestedDate: harvestedDate,
       notes: notes,
     );
 
-    _replaceCrop(updated);
+    if (_isCurrent(generation, sessionToken)) {
+      await _replaceCrop(updated);
+    }
 
     return updated;
   }
@@ -392,18 +441,38 @@ class CropProvider extends ChangeNotifier {
     String cropSeasonId, {
     String? reason,
   }) async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     final updated = await _repository.cancelCropSeason(
       cropSeasonId,
       reason: reason,
     );
 
-    _replaceCrop(updated);
+    if (_isCurrent(generation, sessionToken)) {
+      await _replaceCrop(updated);
+    }
 
     return updated;
   }
 
   Future<void> deleteCropSeason(String cropSeasonId) async {
+    final generation = AuthSession.currentGeneration;
+    final sessionToken = _sessionToken;
+
     await _repository.deleteCropSeason(cropSeasonId);
+
+    if (!_isCurrent(generation, sessionToken)) {
+      return;
+    }
+
+    String? farmId;
+    for (final crop in _crops) {
+      if (crop.id == cropSeasonId) {
+        farmId = crop.farmId;
+        break;
+      }
+    }
 
     _groups = [
       for (final group in _groups)
@@ -415,6 +484,9 @@ class CropProvider extends ChangeNotifier {
         ),
     ];
     _crops = _groups.expand((group) => group.crops).toList(growable: false);
+    if (farmId != null) {
+      await _repository.removeCachedCropSeason(farmId, cropSeasonId);
+    }
     _notifyListeners();
   }
 
@@ -449,7 +521,7 @@ class CropProvider extends ChangeNotifier {
     return _repository.deleteActivity(activityId);
   }
 
-  void _replaceCrop(CropSeasonModel updated) {
+  Future<void> _replaceCrop(CropSeasonModel updated) async {
     _groups = [
       for (final group in _groups)
         CropFarmGroup(
@@ -466,6 +538,7 @@ class CropProvider extends ChangeNotifier {
       _createdCrop = updated;
     }
 
+    await _repository.updateCachedCropSeason(updated.farmId, updated);
     _notifyListeners();
   }
 
@@ -481,7 +554,9 @@ class CropProvider extends ChangeNotifier {
       throw Exception('A crop plan is already being generated. Please wait.');
     }
 
-    _planRequestId += 1;
+    final generation = AuthSession.currentGeneration;
+    final requestId = _planRequestId + 1;
+    _planRequestId = requestId;
     _planCropId = crop.id;
     _isGeneratingPlan = true;
     _isLoadingPlan = false;
@@ -500,7 +575,7 @@ class CropProvider extends ChangeNotifier {
         soilType: farm.soilType,
       );
 
-      if (_isDisposed) {
+      if (!_isCurrentPlanRequest(generation, requestId, crop.id)) {
         return summary;
       }
 
@@ -508,15 +583,14 @@ class CropProvider extends ChangeNotifier {
 
       return summary;
     } catch (error) {
-      if (!_isDisposed) {
+      if (_isCurrentPlanRequest(generation, requestId, crop.id)) {
         _planErrorMessage = _cleanError(error);
       }
 
       rethrow;
     } finally {
-      _isGeneratingPlan = false;
-
-      if (!_isDisposed) {
+      if (_isCurrentPlanRequest(generation, requestId, crop.id)) {
+        _isGeneratingPlan = false;
         _notifyListeners();
       }
     }
@@ -536,22 +610,27 @@ class CropProvider extends ChangeNotifier {
       throw Exception('A crop season is required to load its plan.');
     }
 
+    final generation = AuthSession.currentGeneration;
     final requestId = _planRequestId + 1;
+    final sameCrop = _planCropId == normalizedCropId;
     _planRequestId = requestId;
     _planCropId = normalizedCropId;
     _isLoadingPlan = true;
+    _planFromCache = false;
     _planErrorMessage = null;
-    _planStages = const [];
-    _planActivities = const [];
+    if (!sameCrop) {
+      _planStages = const [];
+      _planActivities = const [];
+    }
     _notifyListeners();
 
     try {
       final results = await Future.wait<Object>([
-        _repository.getCropStages(normalizedCropId),
+        _repository.getCropStages(normalizedCropId, forceRefresh: true),
         _repository.getCropActivities(normalizedCropId),
       ]);
 
-      if (!_isCurrentPlanRequest(requestId, normalizedCropId)) {
+      if (!_isCurrentPlanRequest(generation, requestId, normalizedCropId)) {
         return;
       }
 
@@ -574,30 +653,61 @@ class CropProvider extends ChangeNotifier {
 
       _planStages = stages;
       _planActivities = activities;
+      _planFromCache = _repository.servedFromCache;
     } catch (error) {
-      if (!_isCurrentPlanRequest(requestId, normalizedCropId)) {
+      if (!_isCurrentPlanRequest(generation, requestId, normalizedCropId)) {
         return;
       }
 
       _planErrorMessage = _cleanError(error);
+      // A failed refresh keeps the last good plan for the same crop visible;
+      // the screen labels it as saved data instead of pretending it is fresh.
+      _planFromCache = sameCrop && _planStages.isNotEmpty;
       rethrow;
     } finally {
-      if (_isCurrentPlanRequest(requestId, normalizedCropId)) {
+      if (_isCurrentPlanRequest(generation, requestId, normalizedCropId)) {
         _isLoadingPlan = false;
         _notifyListeners();
       }
     }
   }
 
-  bool _isCurrentPlanRequest(int requestId, String cropId) {
-    return !_isDisposed && requestId == _planRequestId && _planCropId == cropId;
+  /// Refresh the visible journey after Tasks confirms a server mutation.
+  /// loadCropPlan's request generation rejects older in-flight responses.
+  Future<void> refreshAfterTaskChange() async {
+    final cropId = _planCropId;
+    if (cropId != null) {
+      try {
+        await loadCropPlan(cropId, allowEmpty: true);
+      } catch (_) {
+        // Retain the established error/cache state for the next online retry.
+      }
+    }
+    await refreshCrops();
+  }
+
+  bool _isCurrent(int generation, int sessionToken) {
+    return !_isDisposed &&
+        sessionToken == _sessionToken &&
+        isSessionActive(generation);
+  }
+
+  bool _isCurrentPlanRequest(int generation, int requestId, String cropId) {
+    return !_isDisposed &&
+        isSessionActive(generation) &&
+        requestId == _planRequestId &&
+        _planCropId == cropId;
   }
 
   Future<_FarmCropResult> _loadFarmCrops(FarmModel farm) async {
     try {
       final crops = await _repository.getCropSeasons(farm.id);
 
-      return _FarmCropResult.success(farm, crops);
+      return _FarmCropResult.success(
+        farm,
+        crops,
+        fromCache: _repository.servedFromCache,
+      );
     } catch (error) {
       return _FarmCropResult.failure(farm, _cleanError(error));
     }
@@ -675,8 +785,34 @@ class CropProvider extends ChangeNotifier {
   }
 
   @override
+  void resetForSessionChange() {
+    _sessionToken++;
+    _farms = const [];
+    _groups = const [];
+    _crops = const [];
+    _fromCache = false;
+    _isLoading = false;
+    _hasLoaded = false;
+    _isCreatingCrop = false;
+    _isGeneratingPlan = false;
+    _isLoadingPlan = false;
+    _planFromCache = false;
+    _errorMessage = null;
+    _planErrorMessage = null;
+    _lastUpdated = null;
+    _createdCrop = null;
+    _planSummary = null;
+    _planStages = const [];
+    _planActivities = const [];
+    _farmErrors.clear();
+    _planRequestId += 1;
+    _planCropId = null;
+  }
+
+  @override
   void dispose() {
     _isDisposed = true;
+    _sessionToken++;
     _planRequestId += 1;
     super.dispose();
   }

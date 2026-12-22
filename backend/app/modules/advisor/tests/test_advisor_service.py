@@ -51,6 +51,7 @@ def create_farm(
         village="Kavali",
         district="Nellore",
         soil_type="Clay Loam",
+        timezone="Asia/Kolkata",
     )
 
 

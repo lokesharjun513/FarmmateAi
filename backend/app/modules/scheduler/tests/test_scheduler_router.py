@@ -168,3 +168,76 @@ def test_run_scheduler_requires_authentication():
     )
 
     assert response.status_code == 401
+
+
+# ============================================================
+# SCHEDULER DIAGNOSTICS
+# ============================================================
+
+
+def test_scheduler_diagnostics(
+    client,
+    monkeypatch,
+):
+    def mock_build_payload(db):
+        return {
+            "dispatcher_running": True,
+            "last_tick_at": "2026-12-07T09:30:00Z",
+            "worker_id": "scheduler-test-1",
+            "now": "2026-12-07T09:30:00Z",
+            "executions": {
+                "PENDING": 5,
+                "RUNNING": 1,
+                "SUCCEEDED": 100,
+                "RETRY_PENDING": 2,
+                "FAILED": 1,
+                "SKIPPED": 8,
+                "CANCELLED": 0,
+            },
+            "schedules": {
+                "ACTIVE": 50,
+                "PAUSED": 3,
+                "DISABLED": 1,
+            },
+            "stale_running": 0,
+            "retry_delays_minutes": [1, 5, 15],
+            "max_attempts": 4,
+        }
+
+    monkeypatch.setattr(
+        "app.modules.scheduler.router.build_diagnostics_payload",
+        mock_build_payload,
+    )
+
+    response = client.get("/scheduler/diagnostics")
+
+    assert response.status_code == 200
+    body = response.json()
+
+    assert body["success"] is True
+    assert body["data"]["dispatcher_running"] is True
+    assert body["data"]["worker_id"] == "scheduler-test-1"
+    assert body["data"]["executions"]["PENDING"] == 5
+    assert body["data"]["schedules"]["ACTIVE"] == 50
+    assert body["data"]["retry_delays_minutes"] == [1, 5, 15]
+    assert body["data"]["max_attempts"] == 4
+
+
+def test_diagnostics_requires_authentication():
+    unauthenticated_app = FastAPI()
+    unauthenticated_app.include_router(router)
+
+    async def reject_auth():
+        from fastapi import HTTPException
+
+        raise HTTPException(
+            status_code=401,
+            detail="Not authenticated",
+        )
+
+    unauthenticated_app.dependency_overrides[get_current_user] = reject_auth
+    unauthenticated_app.dependency_overrides[get_db] = lambda: iter([MagicMock()])
+    client = TestClient(unauthenticated_app)
+
+    response = client.get("/scheduler/diagnostics")
+    assert response.status_code == 401

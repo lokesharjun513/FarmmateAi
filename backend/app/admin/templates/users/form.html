@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Create user' if mode == 'create' else 'Edit user' }}{% endblock %}
+{% block page_title %}{{ 'Create user' if mode == 'create' else 'Edit user' }}{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a class="link" href="{{ base_path }}/users">Users</a>
+      <span aria-hidden="true">/</span>
+      {% if user %}<a class="link" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a><span aria-hidden="true">/</span>{% endif %}
+      <span>{{ 'Create' if mode == 'create' else 'Edit' }}</span>
+    </nav>
+    <h1>{{ 'Create user' if mode == 'create' else 'Edit user' }}</h1>
+    <p class="muted">
+      {% if mode == 'create' %}
+      Creates a normal farmer account through the existing registration lifecycle.
+      {% else %}
+      Only identity fields can be changed. Passwords, verification flags and security timestamps are never editable here.
+      {% endif %}
+    </p>
+  </div>
+</div>
+
+{% if errors %}
+<div class="notice notice-danger" role="alert">
+  <strong>Please fix the following:</strong>
+  <ul class="notice-list">
+    {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<section class="card card-narrow">
+  <form method="post"
+        action="{{ base_path }}/users{% if mode == 'edit' %}/{{ user.id }}/edit{% else %}/new{% endif %}"
+        class="form-stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <label class="field">
+      <span class="field-label">Full name</span>
+      <input class="input" type="text" name="full_name" maxlength="100" required
+             value="{{ values.get('full_name', '') }}">
+    </label>
+
+    <div class="form-row">
+      <label class="field">
+        <span class="field-label">Email address</span>
+        <input class="input" type="email" name="email" maxlength="255" required
+               value="{{ values.get('email', '') }}">
+      </label>
+
+      <label class="field">
+        <span class="field-label">Mobile number</span>
+        <input class="input" type="tel" name="mobile" pattern="[0-9]{10}"
+               maxlength="10" inputmode="numeric" required
+               value="{{ values.get('mobile', '') }}">
+        <span class="field-hint">10 digits, Indian mobile format used by the app.</span>
+      </label>
+    </div>
+
+    {% if mode == 'create' %}
+    <div class="notice notice-info">
+      <span>
+        No usable password is chosen here. The account is created with an
+        unguessable password that is immediately discarded, and the user receives
+        a single-use password-setup code through the existing “Forgot password”
+        flow. After setting a password, the user signs in and completes email
+        verification. The administrator can never retrieve the user's password.
+      </span>
+    </div>
+
+    <label class="checkbox-field">
+      <input type="checkbox" name="send_setup_email"
+             {% if values.get('send_setup_email', true) %}checked{% endif %}>
+      <span>Send the password-setup code email now</span>
+    </label>
+    {% endif %}
+
+    {% if mode == 'edit' and user %}
+    <div class="notice notice-warning">
+      <span>
+        Changing the email address resets verification, deactivates the account until
+        the new address is verified, revokes existing authentication tokens and
+        cancels outstanding verification/reset codes. A suspension, if any, is preserved.
+      </span>
+    </div>
+    {% endif %}
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">{{ 'Create user' if mode == 'create' else 'Save changes' }}</button>
+      <a class="btn btn-ghost"
+         href="{{ base_path }}/users{% if user %}/{{ user.id }}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

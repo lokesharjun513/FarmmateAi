@@ -7,7 +7,22 @@ from pydantic import (
     field_validator,
 )
 
-from app.shared.constants import LAND_UNIT_ACRES
+from app.shared.constants import (
+    LAND_UNIT_ACRES,
+    SUPPORTED_LAND_UNITS,
+)
+
+
+def _normalize_land_unit(value: str) -> str:
+    text = value.strip()
+
+    for unit in SUPPORTED_LAND_UNITS:
+        if text.lower() == unit.lower():
+            return unit
+
+    raise ValueError(
+        "Land unit must be one of: " + ", ".join(SUPPORTED_LAND_UNITS) + ".",
+    )
 
 
 # ============================================================
@@ -47,6 +62,12 @@ class FarmCreateRequest(BaseModel):
         max_length=100,
     )
 
+    pin_code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=6,
+    )
+
     latitude: float | None = Field(
         default=None,
         ge=-90,
@@ -62,12 +83,21 @@ class FarmCreateRequest(BaseModel):
     land_area: float = Field(
         ...,
         gt=0,
+        allow_inf_nan=False,
     )
 
     land_unit: str = Field(
         default=LAND_UNIT_ACRES,
         min_length=1,
         max_length=20,
+    )
+
+    # Client-generated idempotency key for farm creation. A retry after
+    # a lost response returns the already-created farm instead of
+    # creating a duplicate. Farm name is never used as identity.
+    client_request_id: str | None = Field(
+        default=None,
+        max_length=64,
     )
 
     soil_type: str | None = Field(
@@ -126,6 +156,49 @@ class FarmCreateRequest(BaseModel):
 
         return value
 
+    @field_validator("pin_code")
+    @classmethod
+    def validate_pin_code(
+        cls,
+        value: str | None,
+    ) -> str | None:
+
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if not value:
+            return None
+
+        if len(value) != 6 or not value.isdigit() or value.startswith("0"):
+            raise ValueError(
+                "PIN code must be exactly six digits and not start with 0.",
+            )
+
+        return value
+
+    @field_validator("land_unit")
+    @classmethod
+    def validate_land_unit(
+        cls,
+        value: str,
+    ) -> str:
+        return _normalize_land_unit(value)
+
+    @field_validator("client_request_id")
+    @classmethod
+    def validate_client_request_id(
+        cls,
+        value: str | None,
+    ) -> str | None:
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        return value or None
+
 
 # ============================================================
 # FARM UPDATE
@@ -164,6 +237,12 @@ class FarmUpdateRequest(BaseModel):
         max_length=100,
     )
 
+    pin_code: str | None = Field(
+        default=None,
+        min_length=6,
+        max_length=6,
+    )
+
     latitude: float | None = Field(
         default=None,
         ge=-90,
@@ -179,6 +258,7 @@ class FarmUpdateRequest(BaseModel):
     land_area: float | None = Field(
         default=None,
         gt=0,
+        allow_inf_nan=False,
     )
 
     land_unit: str | None = Field(
@@ -243,6 +323,71 @@ class FarmUpdateRequest(BaseModel):
 
         return value
 
+    @field_validator("pin_code")
+    @classmethod
+    def validate_pin_code(
+        cls,
+        value: str | None,
+    ) -> str | None:
+
+        if value is None:
+            return None
+
+        value = value.strip()
+
+        if not value:
+            return None
+
+        if len(value) != 6 or not value.isdigit() or value.startswith("0"):
+            raise ValueError(
+                "PIN code must be exactly six digits and not start with 0.",
+            )
+
+        return value
+
+    @field_validator("land_unit")
+    @classmethod
+    def validate_land_unit(
+        cls,
+        value: str | None,
+    ) -> str | None:
+        if value is None:
+            return None
+
+        return _normalize_land_unit(value)
+
+
+# ============================================================
+# FARM DELETION PREVIEW
+# ============================================================
+#
+# Shown to the farmer BEFORE confirming a farm deletion so
+# they can see exactly what will be removed.
+# ============================================================
+
+
+class FarmDeletionPreviewResponse(BaseModel):
+
+    model_config = ConfigDict(
+        from_attributes=True,
+    )
+
+    farm_id: UUID
+
+    farm_name: str
+
+    crop_seasons: int
+
+    activities: int
+
+    crop_stages: int = 0
+
+    scheduled_jobs: int = 0
+
+    scheduled_job_executions: int = 0
+
+    notification_outbox: int = 0
+
 
 # ============================================================
 # FARM RESPONSE
@@ -266,8 +411,15 @@ class FarmResponse(BaseModel):
     mandal: str
     village: str
 
+    pin_code: str | None
+
     latitude: float | None
     longitude: float | None
+
+    # IANA timezone identifier resolved server-side from the
+    # farm coordinates (e.g., 'Asia/Kolkata'). Optional for
+    # backward compatibility with existing farms and clients.
+    timezone: str | None = None
 
     land_area: float
 

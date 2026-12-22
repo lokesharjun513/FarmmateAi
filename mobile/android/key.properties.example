@@ -1,0 +1,6 @@
+# Copy to mobile/android/key.properties (ignored by Git) and fill in from the
+# owner-controlled upload keystore. Never commit the real file or passwords.
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyPassword=CHANGE_ME_KEY_PASSWORD
+keyAlias=upload
+storeFile=../keystore/upload-keystore.jks

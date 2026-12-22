@@ -15,6 +15,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 
 from sqlalchemy.dialects.postgresql import UUID
@@ -218,6 +219,23 @@ class CropSeason(Base, TimestampMixin):
         ),
 
         # ----------------------------------------------------
+        # Idempotent crop-season creation.
+        #
+        # A client-generated request id is unique per farm so a
+        # retry after a lost response resolves to the existing
+        # crop season instead of creating a duplicate.
+        # ----------------------------------------------------
+
+        Index(
+            "uq_crop_seasons_farm_client_request",
+            "farm_id",
+            "client_request_id",
+            unique=True,
+            postgresql_where=text("client_request_id IS NOT NULL"),
+            sqlite_where=text("client_request_id IS NOT NULL"),
+        ),
+
+        # ----------------------------------------------------
         # SOWING DATE
         # ----------------------------------------------------
 
@@ -271,6 +289,29 @@ class CropSeason(Base, TimestampMixin):
         ),
         nullable=False,
         index=True,
+    )
+
+    # Optional client idempotency key for creation retries.
+    client_request_id: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
+    # ========================================================
+    # SCHEDULE REVISION
+    #
+    # Monotonic version of this crop's schedule (stages and
+    # activity dates). Every applied schedule mutation
+    # increments it. Clients send the revision they based a
+    # change on; stale changes are rejected with 409 instead of
+    # silently overwriting a newer schedule.
+    # ========================================================
+
+    schedule_revision: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
     )
 
     # ========================================================

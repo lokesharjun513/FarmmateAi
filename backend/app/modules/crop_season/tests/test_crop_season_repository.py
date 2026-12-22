@@ -1277,3 +1277,65 @@ def test_refresh(db):
     assert result is crop
     assert result.id == crop.id
     assert result.crop_name == "Rice"
+
+# ============================================================
+# IDEMPOTENT CREATION
+# ============================================================
+
+
+def _request_crop(farm_id, request_id):
+    return CropSeason(
+        farm_id=farm_id,
+        client_request_id=request_id,
+        crop_name="Rice",
+        crop_variety="BPT-5204",
+        land_area=1.0,
+        land_unit="Acres",
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 15),
+        expected_harvest_date=date(2026, 10, 15),
+        harvested_date=None,
+        status=CropSeasonStatus.PLANNED,
+        is_active=False,
+        notes=None,
+    )
+
+
+def test_create_replay_with_same_client_request_id(db):
+    farm = create_farm(db)
+    repo = repository(db)
+
+    first = repo.create(_request_crop(farm.id, "crop-request-1"))
+    first_id = first.id
+
+    replay = repo.create(_request_crop(farm.id, "crop-request-1"))
+
+    assert replay.id == first_id
+    assert (
+        db.query(CropSeason)
+        .filter(CropSeason.farm_id == farm.id)
+        .count()
+        == 1
+    )
+
+
+def test_same_client_request_id_allowed_for_different_farms(db):
+    first_farm = create_farm(db, farm_name="First")
+    second_farm = create_farm(db, farm_name="Second")
+    repo = repository(db)
+
+    first = repo.create(_request_crop(first_farm.id, "shared-request"))
+    second = repo.create(_request_crop(second_farm.id, "shared-request"))
+
+    assert first.id != second.id
+
+
+def test_null_client_request_ids_do_not_conflict(db):
+    farm = create_farm(db)
+    repo = repository(db)
+
+    first = repo.create(_request_crop(farm.id, None))
+    second = repo.create(_request_crop(farm.id, None))
+
+    assert first.id != second.id

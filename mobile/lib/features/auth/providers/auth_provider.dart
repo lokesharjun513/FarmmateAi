@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/session/auth_session.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
+import '../data/auth_error_mapper.dart';
 import '../data/auth_repository.dart';
 import '../data/models/user_model.dart';
 
@@ -15,6 +17,36 @@ enum PasswordResetStatus {
   verified,
   resendingOtp,
   resetSuccessful,
+}
+
+// ============================================================
+// REGISTRATION DRAFT (in-memory only)
+// ============================================================
+
+class RegistrationDraft {
+  final String fullName;
+  final String mobile;
+  final String email;
+  final String password;
+  final bool focusEmail;
+
+  const RegistrationDraft({
+    required this.fullName,
+    required this.mobile,
+    required this.email,
+    required this.password,
+    this.focusEmail = false,
+  });
+
+  RegistrationDraft copyWith({bool? focusEmail}) {
+    return RegistrationDraft(
+      fullName: fullName,
+      mobile: mobile,
+      email: email,
+      password: password,
+      focusEmail: focusEmail ?? this.focusEmail,
+    );
+  }
 }
 
 // ============================================================
@@ -82,11 +114,68 @@ class AuthProvider extends ChangeNotifier {
 
   bool get needsFarmerOnboarding => isAuthenticated && !_hasFarmerProfile;
 
+  // True when the last login attempt succeeded but email verification
+  // is required before the account can be used.
+  bool get verificationRequired => _verificationRequired;
+
+  bool _verificationRequired = false;
+
+  /// Server-authoritative masked email returned when email verification
+  /// is required. Always originates from the backend — never from the identifier
+  /// the user typed.
+  String? _maskedEmailFromLogin;
+
+  String? get maskedEmailFromLogin => _maskedEmailFromLogin;
+
+  RegistrationDraft? _registrationDraft;
+  String? _registrationDeliveryStatus;
+  String? _registrationMaskedEmail;
+
+  RegistrationDraft? get registrationDraft => _registrationDraft;
+  String? get registrationDeliveryStatus => _registrationDeliveryStatus;
+  String? get registrationMaskedEmail => _registrationMaskedEmail;
+
+  void saveRegistrationDraft({
+    required String fullName,
+    required String mobile,
+    required String email,
+    required String password,
+  }) {
+    _registrationDraft = RegistrationDraft(
+      fullName: fullName,
+      mobile: mobile,
+      email: email,
+      password: password,
+    );
+    _registrationDeliveryStatus = null;
+    _registrationMaskedEmail = null;
+    notifyListeners();
+  }
+
+  void requestRegistrationEmailEdit() {
+    if (_registrationDraft == null) return;
+    _registrationDraft = _registrationDraft!.copyWith(focusEmail: true);
+    notifyListeners();
+  }
+
+  void clearRegistrationDraft() {
+    if (_registrationDraft == null &&
+        _registrationDeliveryStatus == null &&
+        _registrationMaskedEmail == null) {
+      return;
+    }
+    _registrationDraft = null;
+    _registrationDeliveryStatus = null;
+    _registrationMaskedEmail = null;
+    notifyListeners();
+  }
+
   // ============================================================
   // CHECK AUTH STATUS
   // ============================================================
 
   Future<void> checkAuthStatus() async {
+    final generation = AuthSession.currentGeneration;
     _setLoading();
 
     try {
@@ -96,7 +185,12 @@ class AuthProvider extends ChangeNotifier {
 
       final token = await _tokenStorage.getToken();
 
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
+
       if (token == null || token.trim().isEmpty) {
+        AuthSession.reset();
         _clearInMemoryState();
 
         _status = AuthStatus.unauthenticated;
@@ -111,6 +205,10 @@ class AuthProvider extends ChangeNotifier {
       // --------------------------------------------------------
 
       final userModel = await _authRepository.getMe();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
 
       _user = userModel;
 
@@ -134,7 +232,13 @@ class AuthProvider extends ChangeNotifier {
       //
       // --------------------------------------------------------
 
-      _hasFarmerProfile = await _checkFarmerProfileSafely();
+      final hasFarmerProfile = await _checkFarmerProfileSafely();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
+
+      _hasFarmerProfile = hasFarmerProfile;
 
       // --------------------------------------------------------
       // 4. Authentication successful
@@ -146,17 +250,53 @@ class AuthProvider extends ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
+
+      // --------------------------------------------------------
+      // Temporary failure (no connection, timeout, server error)
+      //
+      // The stored token is deliberately kept and the app stays in its
+      // initial state. The connectivity gate shows the connection
+      // experience and retries the restore when the backend is ready.
+      // A temporary network loss must never force a re-login.
+      // --------------------------------------------------------
+
+      if (_isTransientAuthFailure(e)) {
+        _errorMessage = _extractErrorMessage(
+          e,
+          unknownMessage: 'Unable to verify your session. Please try again.',
+        );
+        _status = AuthStatus.initial;
+        notifyListeners();
+        return;
+      }
+
       // --------------------------------------------------------
       // JWT invalid / expired / /auth/me failed
       // --------------------------------------------------------
 
       await _runBeforeLogoutSafely();
 
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
+
       await _clearStoredTokenSafely();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return;
+      }
+
+      AuthSession.reset();
 
       _clearInMemoryState();
 
-      _errorMessage = _extractErrorMessage(e);
+      _errorMessage = _extractErrorMessage(
+        e,
+        unknownMessage: 'Something went wrong. Please try again.',
+      );
 
       _status = AuthStatus.unauthenticated;
 
@@ -164,29 +304,47 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Transport and server failures leave the session unverified, not invalid.
+  bool _isTransientAuthFailure(Object error) {
+    final message = error is AuthException
+        ? error.message
+        : _extractErrorMessage(error);
+
+    return message == AuthErrorMapper.networkUnavailable ||
+        message == AuthErrorMapper.requestTimeout ||
+        message == AuthErrorMapper.serverError;
+  }
+
   // ============================================================
   // FORGOT PASSWORD
   // ============================================================
 
   Future<Map<String, dynamic>> forgotPassword({
-    required String email,
+    required String identifier,
   }) async {
     _setLoading();
 
     try {
-      final cleanEmail = email.trim();
+      final cleanIdentifier = identifier.trim();
 
-      final authResponse =
-          await _authRepository.forgotPassword(email: cleanEmail);
+      final authResponse = await _authRepository.forgotPassword(
+        identifier: cleanIdentifier,
+      );
 
       if (authResponse['success'] == true) {
-        _startResendCooldown(cleanEmail);
+        _startResendCooldown(cleanIdentifier);
         return authResponse;
       } else {
         return authResponse;
       }
     } catch (e) {
-      return {'status': 'error', 'detail': 'Something went wrong. Please try again.'};
+      return {
+        'status': 'error',
+        'detail': _extractErrorMessage(
+          e,
+          unknownMessage: 'Something went wrong. Please try again.',
+        ),
+      };
     } finally {
       _clearInMemoryState();
     }
@@ -204,11 +362,11 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       return await _authRepository.verifyResetOtp(
-        email: email.trim().toLowerCase(),
+        email: email.trim(),
         otp: otp,
       );
     } catch (e) {
-      return {'status': 'error', 'detail': 'Something went wrong. Please try again.'};
+      return {'status': 'error', 'detail': _extractErrorMessage(e)};
     } finally {
       _clearInMemoryState();
     }
@@ -229,7 +387,10 @@ class AuthProvider extends ChangeNotifier {
         _setUnauthenticated(
           errorMessage: 'Password must be at least 8 characters.',
         );
-        return {'status': 'error', 'detail': 'Password must be at least 8 characters.'};
+        return {
+          'status': 'error',
+          'detail': 'Password must be at least 8 characters.',
+        };
       }
 
       return await _authRepository.resetPassword(
@@ -237,7 +398,13 @@ class AuthProvider extends ChangeNotifier {
         newPassword: newPassword,
       );
     } catch (e) {
-      return {'status': 'error', 'detail': 'Something went wrong. Please try again.'};
+      return {
+        'status': 'error',
+        'detail': _extractErrorMessage(
+          e,
+          unknownMessage: 'Something went wrong. Please try again.',
+        ),
+      };
     } finally {
       _clearInMemoryState();
     }
@@ -247,17 +414,13 @@ class AuthProvider extends ChangeNotifier {
   // RESEND RESET OTP
   // ============================================================
 
-  Future<Map<String, dynamic>> resendResetOtp({
-    required String email,
-  }) async {
+  Future<Map<String, dynamic>> resendResetOtp({required String email}) async {
     _setLoading();
 
     try {
-      return await _authRepository.resendResetOtp(
-        email: email.trim().toLowerCase(),
-      );
+      return await _authRepository.resendResetOtp(email: email.trim());
     } catch (e) {
-      return {'status': 'error', 'detail': 'Something went wrong. Please try again.'};
+      return {'status': 'error', 'detail': _extractErrorMessage(e)};
     } finally {
       _clearInMemoryState();
     }
@@ -295,18 +458,21 @@ class AuthProvider extends ChangeNotifier {
   }
 
   void _startResendCooldown(String email) {
-    _resendCooldownUntil[email.trim().toLowerCase()] =
-        DateTime.now().add(const Duration(seconds: 60));
+    _resendCooldownUntil[email.trim().toLowerCase()] = DateTime.now().add(
+      const Duration(seconds: 60),
+    );
   }
 
-// ============================================================
-// LOGIN
-// ============================================================
+  // ============================================================
+  // LOGIN
+  // ============================================================
 
-Future<bool> login({
+  Future<bool> login({
     required String identifier,
     required String password,
   }) async {
+    var activeGeneration = AuthSession.currentGeneration;
+    var startedNewSession = false;
     _setLoading();
 
     try {
@@ -339,8 +505,35 @@ Future<bool> login({
         password: password,
       );
 
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
       // --------------------------------------------------------
-      // 3. Save access token
+      // 3. Email verification required?
+      //
+      // If the account exists and the password is correct but email
+      // is not yet verified, no token is issued. The caller must
+      // navigate to the email verification screen.
+      // --------------------------------------------------------
+
+      if (loginData.verificationRequired) {
+        _verificationRequired = true;
+        _maskedEmailFromLogin = loginData.maskedEmail;
+        _errorMessage = null;
+        _status = AuthStatus.unauthenticated;
+        notifyListeners();
+        return true; // verificationRequired handled by caller
+      }
+
+      _verificationRequired = false;
+      _maskedEmailFromLogin = null;
+      _registrationDraft = null;
+      _registrationDeliveryStatus = null;
+      _registrationMaskedEmail = null;
+
+      // --------------------------------------------------------
+      // 4. Save access token
       // --------------------------------------------------------
 
       final accessToken = loginData.accessToken.trim();
@@ -349,24 +542,46 @@ Future<bool> login({
         throw Exception('Login succeeded but no access token was received.');
       }
 
+      // A successful credential exchange starts a fresh account session.
+      // Bump the generation before storing the new token so any account-A
+      // requests still in flight are discarded and cannot reuse their
+      // dedup slots for account B.
+      AuthSession.reset();
+      activeGeneration = AuthSession.currentGeneration;
+      startedNewSession = true;
+
       await _tokenStorage.saveToken(accessToken);
 
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
       // --------------------------------------------------------
-      // 4. Get authenticated user
+      // 5. Get authenticated user
       // --------------------------------------------------------
 
       final userModel = await _authRepository.getMe();
 
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
       _user = userModel;
 
       // --------------------------------------------------------
-      // 5. Check farmer profile
+      // 6. Check farmer profile
       // --------------------------------------------------------
 
-      _hasFarmerProfile = await _checkFarmerProfileSafely();
+      final hasFarmerProfile = await _checkFarmerProfileSafely();
+
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
+      _hasFarmerProfile = hasFarmerProfile;
 
       // --------------------------------------------------------
-      // 6. Authentication complete
+      // 7. Authentication complete
       // --------------------------------------------------------
 
       _errorMessage = null;
@@ -377,6 +592,10 @@ Future<bool> login({
 
       return true;
     } catch (e) {
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
       // --------------------------------------------------------
       // Login failed.
       //
@@ -385,9 +604,20 @@ Future<bool> login({
 
       await _clearStoredTokenSafely();
 
+      if (!AuthSession.isCurrentGeneration(activeGeneration)) {
+        return false;
+      }
+
+      if (startedNewSession) {
+        AuthSession.reset();
+      }
+
       _clearInMemoryState();
 
-      _errorMessage = _extractErrorMessage(e);
+      _errorMessage = _extractErrorMessage(
+        e,
+        unknownMessage: 'Something went wrong. Please try again.',
+      );
 
       _status = AuthStatus.unauthenticated;
 
@@ -395,6 +625,160 @@ Future<bool> login({
 
       return false;
     }
+  }
+
+  // ============================================================
+  // EMAIL VERIFICATION (Registration)
+  // ============================================================
+
+  Future<Map<String, dynamic>> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    var generation = AuthSession.currentGeneration;
+    var startedNewSession = false;
+    _setLoading();
+
+    try {
+      final result = await _authRepository.verifyEmailOtp(
+        email: email.trim(),
+        otp: otp,
+      );
+
+      if (result['success'] != true) {
+        _status = AuthStatus.unauthenticated;
+        notifyListeners();
+        return result;
+      }
+
+      final data = result['data'];
+      final accessToken = data is Map
+          ? (data['access_token']?.toString().trim() ?? '')
+          : '';
+
+      if (accessToken.isEmpty) {
+        _status = AuthStatus.unauthenticated;
+        _errorMessage =
+            'Verification succeeded but no session token was received.';
+        notifyListeners();
+        return {'status': 'error', 'detail': _errorMessage!};
+      }
+
+      AuthSession.reset();
+      generation = AuthSession.currentGeneration;
+      startedNewSession = true;
+
+      await _tokenStorage.saveToken(accessToken);
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return {
+          'status': 'error',
+          'detail': 'Session changed. Please try again.',
+        };
+      }
+
+      final userModel = await _authRepository.getMe();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return {
+          'status': 'error',
+          'detail': 'Session changed. Please try again.',
+        };
+      }
+
+      _user = userModel;
+
+      final hasFarmerProfile = await _checkFarmerProfileSafely();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return {
+          'status': 'error',
+          'detail': 'Session changed. Please try again.',
+        };
+      }
+
+      _hasFarmerProfile = hasFarmerProfile;
+      _errorMessage = null;
+      _verificationRequired = false;
+      _maskedEmailFromLogin = null;
+      _registrationDraft = null;
+      _registrationDeliveryStatus = null;
+      _registrationMaskedEmail = null;
+      _status = AuthStatus.authenticated;
+      notifyListeners();
+
+      return result;
+    } catch (e) {
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return {
+          'status': 'error',
+          'detail': 'Session changed. Please try again.',
+        };
+      }
+
+      await _clearStoredTokenSafely();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return {
+          'status': 'error',
+          'detail': 'Session changed. Please try again.',
+        };
+      }
+
+      if (startedNewSession) {
+        AuthSession.reset();
+      }
+
+      _clearInMemoryState();
+      final message = _extractErrorMessage(e);
+      _errorMessage = message;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+
+      return {'status': 'error', 'detail': message};
+    }
+  }
+
+  Future<Map<String, dynamic>> resendEmailOtp({required String email}) async {
+    _setLoading();
+
+    try {
+      return await _authRepository.resendEmailOtp(email: email.trim());
+    } catch (e) {
+      return {'status': 'error', 'detail': _extractErrorMessage(e)};
+    } finally {
+      _clearInMemoryState();
+    }
+  }
+
+  // ============================================================
+  // CAN RESEND EMAIL OTP
+  // ============================================================
+
+  /// Returns true if no cooldown is active (or cooldown has expired) for
+  /// the given email. A 60-second cooldown starts after each OTP send.
+  bool canResendEmailOtp(String email) {
+    final cooldown = _resendCooldownUntil[email.trim().toLowerCase()];
+    if (cooldown == null) {
+      return true;
+    }
+    return DateTime.now().isAfter(cooldown);
+  }
+
+  // ============================================================
+  // RESEND EMAIL OTP COUNTDOWN TEXT
+  // ============================================================
+
+  String resendEmailOtpCooldownText(String email) {
+    final cooldown = _resendCooldownUntil[email.trim().toLowerCase()];
+    if (cooldown == null) {
+      return '';
+    }
+    final remaining = cooldown.difference(DateTime.now()).inSeconds;
+    if (remaining <= 0) {
+      return '';
+    }
+    return '$remaining second${remaining == 1 ? '' : 's'}';
   }
 
   // ============================================================
@@ -448,7 +832,7 @@ Future<bool> login({
       // Register user
       // --------------------------------------------------------
 
-      await _authRepository.register(
+      final registration = await _authRepository.register(
         fullName: cleanFullName,
         mobile: cleanMobile,
         email: cleanEmail,
@@ -457,19 +841,29 @@ Future<bool> login({
 
       // --------------------------------------------------------
       // Registration does not automatically authenticate.
+      // Passwords are no longer needed once the server has accepted
+      // the registration; drop the in-memory draft immediately.
       // --------------------------------------------------------
+
+      _registrationDraft = null;
+      _registrationMaskedEmail = registration.maskedEmail;
+      _registrationDeliveryStatus = registration.deliveryStatus;
 
       _clearInMemoryState();
 
       _errorMessage = null;
-
       _status = AuthStatus.unauthenticated;
 
       notifyListeners();
 
       return true;
     } catch (e) {
-      _setUnauthenticated(errorMessage: _extractErrorMessage(e));
+      _setUnauthenticated(
+        errorMessage: _extractErrorMessage(
+          e,
+          unknownMessage: 'Something went wrong. Please try again.',
+        ),
+      );
 
       return false;
     }
@@ -484,10 +878,15 @@ Future<bool> login({
       return false;
     }
 
+    final generation = AuthSession.currentGeneration;
     _errorMessage = null;
 
     try {
       final exists = await _onboardingProvider.checkProfileExists();
+
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return false;
+      }
 
       _hasFarmerProfile = exists;
 
@@ -495,7 +894,14 @@ Future<bool> login({
 
       return exists;
     } catch (e) {
-      _errorMessage = _extractErrorMessage(e);
+      if (!AuthSession.isCurrentGeneration(generation)) {
+        return false;
+      }
+
+      _errorMessage = _extractErrorMessage(
+        e,
+        unknownMessage: 'Something went wrong. Please try again.',
+      );
 
       notifyListeners();
 
@@ -532,11 +938,28 @@ Future<bool> login({
 
     notifyListeners();
 
+    // Session isolation: immediately advance the generation, drop every
+    // in-flight dedup slot, and notify session-scoped providers so no
+    // account data or stale responses survive the logout transition.
+    AuthSession.reset();
+    final generation = AuthSession.currentGeneration;
+
     await _runBeforeLogoutSafely();
+
+    if (!AuthSession.isCurrentGeneration(generation)) {
+      return;
+    }
 
     await _clearStoredTokenSafely();
 
+    if (!AuthSession.isCurrentGeneration(generation)) {
+      return;
+    }
+
     _clearInMemoryState();
+    _registrationDraft = null;
+    _registrationDeliveryStatus = null;
+    _registrationMaskedEmail = null;
 
     _onboardingProvider.reset();
 
@@ -611,6 +1034,8 @@ Future<bool> login({
     _user = null;
     _hasFarmerProfile = false;
     _status = AuthStatus.unauthenticated;
+    _verificationRequired = false;
+    _maskedEmailFromLogin = null;
   }
 
   // ============================================================
@@ -649,26 +1074,10 @@ Future<bool> login({
   // EXTRACT ERROR MESSAGE
   // ============================================================
 
-  String _extractErrorMessage(Object error) {
-    var message = error.toString().trim();
-
-    if (message.isEmpty) {
-      return 'Something went wrong. Please try again.';
-    }
-
-    const prefixes = ['Exception: ', 'Error: '];
-
-    for (final prefix in prefixes) {
-      if (message.startsWith(prefix)) {
-        message = message.substring(prefix.length).trim();
-        break;
-      }
-    }
-
-    if (message.isEmpty) {
-      return 'Something went wrong. Please try again.';
-    }
-
-    return message;
+  String _extractErrorMessage(
+    Object error, {
+    String unknownMessage = AuthErrorMapper.unknownVerification,
+  }) {
+    return AuthErrorMapper.messageFor(error, unknownMessage: unknownMessage);
   }
 }

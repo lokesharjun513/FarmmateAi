@@ -1,0 +1,93 @@
+# Phase 7 working-tree delta
+
+Compared by SHA-256 against the private pre-Phase-7 manifest, not against HEAD. This excludes pre-existing edits with unchanged content and ignored build artifacts.
+
+| Change | Path |
+|---|---|
+| Modified | `README.md` |
+| Modified | `backend/app/core/config.py` |
+| Modified | `backend/app/core/migration_safety.py` |
+| Modified | `backend/app/core/tests/test_health_endpoints.py` |
+| Modified | `backend/app/core/tests/test_production_config_security.py` |
+| Modified | `backend/app/database/models.py` |
+| Modified | `backend/app/main.py` |
+| Modified | `backend/app/modules/ai_engine/providers/ai_provider.py` |
+| Modified | `backend/app/modules/ai_engine/tests/test_ai_provider.py` |
+| Modified | `backend/app/modules/identity/jwt.py` |
+| Modified | `backend/app/modules/identity/tests/conftest.py` |
+| Modified | `backend/app/modules/identity/tests/test_identity_jwt.py` |
+| Modified | `backend/app/modules/notifications/tests/test_reminders.py` |
+| Modified | `backend/app/modules/password_reset/service.py` |
+| Modified | `backend/app/modules/scheduler/tests/test_persistent_scheduler.py` |
+| Modified | `backend/app/modules/season_learning/service.py` |
+| Modified | `backend/app/shared/enums.py` |
+| Modified | `backend/app/shared/utils.py` |
+| Modified | `backend/app/shared/validators.py` |
+| Modified | `backend/render.yaml` |
+| Modified | `backend/scripts/download_lgd_dataset.py` |
+| Modified | `backend/scripts/p52_benchmark.py` |
+| Modified | `backend/tests/admin/test_admin_migrations.py` |
+| Modified | `backend/tests/pg_test_support.py` |
+| Added | `backend/tests/test_database_target_guards.py` |
+| Added | `backend/tests/test_lgd_download_recovery.py` |
+| Modified | `backend/uv.lock` |
+| Modified | `docs/README.md` |
+| Modified | `docs/api/API_DOCUMENTATION.md` |
+| Modified | `docs/deployment/README.md` |
+| Modified | `docs/features/BUSINESS_LOGIC.md` |
+| Added | `docs/operations/P7_RECOVERY.md` |
+| Added | `docs/reports/P7/CHANGED_FILES.md` |
+| Added | `docs/reports/P7/DATABASE_AND_PERFORMANCE.md` |
+| Added | `docs/reports/P7/DEVICE_ACCEPTANCE.md` |
+| Added | `docs/reports/P7/FEATURE_ACCEPTANCE.md` |
+| Added | `docs/reports/P7/P7_COMPLETE_TESTING_AND_READINESS_REPORT.md` |
+| Added | `docs/reports/P7/SECURITY_AND_CONNECTIVITY.md` |
+| Modified | `docs/reports/p5/P5_PRODUCTION_READINESS_TRACKER.md` |
+| Modified | `docs/roadmap/KNOWN_ISSUES.md` |
+| Modified | `docs/roadmap/PHASE_7.md` |
+| Added | `docs/roadmap/PHASE_8.md` |
+| Modified | `docs/testing/README.md` |
+| Modified | `mobile/android/app/src/main/kotlin/com/example/mobile/MainActivity.kt` |
+| Modified | `mobile/lib/core/connectivity/connectivity_gate.dart` |
+| Modified | `mobile/lib/core/connectivity/connectivity_probe.dart` |
+| Modified | `mobile/lib/core/location/location_service.dart` |
+| Modified | `mobile/lib/core/utils/secure_logging.dart` |
+| Modified | `mobile/lib/features/farm/presentation/widgets/add_farm_form.dart` |
+| Modified | `mobile/lib/features/notifications/services/push_notification_service.dart` |
+| Modified | `mobile/lib/features/onboarding/screens/post_login_onboarding_screen.dart` |
+| Modified | `mobile/lib/features/tasks/presentation/screens/activity_details_screen.dart` |
+| Modified | `mobile/lib/features/tasks/providers/task_provider.dart` |
+| Modified | `mobile/lib/features/weather/location_service.dart` |
+| Modified | `mobile/lib/main.dart` |
+| Modified | `mobile/test/connectivity_controller_test.dart` |
+| Added | `mobile/test/activity_details_revision_test.dart` |
+| Added | `mobile/test/add_farm_form_test.dart` |
+| Modified | `mobile/test/connectivity_gate_test.dart` |
+| Added | `mobile/test/location_privacy_test.dart` |
+
+## P7.15 crop/Tasks refinement delta (2026-12-22)
+
+| Change | Path |
+|---|---|
+| Added | `docs/reports/P7/P7.15_CROP_TASKS_UX_REFINEMENT_REPORT.md` |
+| Added | `mobile/lib/features/crops/data/models/crop_journey_summary.dart` |
+| Modified | `mobile/lib/features/crops/data/models/crop_plan_models.dart` |
+| Modified | `mobile/lib/features/crops/presentation/screens/crop_detail_screen.dart` |
+| Modified | `mobile/lib/features/crops/providers/crop_provider.dart` |
+| Modified | `mobile/lib/features/tasks/providers/task_provider.dart` |
+| Modified | `mobile/lib/features/tasks/presentation/screens/farm_tasks_screen.dart` |
+| Modified | `mobile/lib/features/tasks/presentation/screens/activity_details_screen.dart` |
+| Modified | `mobile/lib/features/dashboard/presentation/screens/main_shell_screen.dart` |
+| Modified | `mobile/lib/app/localization/strings/crop_strings.dart` |
+| Modified | `mobile/lib/main.dart` |
+| Modified | `mobile/test/crop_detail_screen_test.dart` |
+| Modified | `mobile/test/crops_tab_test.dart` |
+| Modified | `mobile/test/crop_offline_screens_test.dart` |
+| Modified | `mobile/test/main_shell_provider_regression_test.dart` |
+| Modified | `mobile/test/add_farm_form_test.dart` |
+| Added | `mobile/test/crop_journey_test.dart` |
+| Added | `mobile/test/crop_task_sync_test.dart` |
+| Modified | `docs/reports/P7/DEVICE_ACCEPTANCE.md` |
+| Modified | `docs/reports/P7/P7_COMPLETE_TESTING_AND_READINESS_REPORT.md` |
+| Modified | `docs/roadmap/PHASE_7.md` |
+| Modified | `docs/roadmap/PHASE_8.md` |

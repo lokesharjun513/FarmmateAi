@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -150,7 +151,7 @@ def test_response_valid():
     )
 
     assert result.farm_id
-    assert result.recommended_sowing_date == "2026-08-20"
+    assert result.recommended_sowing_date == date(2026, 8, 20)
     assert len(result.recommended_crops) == 3
 
 
@@ -165,15 +166,15 @@ def test_response_requires_farm_id():
         CropRecommendationResponse(**data)
 
 
-def test_response_requires_sowing_date():
+def test_response_allows_missing_sowing_date():
 
     data = valid_response()
 
     data.pop("recommended_sowing_date")
 
-    with pytest.raises(ValidationError):
+    result = CropRecommendationResponse(**data)
 
-        CropRecommendationResponse(**data)
+    assert result.recommended_sowing_date is None
 
 
 def test_response_requires_recommendations():

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.modules.farmer.models import Farmer
 
@@ -23,6 +23,29 @@ class FarmerRepository:
 
         statement = (
             select(Farmer)
+            .where(Farmer.user_id == user_id)
+        )
+
+        return self.db.scalar(statement)
+
+    # ========================================================
+    # GET BY USER ID WITH USER
+    #
+    # Used by request dependencies that need farmer.user.full_name
+    # so the profile and account name load in one query instead of
+    # triggering a lazy users lookup later.
+    # ========================================================
+
+    def get_by_user_id_with_user(
+        self,
+        user_id: UUID,
+    ) -> Farmer | None:
+
+        statement = (
+            select(Farmer)
+            .options(
+                joinedload(Farmer.user),
+            )
             .where(Farmer.user_id == user_id)
         )
 

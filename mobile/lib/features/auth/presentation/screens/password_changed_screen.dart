@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../shared/widgets/ios/ios_states.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -52,107 +54,82 @@ class _PasswordChangedScreenState extends State<PasswordChangedScreen> {
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
-    final textTheme = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final l10n = context.l10n;
 
     // Clear sensitive recovery state
     // OTP and reset authorization are kept in memory only
     // and will be cleared when navigating away
 
     return AuthScaffold(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Success checkmark ──
-            const SizedBox(height: 48),
-            Center(
-              child: Icon(
-                Icons.check_circle_outline,
-                size: 96,
-                color: AppColors.primary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: FarmMateMetrics.s6),
+
+          // ── Success mark ──
+          Center(
+            child: Container(
+              width: 92,
+              height: 92,
+              decoration: BoxDecoration(
+                color: colors.green.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
               ),
+              child: Icon(Icons.check_rounded, size: 48, color: colors.green),
             ),
+          ),
 
-            const SizedBox(height: 24),
+          const SizedBox(height: FarmMateMetrics.s6),
 
-            // ── Password Changed! heading ──
-            Center(
-              child: Text(
-                'Password Changed!',
-                style: textTheme.headlineLarge?.copyWith(
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.8,
-                ),
-              ),
+          // ── Password Changed! heading ──
+          Center(
+            child: AuthTitle(l10n.t('passwordChangedTitle'), center: true),
+          ),
+
+          const SizedBox(height: FarmMateMetrics.s2),
+
+          // ── Confirmation message ──
+          Center(
+            child: AuthSubtitle(
+              l10n.t('passwordChangedMessage'),
+              center: true,
+              maxWidth: 300,
             ),
+          ),
 
-            const SizedBox(height: 8),
+          const SizedBox(height: FarmMateMetrics.s5),
 
-            // ── Confirmation message ──
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: Text(
-                  'Your password has been successfully changed. '
-                  'You can now sign in with your new password.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            ),
+          // ── Email notification message ──
+          // Note: Actual delivery status may vary; we describe it as queued
+          // to be accurate about what the backend actually guarantees.
+          IOSNotice(
+            text: l10n.t('passwordChangedNotice'),
+            icon: Icons.mark_email_read_outlined,
+            color: colors.blue,
+          ),
 
-            const SizedBox(height: 16),
+          const SizedBox(height: FarmMateMetrics.s7),
 
-            // ── Email notification message ──
-            // Note: Actual delivery status may vary; we describe it as queued
- // to be accurate about what the backend actually guarantees.
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'A password change notification has been queued to your '
-                  'registered email address. You should receive it shortly.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
+          // ── Back to Sign In button ──
+          AuthPrimaryButton(
+            label: l10n.t('passwordChangedBack'),
+            loadingLabel: l10n.t('authSigningIn'),
+            isLoading: authProvider.isLoading,
+            onPressed: () {
+              // Clear sensitive recovery state and navigate to login
+              // Do not automatically authenticate the user
+              context.go('/login');
+            },
+          ),
 
-            const SizedBox(height: 32),
+          const SizedBox(height: FarmMateMetrics.s6),
 
-            // ── Back to Sign In button ──
-            AuthPrimaryButton(
-              label: 'Back to Sign In',
-              loadingLabel: 'Signing in...',
-              isLoading: authProvider.isLoading,
-              onPressed: () {
-                // Clear sensitive recovery state and navigate to login
-                // Do not automatically authenticate the user
-                context.go('/login');
-              },
-            ),
+          // ── Brand chips ──
+          const Center(child: BrandChips()),
 
-            const SizedBox(height: 28),
-
-            // ── Brand chips ──
-            const Center(
-              child: BrandChips(),
-            ),
-
-            const SizedBox(height: 32),
-          ],
-        ),
+          const SizedBox(height: FarmMateMetrics.s7),
+        ],
       ),
     );
   }

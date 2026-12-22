@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted">Farmer account lifecycle at a glance · reporting timezone {{ reporting_tz }}</p>
+  </div>
+  <div class="page-actions">
+    <span class="muted small">Last refreshed {{ data.refreshed_at | dt }} ({{ reporting_tz }})</span>
+    <a class="btn btn-secondary" href="{{ base_path }}/dashboard">Refresh</a>
+  </div>
+</div>
+
+<section class="stat-grid" aria-label="Account statistics">
+  <article class="card stat-card">
+    <span class="stat-label">Registered users</span>
+    <span class="stat-value">{{ data.total_users }}</span>
+    <span class="stat-hint">All farmer identities</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Verified emails</span>
+    <span class="stat-value">{{ data.verified }}</span>
+    <span class="stat-hint">Email ownership confirmed</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Unverified emails</span>
+    <span class="stat-value">{{ data.unverified }}</span>
+    <span class="stat-hint">
+      {% if data.legacy_unknown %}+ {{ data.legacy_unknown }} legacy unknown{% else %}Awaiting verification{% endif %}
+    </span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Enabled accounts</span>
+    <span class="stat-value">{{ data.enabled }}</span>
+    <span class="stat-hint">Active and not suspended</span>
+  </article>
+  <article class="card stat-card stat-card-warning">
+    <span class="stat-label">Administratively disabled</span>
+    <span class="stat-value">{{ data.suspended }}</span>
+    <span class="stat-hint">Explicit suspensions</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Inactive (lifecycle)</span>
+    <span class="stat-value">{{ data.inactive_lifecycle }}</span>
+    <span class="stat-hint">Typically awaiting verification</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">New today</span>
+    <span class="stat-value">{{ data.new_today }}</span>
+    <span class="stat-hint">Local calendar day</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">New in 7 days</span>
+    <span class="stat-value">{{ data.new_7d }}</span>
+    <span class="stat-hint">Including today</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">New in 30 days</span>
+    <span class="stat-value">{{ data.new_30d }}</span>
+    <span class="stat-hint">Including today</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Onboarding completed</span>
+    <span class="stat-value">{{ data.onboarding_completed }}</span>
+    <span class="stat-hint">{{ data.no_farmer_profile }} without a farmer profile</span>
+  </article>
+  <article class="card stat-card">
+    <span class="stat-label">Onboarding pending</span>
+    <span class="stat-value">{{ data.onboarding_pending }}</span>
+    <span class="stat-hint">Farmer profile exists, not completed</span>
+  </article>
+</section>
+
+<div class="two-column">
+  <section class="card">
+    <div class="card-head">
+      <h2>Registrations · last 30 days</h2>
+      <span class="muted small">Peak {{ (data.trend | map(attribute='count') | max) or 0 }} / day</span>
+    </div>
+    {% set peak = [(data.trend | map(attribute='count') | max) or 0, 1] | max %}
+    <svg class="trend-chart" viewBox="0 0 620 170" role="img"
+         aria-label="Daily registrations over the last 30 days">
+      <line x1="8" y1="150" x2="612" y2="150" class="trend-axis"></line>
+      {% for point in data.trend %}
+      {% set height = (point.count / peak * 128) | round(1) %}
+      <rect x="{{ 12 + loop.index0 * 20 }}" y="{{ 150 - height }}" width="12"
+            height="{{ height }}" rx="3" class="trend-bar">
+        <title>{{ point.day }} · {{ point.count }} registration(s)</title>
+      </rect>
+      {% endfor %}
+    </svg>
+    <div class="trend-legend">
+      <span>{{ data.trend[0].day if data.trend else '' }}</span>
+      <span>{{ data.trend[15].day if data.trend | length > 15 else '' }}</span>
+      <span>{{ data.trend[-1].day if data.trend else '' }}</span>
+    </div>
+    {% if data.new_30d == 0 %}
+    <p class="empty-inline">No registrations in the last 30 days.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Email verification</h2>
+      <a class="link small" href="{{ base_path }}/users?verification=unverified">Review unverified</a>
+    </div>
+    <div class="meter-block">
+      <div class="meter-row">
+        <span>Verified</span><strong>{{ data.verified }}</strong>
+      </div>
+      <progress class="meter meter-success" max="{{ data.total_users or 1 }}" value="{{ data.verified }}"></progress>
+    </div>
+    <div class="meter-block">
+      <div class="meter-row">
+        <span>Unverified</span><strong>{{ data.unverified }}</strong>
+      </div>
+      <progress class="meter meter-warning" max="{{ data.total_users or 1 }}" value="{{ data.unverified }}"></progress>
+    </div>
+    <div class="meter-block">
+      <div class="meter-row">
+        <span>Legacy unknown</span><strong>{{ data.legacy_unknown }}</strong>
+      </div>
+      <progress class="meter meter-muted" max="{{ data.total_users or 1 }}" value="{{ data.legacy_unknown }}"></progress>
+    </div>
+    <p class="muted small">
+      Legacy accounts created before mandatory verification have an unknown
+      status and are treated as verified by the login path.
+    </p>
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Recent registrations</h2>
+    <a class="link small" href="{{ base_path }}/users?sort=created_at&direction=desc">View all users</a>
+  </div>
+  {% if data.recent_users %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>Name</th><th>Email</th><th>Verification</th><th>Account</th><th>Registered</th></tr>
+      </thead>
+      <tbody>
+        {% for user in data.recent_users %}
+        <tr>
+          <td><a class="link" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a></td>
+          <td class="truncate">{{ user.email }}</td>
+          <td><span class="badge badge-{{ 'success' if user.is_email_verified is true else ('warning' if user.is_email_verified is false else 'muted') }}">{{ verification_label(user) }}</span></td>
+          <td><span class="badge badge-{{ 'danger' if user.is_suspended else ('success' if user.is_active else 'muted') }}">{{ account_status_label(user) }}</span></td>
+          <td class="nowrap">{{ user.created_at | dt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state">
+    <strong>No users yet</strong>
+    <p>Farmer registrations will appear here once the first account is created.</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Quick navigation</h2></div>
+  <div class="quick-links">
+    <a class="quick-link" href="{{ base_path }}/users">All users</a>
+    <a class="quick-link" href="{{ base_path }}/users?verification=unverified">Unverified emails</a>
+    <a class="quick-link" href="{{ base_path }}/users?account_status=suspended">Suspended accounts</a>
+    <a class="quick-link" href="{{ base_path }}/users?onboarding=pending">Onboarding pending</a>
+    <a class="quick-link" href="{{ base_path }}/users?onboarding=no_profile">No farmer profile</a>
+    <a class="quick-link" href="{{ base_path }}/audit">Audit log</a>
+  </div>
+</section>
+{% endblock %}

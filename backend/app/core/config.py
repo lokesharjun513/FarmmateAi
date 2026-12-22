@@ -1,6 +1,8 @@
 import os
+from ipaddress import ip_address
+from urllib.parse import parse_qs, urlparse
 from typing import Literal
-from urllib.parse import urlparse
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from pydantic import Field, SecretStr
@@ -26,6 +28,15 @@ if _app_env == "test":
 load_dotenv(".env")
 
 
+def _is_loopback_host(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 class Settings(BaseSettings):
     # ==========================
     # Application
@@ -46,11 +57,96 @@ class Settings(BaseSettings):
     # Localhost origins are always allowed outside of production.
     ALLOWED_ORIGINS: str = ""
 
+    # Comma-separated list of accepted Host headers. When empty the
+    # check is disabled (development default). Set this in production
+    # deployments that sit behind a known hostname.
+    TRUSTED_HOSTS: str = ""
+
+    # Maximum accepted request body size in bytes.
+    MAX_REQUEST_BODY_BYTES: int = Field(default=1_048_576, ge=1024)
+
+    @field_validator("ALLOWED_ORIGINS")
+    @classmethod
+    def _validate_allowed_origins(cls, value: str) -> str:
+        entries = [entry.strip() for entry in (value or "").split(",")]
+        entries = [entry for entry in entries if entry]
+        if "*" in entries:
+            raise ValueError(
+                "ALLOWED_ORIGINS cannot contain '*' because credentialed "
+                "CORS requests are enabled."
+            )
+        return ",".join(entries)
+
+    # ==========================
+    # Administration portal
+    # ==========================
+
+    # The portal is opt-in. When disabled no admin routes are registered.
+    ADMIN_ENABLED: bool = False
+
+    # Mount point for the whole portal (login, pages, static assets).
+    ADMIN_BASE_PATH: str = "/admin"
+
+    # Dedicated secret for admin session-token hashing and CSRF
+    # derivation. Must be at least 32 characters and must differ from
+    # JWT_SECRET_KEY. Required whenever ADMIN_ENABLED is true.
+    ADMIN_SESSION_SECRET: SecretStr | None = None
+
+    # Absolute session lifetime and idle timeout (minutes).
+    ADMIN_SESSION_TTL_MINUTES: int = Field(default=480, ge=5, le=7 * 24 * 60)
+    ADMIN_SESSION_IDLE_MINUTES: int = Field(default=30, ge=1, le=24 * 60)
+
+    # Timezone used for dashboard day boundaries and date displays.
+    ADMIN_REPORTING_TIMEZONE: str = "Asia/Kolkata"
+
+    # Login brute-force protection window.
+    ADMIN_LOGIN_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=100)
+    ADMIN_LOGIN_WINDOW_SECONDS: int = Field(default=900, ge=60, le=86400)
+
+    # Explicit cookie policy override. When unset the admin cookie is
+    # Secure only in production (local development runs over HTTP).
+    ADMIN_COOKIE_SECURE: bool | None = None
+
+    # Render terminates TLS at its proxy. Forwarded headers are only
+    # trusted when this is explicitly enabled by the deployment.
+    ADMIN_TRUST_PROXY_HEADERS: bool = False
+
+    # TOTP multi-factor authentication. Enrollment is always available to
+    # administrators; making it mandatory is opt-in so existing accounts
+    # are never locked out without an explicit deployment decision.
+    ADMIN_MFA_REQUIRED: bool = False
+    ADMIN_MFA_ISSUER: str = "FarmMate Administration"
+
+    @field_validator("ADMIN_BASE_PATH")
+    @classmethod
+    def _validate_admin_base_path(cls, value: str) -> str:
+        value = (value or "").strip()
+        if not value.startswith("/"):
+            raise ValueError("ADMIN_BASE_PATH must start with '/'.")
+        value = value.rstrip("/")
+        if value in ("", "/"):
+            raise ValueError(
+                "ADMIN_BASE_PATH must be a non-root path such as /admin."
+            )
+        if any(ch in value for ch in ("?", "#", " ", "\\")):
+            raise ValueError("ADMIN_BASE_PATH contains invalid characters.")
+        return value
+
     # ==========================
     # Database
     # ==========================
 
     DATABASE_URL: str
+
+    # SQLAlchemy QueuePool settings (PostgreSQL/other server databases).
+    # Defaults match SQLAlchemy's previous implicit pool behaviour.
+    # Keep these sized at or below the database plan's connection limit
+    # divided by the number of application workers.
+    DB_POOL_SIZE: int = Field(default=5, ge=1, le=100)
+    DB_MAX_OVERFLOW: int = Field(default=10, ge=0, le=200)
+    DB_POOL_TIMEOUT: int = Field(default=30, ge=1, le=300)
+    DB_POOL_RECYCLE: int = Field(default=-1, ge=-1, le=86400)
+    DB_POOL_PRE_PING: bool = True
 
     @field_validator("DATABASE_URL")
     @classmethod
@@ -60,6 +156,15 @@ class Settings(BaseSettings):
         info: ValidationInfo,
     ) -> str:
         env = info.data.get("APP_ENV", "development")
+        if env in ("test", "testing", "production"):
+            query = parse_qs(urlparse(value).query, keep_blank_values=True)
+            if any(
+                key.lower() in {"host", "hostaddr", "port", "service", "dbname"}
+                for key in query
+            ):
+                raise ValueError("DATABASE_URL must not override the connection target.")
+            if len(query.get("sslmode", [])) > 1:
+                raise ValueError("DATABASE_URL must specify at most one sslmode.")
         if env not in ("test", "testing"):
             return value
 
@@ -87,16 +192,16 @@ class Settings(BaseSettings):
         except ValueError:
             hostname = ""
 
-        is_loopback = hostname in ("localhost", "127.0.0.1", "::1") or hostname.startswith("127.")
+        is_loopback = _is_loopback_host(hostname)
         is_sqlite = lowered.startswith("sqlite")
         is_unix_socket = lowered.startswith("unix:")
 
-        if not is_loopback and not is_sqlite and not is_unix_socket and hostname:
+        if not is_sqlite and not is_unix_socket and not is_loopback:
             raise ValueError(
                 "APP_ENV={} refuses to connect to a remote database. "
                 "Use a local/isolated database or sqlite:///:memory:. "
-                "Current DATABASE_URL: {}"
-                .format(env, value[: max(len(value) - 10, 0)] + "...")
+                "Configured host: {}"
+                .format(env, hostname)
             )
 
         return value
@@ -107,10 +212,81 @@ class Settings(BaseSettings):
         # email, even if EMAIL_PROVIDER=brevo is accidentally configured.
         if self.APP_ENV in ("test", "testing"):
             self.EMAIL_PROVIDER = "disabled"
+            # Automated tests must not sleep against the public rate limit;
+            # explicit overrides (if ever needed) are still respected.
+            if "NOMINATIM_MIN_INTERVAL_SECONDS" not in self.model_fields_set:
+                self.NOMINATIM_MIN_INTERVAL_SECONDS = 0.0
+            if "NOMINATIM_RETRY_BACKOFF_SECONDS" not in self.model_fields_set:
+                self.NOMINATIM_RETRY_BACKOFF_SECONDS = 0.0
 
         # Production startup validation: fail fast if the configured
         # provider is missing its required settings.
         if self.APP_ENV == "production":
+            # JWT signing key must be strong enough to resist forgery.
+            jwt_secret = (self.JWT_SECRET_KEY or "").strip()
+            _weak_jwt_secrets = {
+                "secret",
+                "changeme",
+                "change-me",
+                "test-secret",
+                "jwt-secret",
+                "your-secret-key",
+                "replace-with-a-secure-secret",
+            }
+            if len(jwt_secret) < 32 or jwt_secret.lower() in _weak_jwt_secrets:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be at least 32 characters and must "
+                    "not be a placeholder value in production."
+                )
+
+            # AI provider credentials must never travel over plain HTTP.
+            ai_url = (self.AI_API_URL or "").strip()
+            if not ai_url.startswith("https://"):
+                raise ValueError(
+                    "AI_API_URL must use https:// in production."
+                )
+
+            # Database connections to non-local hosts must be encrypted.
+            db_host = (urlparse(self.DATABASE_URL).hostname or "").lower()
+            is_local_db = (
+                not db_host
+                or _is_loopback_host(db_host)
+                or self.DATABASE_URL.lower().startswith("sqlite")
+                or self.DATABASE_URL.lower().startswith("unix:")
+            )
+            if not is_local_db:
+                db_query = parse_qs(urlparse(self.DATABASE_URL).query)
+                sslmode = (db_query.get("sslmode") or [""])[0].lower()
+                if sslmode not in ("require", "verify-ca", "verify-full"):
+                    raise ValueError(
+                        "DATABASE_URL must set sslmode=require (or "
+                        "verify-ca/verify-full) in production for non-local "
+                        "database hosts."
+                    )
+
+            base_url = (self.NOMINATIM_BASE_URL or "").strip()
+            if not base_url.startswith("https://"):
+                raise ValueError(
+                    "NOMINATIM_BASE_URL must use https:// in production."
+                )
+            user_agent = (self.NOMINATIM_USER_AGENT or "").strip()
+            if not user_agent:
+                raise ValueError(
+                    "NOMINATIM_USER_AGENT is required in production."
+                )
+            if not any(
+                marker in user_agent
+                for marker in ("http://", "https://", "@", "(+")
+            ):
+                raise ValueError(
+                    "NOMINATIM_USER_AGENT must include a contact URL or email "
+                    "in production."
+                )
+            if self.NOMINATIM_MIN_INTERVAL_SECONDS < 1.0:
+                raise ValueError(
+                    "NOMINATIM_MIN_INTERVAL_SECONDS must be at least 1.0 in "
+                    "production to honour the Nominatim usage policy."
+                )
             if self.EMAIL_PROVIDER == "brevo":
                 if not self.BREVO_API_KEY or not self.BREVO_API_KEY.get_secret_value():
                     raise ValueError(
@@ -125,7 +301,51 @@ class Settings(BaseSettings):
                     raise ValueError(
                         "EMAIL_PROVIDER=smtp requires the SMTP_* settings in production."
                     )
+
+        # Fail safely when the administration portal is enabled with
+        # missing or insecure configuration.
+        if self.ADMIN_ENABLED:
+            secret = (
+                self.ADMIN_SESSION_SECRET.get_secret_value()
+                if self.ADMIN_SESSION_SECRET
+                else ""
+            )
+            if len(secret) < 32:
+                raise ValueError(
+                    "ADMIN_ENABLED requires ADMIN_SESSION_SECRET with at least "
+                    "32 characters."
+                )
+            if secret == self.JWT_SECRET_KEY:
+                raise ValueError(
+                    "ADMIN_SESSION_SECRET must differ from JWT_SECRET_KEY."
+                )
+            try:
+                ZoneInfo(self.ADMIN_REPORTING_TIMEZONE)
+            except (ZoneInfoNotFoundError, ValueError):
+                raise ValueError(
+                    "ADMIN_REPORTING_TIMEZONE is not a valid IANA timezone."
+                )
+            if self.APP_ENV == "production" and self.ADMIN_COOKIE_SECURE is False:
+                raise ValueError(
+                    "ADMIN_COOKIE_SECURE cannot be false in production."
+                )
         return self
+
+    # ==========================
+    # Authentication abuse protection
+    # ==========================
+
+    # Sliding-window limits for auth endpoints. State is per process
+    # (see app/core/rate_limit.py); the limits still stop online
+    # password/OTP guessing in a single-instance deployment.
+    AUTH_LOGIN_MAX_ATTEMPTS: int = Field(default=10, ge=1, le=1000)
+    AUTH_LOGIN_WINDOW_SECONDS: int = Field(default=300, ge=10, le=86400)
+    AUTH_OTP_MAX_ATTEMPTS: int = Field(default=10, ge=1, le=1000)
+    AUTH_OTP_WINDOW_SECONDS: int = Field(default=900, ge=10, le=86400)
+    AUTH_EMAIL_MAX_REQUESTS: int = Field(default=5, ge=1, le=1000)
+    AUTH_EMAIL_WINDOW_SECONDS: int = Field(default=900, ge=10, le=86400)
+    AUTH_REGISTER_MAX_ATTEMPTS: int = Field(default=60, ge=1, le=10000)
+    AUTH_REGISTER_WINDOW_SECONDS: int = Field(default=3600, ge=10, le=86400)
 
     # ==========================
     # JWT
@@ -147,6 +367,31 @@ class Settings(BaseSettings):
     AI_MAX_TOKENS: int = 4096
     AI_REQUEST_TIMEOUT: float = 60.0
 
+    # Hard deadline for one logical AI operation, INCLUDING retries and
+    # backoff. Must stay below the Flutter AI receive timeout (75 s) so the
+    # backend always finishes (or returns a controlled error) first.
+    AI_TOTAL_TIMEOUT: float = Field(default=55.0, gt=0.0, le=70.0)
+
+    # Provider-specific payload compatibility:
+    #   max_tokens | max_completion_tokens | none
+    # Some newer OpenAI-compatible providers reject `max_tokens`.
+    AI_MAX_TOKENS_FIELD: str = "max_tokens"
+
+    # Some reasoning models reject `temperature`; set false to omit it.
+    AI_TEMPERATURE_ENABLED: bool = True
+
+    @field_validator("AI_MAX_TOKENS_FIELD")
+    @classmethod
+    def _validate_ai_max_tokens_field(cls, value: str) -> str:
+        normalized = (value or "").strip().lower()
+        allowed = {"max_tokens", "max_completion_tokens", "none"}
+        if normalized not in allowed:
+            raise ValueError(
+                "AI_MAX_TOKENS_FIELD must be one of: "
+                "max_tokens, max_completion_tokens, none."
+            )
+        return normalized
+
     CROP_PLAN_MAX_TOKENS: int = 6000
 
     # ==========================
@@ -156,6 +401,31 @@ class Settings(BaseSettings):
     # API key for https://www.weatherapi.com/ (forecast API).
     # Read from the WEATHERAPI_API_KEY environment variable only.
     WEATHERAPI_API_KEY: SecretStr | None = None
+
+    # Number of forecast days requested from WeatherAPI (1-3 supported by
+    # its standard forecast endpoint). Keep at the plan's supported value.
+    WEATHER_FORECAST_DAYS: int = Field(default=1, ge=1, le=3)
+
+    # ==========================
+    # OpenStreetMap Nominatim
+    # ==========================
+
+    # Usage policy: https://operations.osmfoundation.org/policies/nominatim/
+    # Production deployments must identify the app with a contact URL/email,
+    # stay at or below one request per second, and should cache responses.
+    NOMINATIM_BASE_URL: str = Field(
+        default="https://nominatim.openstreetmap.org",
+        min_length=1,
+    )
+    NOMINATIM_USER_AGENT: str = Field(
+        default="FarmMateAI/1.0 (+farmmate.in)",
+        min_length=1,
+    )
+    NOMINATIM_MIN_INTERVAL_SECONDS: float = Field(default=1.0, ge=0.0)
+    NOMINATIM_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0.0, le=60.0)
+    NOMINATIM_CACHE_TTL_SECONDS: int = Field(default=30 * 60, ge=60)
+    NOMINATIM_MAX_RETRIES: int = Field(default=2, ge=0, le=4)
+    NOMINATIM_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0.0)
 
     # ==========================
     # Firebase Admin
@@ -205,6 +475,59 @@ class Settings(BaseSettings):
     OTP_EXPIRE_MINUTES: int = 5
 
     # ==========================
+    # Persistent scheduler (Phase 05/06)
+    # ==========================
+
+    # UTC dispatcher tick interval; each tick recovers stale leases,
+    # generates due runs, claims a batch, and executes them.
+    SCHEDULER_INTERVAL_SECONDS: int = 60
+
+    # Whether the background scheduler dispatcher may run.
+    # Disabled by default in local development to prevent unintended
+    # scheduled work against the shared application database.
+    SCHEDULER_ENABLED: bool = False
+
+    # Manual scheduler trigger/diagnostics endpoints. They operate on
+    # the whole platform, so they are disabled in production unless
+    # explicitly enabled.
+    SCHEDULER_MANUAL_RUN_ENABLED: bool | None = None
+
+    # Max schedules considered for generation per tick (bounds a
+    # backlog after downtime — the rest naturally wait for the next tick).
+    SCHEDULER_MAX_GENERATE_PER_TICK: int = 200
+
+    # Execution batch size claimed per tick.
+    SCHEDULER_BATCH_SIZE: int = 10
+
+    # Max executions running in parallel within one tick.
+    SCHEDULER_MAX_CONCURRENCY: int = 4
+
+    # Execution lease duration; a claimed run must finish (or renew)
+    # before this expires or another worker may reclaim it.
+    SCHEDULER_LEASE_SECONDS: int = 300
+
+    # How often a long-running execution renews its lease.
+    SCHEDULER_LEASE_RENEW_SECONDS: int = 60
+
+    # ==========================
+    # Notification outbox (Phase 07)
+    # ==========================
+
+    # Dispatch runs inside the scheduler tick: each tick proposes a batch
+    # of due outbox records (FOR UPDATE SKIP LOCKED) to the dispatcher's
+    # existing claim/lease/fencing machinery.
+    NOTIFICATION_OUTBOX_BATCH_SIZE: int = 50
+
+    # Farm-local hour (0-23) for date-only activity reminders and the
+    # daily activity summary. Date-only activities carry no user-chosen
+    # time; this is the documented default reminder hour.
+    NOTIFICATION_DAILY_REMINDER_HOUR: int = 7
+
+    # Days a relevant pending notification may still deliver after its
+    # scheduled instant (catch-up window for restarts/downtime).
+    NOTIFICATION_CATCHUP_WINDOW_DAYS: int = 2
+
+    # ==========================
     # Environment configuration
     # ==========================
 
@@ -214,6 +537,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file_encoding="utf-8",
         extra="ignore",
+        # Validation errors must never echo configured values: Settings
+        # holds database URLs, API keys and signing secrets.
+        hide_input_in_errors=True,
     )
 
     @property
@@ -230,6 +556,35 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.APP_ENV == "production"
+
+    @property
+    def allowed_origins_list(self) -> list[str]:
+        return [entry for entry in self.ALLOWED_ORIGINS.split(",") if entry]
+
+    @property
+    def trusted_hosts_list(self) -> list[str]:
+        return [entry.strip() for entry in self.TRUSTED_HOSTS.split(",") if entry.strip()]
+
+    @property
+    def scheduler_manual_run_allowed(self) -> bool:
+        if self.SCHEDULER_MANUAL_RUN_ENABLED is not None:
+            return self.SCHEDULER_MANUAL_RUN_ENABLED
+        return not self.is_production
+
+    @property
+    def admin_session_secret(self) -> str:
+        """Raw admin secret; only valid when ADMIN_ENABLED is true."""
+        if not self.ADMIN_SESSION_SECRET:
+            raise RuntimeError(
+                "ADMIN_SESSION_SECRET is not configured."
+            )
+        return self.ADMIN_SESSION_SECRET.get_secret_value()
+
+    @property
+    def admin_cookie_secure(self) -> bool:
+        if self.ADMIN_COOKIE_SECURE is not None:
+            return self.ADMIN_COOKIE_SECURE
+        return self.is_production
 
 
 settings = Settings()

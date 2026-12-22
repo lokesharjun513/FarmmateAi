@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Security{% endblock %}
+{% block page_title %}Security{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Account security</h1>
+    <p class="muted">Manage two-factor authentication for your administrator account.</p>
+  </div>
+</div>
+
+{% if error %}
+<div class="notice notice-danger" role="alert">{{ error }}</div>
+{% endif %}
+{% if status_notice %}
+<div class="notice notice-success" role="status">{{ status_notice }}</div>
+{% endif %}
+
+{% if recovery_codes %}
+<div class="card">
+  <div class="notice notice-warning" role="alert">
+    Save these recovery codes now. They are shown only once and each code works once.
+  </div>
+  <ul class="recovery-codes">
+    {% for code in recovery_codes %}
+    <li><code>{{ code }}</code></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Two-factor authentication (TOTP)</h2>
+
+  {% if enrollment.enabled %}
+  <p>
+    <span class="badge badge-success">Enabled</span>
+    A 6-digit authenticator code is required at every sign-in.
+  </p>
+  <p class="muted">
+    Unused recovery codes: <strong>{{ recovery_codes_remaining }}</strong>
+  </p>
+
+  <h3>Regenerate recovery codes</h3>
+  <p class="muted">Old recovery codes stop working immediately.</p>
+  <form method="post" action="{{ base_path }}/security/mfa/recovery-codes" class="form-stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field">
+      <span class="field-label">Current password</span>
+      <input class="input" type="password" name="password" required maxlength="128" autocomplete="current-password">
+    </label>
+    <label class="field">
+      <span class="field-label">Authenticator code</span>
+      <input class="input" type="text" name="code" inputmode="numeric" required maxlength="8" autocomplete="one-time-code">
+    </label>
+    <button class="btn btn-secondary" type="submit">Generate new codes</button>
+  </form>
+
+  <h3>Disable two-factor authentication</h3>
+  <form method="post" action="{{ base_path }}/security/mfa/disable" class="form-stack" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="field">
+      <span class="field-label">Current password</span>
+      <input class="input" type="password" name="password" required maxlength="128" autocomplete="current-password">
+    </label>
+    <label class="field">
+      <span class="field-label">Authenticator code</span>
+      <input class="input" type="text" name="code" inputmode="numeric" required maxlength="8" autocomplete="one-time-code">
+    </label>
+    <button class="btn btn-danger" type="submit">Disable two-factor authentication</button>
+  </form>
+
+  {% else %}
+  <p class="muted">
+    Add a second factor from any TOTP authenticator app (Google Authenticator,
+    Microsoft Authenticator, 1Password, Aegis, ...).
+  </p>
+
+  <ol class="mfa-steps">
+    <li>
+      Add this account to your authenticator app using the setup key:
+      <div class="field">
+        <input class="input" type="text" value="{{ enrollment.secret }}" readonly
+               aria-label="Setup key" onfocus="this.select()">
+      </div>
+      <p class="muted small">Or open this URI in an app that accepts otpauth links:</p>
+      <code class="break-all">{{ enrollment.uri }}</code>
+    </li>
+    <li>
+      Enter the 6-digit code the app shows to confirm:
+      <form method="post" action="{{ base_path }}/security/mfa/confirm" class="form-stack" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label class="field">
+          <span class="field-label">Authenticator code</span>
+          <input class="input" type="text" name="code" inputmode="numeric" required
+                 maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code">
+        </label>
+        <button class="btn btn-primary" type="submit">Enable two-factor authentication</button>
+      </form>
+    </li>
+  </ol>
+  {% endif %}
+</div>
+{% endblock %}

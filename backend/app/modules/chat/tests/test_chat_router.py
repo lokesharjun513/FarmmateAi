@@ -124,6 +124,7 @@ def chat_service(monkeypatch):
         *,
         current_farmer,
         message,
+        farm_id=None,
     ):
 
         return "This is a test FarmMate AI response."

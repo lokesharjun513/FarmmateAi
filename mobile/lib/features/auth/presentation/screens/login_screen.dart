@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -105,6 +106,29 @@ class _LoginScreenState extends State<LoginScreen>
 
       if (!mounted) return;
 
+      // If email verification is required, route to the email
+      // verification screen instead of the dashboard.
+      // The email delivery destination comes from the server response,
+      // never from the raw identifier the user typed (which may be a
+      // mobile number). Fall back to a generic display if the server
+      // did not supply a masked_email.
+      if (authProvider.verificationRequired) {
+        final maskedEmail = authProvider.maskedEmailFromLogin;
+        final validMaskedEmail =
+            maskedEmail != null &&
+            maskedEmail.contains('@') &&
+            maskedEmail.trim().isNotEmpty;
+        context.go(
+          '/verify-email-otp',
+          extra: {
+            'masked_email': validMaskedEmail ? maskedEmail : null,
+            'login_identifier': _identifierController.text.trim(),
+            'code_sent': false,
+          },
+        );
+        return;
+      }
+
       if (authProvider.hasFarmerProfile) {
         context.go('/dashboard');
       } else {
@@ -134,9 +158,7 @@ class _LoginScreenState extends State<LoginScreen>
   String? _extractEmail(String identifier) {
     final clean = identifier.trim();
 
-    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(clean)
-        ? clean
-        : null;
+    return RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(clean) ? clean : null;
   }
 
   // ─── Build ───────────────────────────────────────────────────────────
@@ -146,7 +168,8 @@ class _LoginScreenState extends State<LoginScreen>
     final authProvider = context.watch<AuthProvider>();
     final isLoading = _isSubmitting || authProvider.isLoading;
     final errorMessage = authProvider.errorMessage;
-    final textTheme = Theme.of(context).textTheme;
+    final colors = context.colors;
+    final l10n = context.l10n;
 
     // Build animation controller if not created
     if (_animationController == null) {
@@ -186,54 +209,41 @@ class _LoginScreenState extends State<LoginScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // ── Logo ──
-              const SizedBox(height: 48),
-              const Center(child: AuthBrandMark(size: 68)),
+              const SizedBox(height: FarmMateMetrics.s6),
+              const Center(child: AuthBrandMark(size: 64)),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: FarmMateMetrics.s4),
 
               // ── FarmMate AI brand text ──
               Center(
                 child: Text(
                   'FarmMate AI',
-                  style: textTheme.titleMedium?.copyWith(
-                    color: AppColors.primary,
+                  style: TextStyle(
+                    color: colors.primaryAction,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
                 ),
               ),
 
-              const SizedBox(height: 36),
+              const SizedBox(height: FarmMateMetrics.s7),
 
               // ── Heading ──
-              Center(
-                child: Text(
-                  'Welcome back',
-                  style: textTheme.headlineLarge?.copyWith(
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.8,
-                  ),
-                ),
-              ),
+              Center(child: AuthTitle(l10n.t('loginTitle'), center: true)),
 
-              const SizedBox(height: 8),
+              const SizedBox(height: FarmMateMetrics.s2),
 
               // ── Subtitle ──
               Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 280),
-                  child: Text(
-                    'Sign in to continue caring for your farm.',
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                      height: 1.45,
-                    ),
-                  ),
+                child: AuthSubtitle(
+                  l10n.t('loginSubtitle'),
+                  center: true,
+                  maxWidth: 300,
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: FarmMateMetrics.s7),
 
               // ── Form card ──
               AuthCard(
@@ -246,14 +256,14 @@ class _LoginScreenState extends State<LoginScreen>
                         if (errorMessage != null) ...[
                           AuthErrorBanner(
                             message: errorMessage,
-                            semanticPrefix: 'Login error',
+                            semanticPrefix: l10n.t('loginErrorSemantics'),
                           ),
-                          const SizedBox(height: 18),
+                          const SizedBox(height: 16),
                         ],
                         _buildIdentifierField(authProvider, isLoading),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildPasswordField(authProvider, isLoading),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: FarmMateMetrics.s1),
                         // ── Forgot Password ──
                         Align(
                           alignment: Alignment.centerRight,
@@ -275,19 +285,19 @@ class _LoginScreenState extends State<LoginScreen>
                                     );
                                   },
                             style: TextButton.styleFrom(
-                              foregroundColor: AppColors.primary,
+                              foregroundColor: colors.primaryAction,
                               textStyle: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            child: const Text('Forgot password?'),
+                            child: Text(l10n.t('loginForgotPassword')),
                           ),
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: FarmMateMetrics.s3),
                         AuthPrimaryButton(
-                          label: 'Sign in',
-                          loadingLabel: 'Signing in...',
+                          label: l10n.t('authSignIn'),
+                          loadingLabel: l10n.t('authSigningIn'),
                           isLoading: isLoading,
                           onPressed: _handleLogin,
                         ),
@@ -297,12 +307,12 @@ class _LoginScreenState extends State<LoginScreen>
                 ),
               ),
 
-              const SizedBox(height: 20),
+              const SizedBox(height: FarmMateMetrics.s5),
 
               // ── Footer link ──
               AuthFooter(
-                prompt: 'New to FarmMate?',
-                actionLabel: 'Create account',
+                prompt: l10n.t('loginNoAccount'),
+                actionLabel: l10n.t('registerCreateAccount'),
                 onPressed: isLoading
                     ? null
                     : () {
@@ -311,14 +321,12 @@ class _LoginScreenState extends State<LoginScreen>
                       },
               ),
 
-              const SizedBox(height: 28),
+              const SizedBox(height: FarmMateMetrics.s6),
 
               // ── Brand chips ──
-              const Center(
-                child: BrandChips(),
-              ),
+              const Center(child: BrandChips()),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: FarmMateMetrics.s7),
             ],
           ),
         ),
@@ -329,6 +337,9 @@ class _LoginScreenState extends State<LoginScreen>
   // ─── Fields ─────────────────────────────────────────────────────────
 
   Widget _buildIdentifierField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _identifierController,
       focusNode: _identifierFocusNode,
@@ -341,17 +352,18 @@ class _LoginScreenState extends State<LoginScreen>
       enableSuggestions: false,
       maxLength: 255,
       onChanged: (_) => authProvider.clearError(),
-      decoration: const InputDecoration(
-        labelText: 'Email or mobile number',
-        hintText: 'Enter your email or mobile',
-        prefixIcon: Icon(Icons.person_outline_rounded),
+      decoration: InputDecoration(
+        labelText: l10n.t('authEmailOrMobile'),
+        hintText: l10n.t('loginIdentifierHint'),
+        prefixIcon: const Icon(Icons.person_outline_rounded),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
       ),
       validator: (value) {
         final identifier = value?.trim() ?? '';
 
         if (identifier.isEmpty) {
-          return 'Please enter your email or mobile number';
+          return l10n.t('authIdentifierEmpty');
         }
 
         final isEmail = RegExp(
@@ -361,7 +373,7 @@ class _LoginScreenState extends State<LoginScreen>
         final isMobile = RegExp(r'^\d{10}$').hasMatch(identifier);
 
         if (!isEmail && !isMobile) {
-          return 'Enter a valid email or 10-digit mobile number';
+          return l10n.t('authIdentifierInvalid');
         }
 
         return null;
@@ -375,6 +387,9 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildPasswordField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _passwordController,
       focusNode: _passwordFocusNode,
@@ -387,13 +402,16 @@ class _LoginScreenState extends State<LoginScreen>
       maxLength: 128,
       onChanged: (_) => authProvider.clearError(),
       decoration: InputDecoration(
-        labelText: 'Password',
-        hintText: 'Enter your password',
+        labelText: l10n.t('authPassword'),
+        hintText: l10n.t('loginPasswordHint'),
         prefixIcon: const Icon(Icons.lock_outline_rounded),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
         suffixIcon: IconButton(
           onPressed: isLoading ? null : _togglePasswordVisibility,
-          tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+          tooltip: _obscurePassword
+              ? l10n.t('authShowPassword')
+              : l10n.t('authHidePassword'),
           icon: Icon(
             _obscurePassword
                 ? Icons.visibility_off_outlined
@@ -403,7 +421,7 @@ class _LoginScreenState extends State<LoginScreen>
       ),
       validator: (value) {
         if (value == null || value.isEmpty) {
-          return 'Please enter your password';
+          return l10n.t('authPasswordEmpty');
         }
 
         return null;

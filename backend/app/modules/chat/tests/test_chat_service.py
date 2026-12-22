@@ -425,3 +425,62 @@ async def test_session_refreshed():
         service.session_service.refresh_count
         == 1
     )
+
+
+# ============================================================
+# BATCHED MESSAGE PERSISTENCE
+# ============================================================
+
+@pytest.mark.asyncio
+async def test_chat_uses_batched_exchange_when_available():
+
+    service = create_service()
+
+    class BatchedMessageRepository:
+
+        def __init__(self):
+            self.exchanges = []
+            self.legacy_calls = 0
+
+        def get_recent_messages(self, session_id, limit):
+            return []
+
+        def create_exchange(
+            self,
+            *,
+            session_id,
+            user_content,
+            assistant_content,
+        ):
+            self.exchanges.append(
+                {
+                    "session_id": session_id,
+                    "user_content": user_content,
+                    "assistant_content": assistant_content,
+                }
+            )
+
+        def create_user_message(self, **kwargs):
+            self.legacy_calls += 1
+
+        def create_assistant_message(self, **kwargs):
+            self.legacy_calls += 1
+
+    repository = BatchedMessageRepository()
+    service.message_repository = repository
+
+    farmer = create_farmer()
+    answer = await service.chat(
+        current_farmer=farmer,
+        message="Should I irrigate today?",
+    )
+
+    assert answer == "Irrigate the field in the morning."
+    assert repository.legacy_calls == 0
+    assert len(repository.exchanges) == 1
+    assert repository.exchanges[0]["user_content"] == (
+        "Should I irrigate today?"
+    )
+    assert repository.exchanges[0]["assistant_content"] == (
+        "Irrigate the field in the morning."
+    )

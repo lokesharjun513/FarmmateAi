@@ -26,23 +26,37 @@ Key design principles:
 """
 
 import logging
+import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
 
 import jwt
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import or_, update
 
 from ...core.config import settings
-from ...core.email import get_email_service, EmailError
+from ...core.email import (
+    DELIVERY_ACCEPTED,
+    DELIVERY_DISABLED,
+    DELIVERY_QUEUED,
+    DisabledEmailService,
+    EmailError,
+    SmtpEmailService,
+    get_email_service,
+)
+from ...modules.identity.jwt import create_access_token
+from ...modules.identity.models import User
+from ...modules.identity.security import hash_password
 from ...modules.password_reset.models import (
-    PasswordResetChallenge,
     generate_otp,
-    hash_otp,
     verify_otp,
 )
 from ...modules.password_reset.repository import PasswordResetChallengeRepository
-from ...modules.identity.models import User
-from app.modules.identity.jwt import create_access_token
+from ...shared.auth_error_codes import (
+    OTP_EXPIRED,
+    OTP_INCORRECT,
+    OTP_MAX_ATTEMPTS,
+    OTP_NOT_REQUESTED,
+    OtpVerificationResult,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +66,26 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def send_password_reset_otp(email: str, otp: str) -> None:
+def _delivery_status(result: object) -> str:
+    return result if result in (DELIVERY_ACCEPTED, DELIVERY_DISABLED) else DELIVERY_ACCEPTED
+
+
+def _queued_delivery_status() -> str:
+    """Report handoff status without claiming provider acceptance.
+
+    Unauthenticated reset responses are returned before the background
+    delivery task contacts the provider. ``queued`` is identical for all
+    identifiers and never claims the provider accepted the message.
+    """
+    service = get_email_service()
+    if isinstance(service, DisabledEmailService):
+        return DELIVERY_DISABLED
+    if isinstance(service, SmtpEmailService) and not settings.SMTP_ENABLED:
+        return DELIVERY_DISABLED
+    return DELIVERY_QUEUED
+
+
+def send_password_reset_otp(email: str, otp: str) -> str:
     """Send a password reset OTP email to the specified address."""
     expiry_minutes = settings.OTP_EXPIRE_MINUTES
     html_content = f"""
@@ -86,15 +119,17 @@ def send_password_reset_otp(email: str, otp: str) -> None:
         " If you didn't request a password reset, you can safely ignore this email."
     )
 
-    get_email_service().send_email(
-        to_address=email,
-        subject="FarmMate AI — Your Password Reset Code",
-        html_content=html_content,
-        text_content=text_content,
+    return _delivery_status(
+        get_email_service().send_email(
+            to_address=email,
+            subject="FarmMate AI — Your Password Reset Code",
+            html_content=html_content,
+            text_content=text_content,
+        )
     )
 
 
-def send_password_changed_notification(email: str, changed_at: Optional[datetime] = None) -> None:
+def send_password_changed_notification(email: str, changed_at: datetime | None = None) -> str:
     """Send a password change confirmation email."""
     if changed_at is None:
         changed_at = datetime.now(timezone.utc)
@@ -107,11 +142,13 @@ def send_password_changed_notification(email: str, changed_at: Optional[datetime
     """
     text_content = f"Your password has been successfully changed on {formatted_time}."
 
-    get_email_service().send_email(
-        to_address=email,
-        subject="FarmMate AI — Your Password Has Been Changed",
-        html_content=html_content,
-        text_content=text_content,
+    return _delivery_status(
+        get_email_service().send_email(
+            to_address=email,
+            subject="FarmMate AI — Your Password Has Been Changed",
+            html_content=html_content,
+            text_content=text_content,
+        )
     )
 
 
@@ -119,89 +156,141 @@ def send_password_changed_notification(email: str, changed_at: Optional[datetime
 # OTP and Challenge Management
 # ---------------------------------------------------------------------------
 
-def forgot_password(email: str, db) -> dict:
-    """Initiate a password reset flow."""
-    normalized_email = email.lower().strip()
+def _generic_forgot_response() -> dict:
+    """Identifier-independent response used by unauthenticated reset requests.
+
+    Account-specific fields (cooldown state, per-email delivery failure, etc.)
+    would let an attacker enumerate registered identifiers.
+    """
+    return {
+        "status": "sent",
+        "detail": "If an account with these details exists, a reset code will be sent to its registered email address.",
+        "delivery_channel": "email",
+        "delivery_status": _queued_delivery_status(),
+    }
+
+
+def _deliver_password_reset_otp_safely(
+    user_id: str,
+    email: str,
+    otp: str,
+) -> None:
+    try:
+        # Always deliver to the account's registered email, even when the
+        # caller supplied a mobile number as the identifier.
+        send_password_reset_otp(email, otp)
+    except Exception as e:  # noqa: BLE001 - background task must not leak or crash
+        # Log only the failure category: provider errors may contain the
+        # recipient address, and OTPs must never be logged.
+        logger.error(
+            "Scheduled password reset email delivery failed (%s).",
+            type(e).__name__,
+        )
+
+
+def forgot_password(identifier: str, db, background_tasks=None) -> dict:
+    """Initiate a password reset flow.
+
+    Accepts either a registered email or a registered mobile number.
+    Resolves to the account's registered email internally and sends
+    the OTP there. The response is identical for known, unknown,
+    inactive, cooling-down and delivery-failed cases; cooldowns remain
+    enforced server-side. Delivery is scheduled after the response when
+    ``background_tasks`` is supplied so network latency cannot reveal
+    whether the identifier exists.
+    """
+    normalized = identifier.strip().lower()
 
     from ...modules.identity.repository import UserRepository
     user_repo = UserRepository(db)
-    user = user_repo.get_by_email(normalized_email)
 
-    if user is None or not user.is_active:
-        return {"status": "sent", "detail": "If an account with that email exists, a reset code has been sent."}
+    # Reuse the shared identifier lookup (email or mobile).
+    user = user_repo.get_by_identifier(normalized)
+
+    if user is None or not user.is_active or user.is_suspended:
+        return _generic_forgot_response()
 
     existing_challenge = PasswordResetChallengeRepository(db).get_active_challenge(str(user.id))
 
     if existing_challenge and existing_challenge.can_resend() is False:
-        return {
-            "status": "cooldown",
-            "detail": "A reset code has already been sent. Please wait before requesting another.",
-            "resend_cooldown_until": existing_challenge.resend_cooldown_until.isoformat()
-            if existing_challenge.resend_cooldown_until
-            else None,
-        }
+        return _generic_forgot_response()
 
     otp = generate_otp()
-    challenge = PasswordResetChallengeRepository(db).create_challenge(str(user.id), otp)
-    try:
-        send_password_reset_otp(normalized_email, otp)
-    except EmailError as e:
-        # ponytail: generic response preserved to avoid account enumeration;
-        # failure is visible in logs only
-        logger.error("Email submission failed for user lookup %s: %s", user.id, str(e))
+    PasswordResetChallengeRepository(db).create_challenge(str(user.id), otp)
+    if background_tasks is not None:
+        background_tasks.add_task(
+            _deliver_password_reset_otp_safely,
+            str(user.id),
+            user.email,
+            otp,
+        )
+    else:
+        _deliver_password_reset_otp_safely(str(user.id), user.email, otp)
 
-    return {
-        "status": "sent",
-        "detail": "If an account with that email exists, a reset code has been sent.",
-        # Server-authoritative retry deadline so the client can start its
-        # countdown from the real value instead of a hardcoded 60s.
-        "resend_cooldown_until": challenge.resend_cooldown_until.isoformat()
-        if challenge.resend_cooldown_until
-        else None,
-    }
+    return _generic_forgot_response()
 
 
-def resend_reset_otp(email: str, db) -> dict:
-    """Resend a password reset OTP."""
-    return forgot_password(email, db)
+def resend_reset_otp(identifier: str, db, background_tasks=None) -> dict:
+    """Resend a password reset OTP to an email or mobile identifier."""
+    return forgot_password(identifier, db, background_tasks=background_tasks)
 
 
-def verify_reset_otp(email: str, otp: str, db) -> Optional[dict]:
-    """Verify a password reset OTP."""
-    normalized_email = email.lower().strip()
-
+def verify_reset_otp_outcome(identifier: str, otp: str, db) -> OtpVerificationResult:
+    """Verify a reset OTP and report a stable failure code when rejected."""
     from ...modules.identity.repository import UserRepository
     user_repo = UserRepository(db)
-    user = user_repo.get_by_email(normalized_email)
+    user = user_repo.get_by_identifier(identifier)
 
-    if user is None:
-        return None
+    if user is None or user.is_suspended:
+        return OtpVerificationResult(code=OTP_NOT_REQUESTED)
 
     challenge = PasswordResetChallengeRepository(db).get_active_challenge(str(user.id))
     if challenge is None:
-        return None
+        return OtpVerificationResult(code=OTP_NOT_REQUESTED)
 
     if challenge.is_expired():
         PasswordResetChallengeRepository(db).consume_challenge(challenge.id)
-        return None
+        return OtpVerificationResult(code=OTP_EXPIRED)
 
     if not challenge.can_verify():
         PasswordResetChallengeRepository(db).consume_challenge(challenge.id)
-        return None
+        return OtpVerificationResult(code=OTP_MAX_ATTEMPTS)
+
+    # Reserve one attempt atomically before evaluating the OTP. The
+    # conditional UPDATE caps the number of evaluated guesses even when
+    # requests arrive concurrently.
+    repository = PasswordResetChallengeRepository(db)
+    attempts = repository.increment_attempts(challenge.id)
+    if attempts is None:
+        repository.consume_challenge(challenge.id)
+        return OtpVerificationResult(code=OTP_MAX_ATTEMPTS)
 
     if not verify_otp(otp, challenge.otp_hash):
-        PasswordResetChallengeRepository(db).increment_attempts(challenge.id)
-        if challenge.verification_attempts + 1 >= challenge.max_attempts:
-            PasswordResetChallengeRepository(db).consume_challenge(challenge.id)
-        return None
+        if attempts >= challenge.max_attempts:
+            repository.consume_challenge(challenge.id)
+            return OtpVerificationResult(code=OTP_MAX_ATTEMPTS)
+        return OtpVerificationResult(code=OTP_INCORRECT)
 
-    PasswordResetChallengeRepository(db).consume_challenge(challenge.id)
-    reset_token = _issue_reset_authorization(str(user.id))
+    # Only the request that atomically consumes the challenge may issue
+    # a reset authorization; concurrent duplicate verifications lose.
+    user_id = str(user.id)
+    if not PasswordResetChallengeRepository(db).consume_challenge(challenge.id):
+        return OtpVerificationResult(code=OTP_EXPIRED)
+    reset_token = _issue_reset_authorization(user_id)
 
-    return {
-        "reset_authorization": reset_token,
-        "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
-    }
+    return OtpVerificationResult(
+        data={
+            "reset_authorization": reset_token,
+            "expires_at": (
+                datetime.now(timezone.utc) + timedelta(minutes=10)
+            ).isoformat(),
+        }
+    )
+
+
+def verify_reset_otp(identifier: str, otp: str, db) -> dict | None:
+    """Backward-compatible wrapper returning only verification payload."""
+    return verify_reset_otp_outcome(identifier, otp, db).data
 
 
 def _issue_reset_authorization(user_id: str) -> str:
@@ -209,6 +298,8 @@ def _issue_reset_authorization(user_id: str) -> str:
     payload = {
         "sub": user_id,
         "iat": now,
+        "iat_ts": now.timestamp(),
+        "jti": str(uuid.uuid4()),
         "exp": now + timedelta(minutes=10),
         "type": "password_reset",
     }
@@ -221,9 +312,10 @@ def reset_password(reset_token: str, new_password: str, db) -> dict:
         payload = jwt.decode(
             reset_token,
             key=settings.JWT_SECRET_KEY,
-            algorithms=["HS256"],
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp"]},
         )
-    except Exception as e:
+    except jwt.InvalidTokenError as e:
         raise ValueError("Invalid reset authorization token.") from e
 
     if payload.get("type") != "password_reset":
@@ -233,25 +325,62 @@ def reset_password(reset_token: str, new_password: str, db) -> dict:
     if not user_id:
         raise ValueError("Invalid reset authorization token.")
 
-    from ...modules.identity.repository import UserRepository
-    from ...modules.identity.security import hash_password
-
-    user_repo = UserRepository(db)
-    user = user_repo.get_by_id(user_id)
-
-    if user is None:
-        raise ValueError("User not found.")
+    try:
+        user_uuid = uuid.UUID(str(user_id))
+    except (TypeError, ValueError, AttributeError):
+        raise ValueError("Invalid reset authorization token.") from None
 
     if not isinstance(new_password, str) or len(new_password) < 8:
         raise ValueError("Password must be at least 8 characters.")
 
+    issued_at = payload.get("iat_ts", payload.get("iat"))
+    if issued_at is None:
+        raise ValueError("Invalid reset authorization token.")
+    try:
+        token_issued_at = datetime.fromtimestamp(float(issued_at), tz=timezone.utc)
+    except (TypeError, ValueError, OverflowError, OSError):
+        raise ValueError("Invalid reset authorization token.") from None
+
+    from ...modules.identity.repository import UserRepository
+
     hashed_password = hash_password(new_password)
-    user.password_hash = hashed_password
+    changed_at = datetime.now(timezone.utc)
+
+    # Single-use enforcement: only reset if the password has not already
+    # been changed at or after this authorization was issued. The
+    # conditional UPDATE is atomic, so concurrent replays cannot both win.
+    result = db.execute(
+        update(User)
+        .where(
+            User.id == user_uuid,
+            User.is_suspended.is_(False),
+            or_(
+                User.password_changed_at.is_(None),
+                User.password_changed_at < token_issued_at,
+            ),
+        )
+        .values(
+            password_hash=hashed_password,
+            password_changed_at=changed_at,
+        )
+        .returning(User.id)
+    )
+    updated_user_id = result.scalar_one_or_none()
+    if updated_user_id is None:
+        db.rollback()
+        raise ValueError("Invalid or expired reset authorization.")
     db.commit()
 
-    PasswordResetChallengeRepository(db).revoke_challenges_for_user(str(user.id))
+    PasswordResetChallengeRepository(db).revoke_challenges_for_user(
+        str(updated_user_id)
+    )
 
-    import threading
-    threading.Thread(target=send_password_changed_notification, args=(user.email,)).start()
+    user = UserRepository(db).get_by_id(updated_user_id)
+    if user is not None:
+        import threading
+        threading.Thread(
+            target=send_password_changed_notification,
+            args=(user.email, changed_at),
+        ).start()
 
     return {"status": "success", "detail": "Password has been changed."}

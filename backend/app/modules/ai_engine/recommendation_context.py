@@ -1,3 +1,5 @@
+from datetime import date
+
 from pydantic import BaseModel
 
 from app.modules.weather.schemas import CurrentWeatherResponse
@@ -24,3 +26,6 @@ class RecommendationContext(BaseModel):
     longitude: float
 
     weather: CurrentWeatherResponse
+
+    today: date
+    planned_sowing_date: date | None = None

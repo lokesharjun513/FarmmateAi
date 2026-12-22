@@ -76,6 +76,35 @@ class NotificationRepository:
         )
 
     # ========================================================
+    # GET OLDEST NOTIFICATION OF A TYPE SINCE A TIME
+    #
+    # Used by the scheduler executor to make daily notification side
+    # effects idempotent: one notification of a type per farmer per
+    # farm-local day.
+    # ========================================================
+
+    def get_by_farmer_and_type_since(
+        self,
+        *,
+        farmer_id: UUID,
+        type,
+        since,
+    ) -> Notification | None:
+
+        return (
+            self.db.query(Notification)
+            .filter(
+                Notification.farmer_id == farmer_id,
+                Notification.type == type,
+                Notification.created_at >= since,
+            )
+            .order_by(
+                Notification.created_at.asc(),
+            )
+            .first()
+        )
+
+    # ========================================================
     # COUNT UNREAD NOTIFICATIONS
     #
     # Used for:
@@ -196,6 +225,23 @@ class NotificationRepository:
             self.db.rollback()
 
             raise
+
+    # ========================================================
+    # GET NOTIFICATIONS BY IDS
+    # ========================================================
+
+    def get_all_by_ids(
+        self,
+        notification_ids: list[UUID],
+    ) -> list[Notification]:
+        """Batch fetch for dispatch (keeps one session open)."""
+        if not notification_ids:
+            return []
+        return (
+            self.db.query(Notification)
+            .filter(Notification.id.in_(notification_ids))
+            .all()
+        )
 
     # ========================================================
     # DELETE NOTIFICATION

@@ -106,6 +106,45 @@ class MessageRepository:
             )
         )
 
+    def create_exchange(
+        self,
+        *,
+        session_id: UUID,
+        user_content: str,
+        assistant_content: str,
+    ) -> tuple[AskFMMessage, AskFMMessage]:
+        """
+        Persist the user question and assistant answer in one
+        transaction, computing the next message order once.
+        """
+
+        message_order = self._get_next_message_order(
+            session_id,
+        )
+
+        user_message = AskFMMessage(
+            session_id=session_id,
+            message_order=message_order,
+            role=AskFMRole.USER,
+            content=user_content,
+        )
+
+        assistant_message = AskFMMessage(
+            session_id=session_id,
+            message_order=message_order + 1,
+            role=AskFMRole.ASSISTANT,
+            content=assistant_content,
+        )
+
+        self.db.add_all(
+            [user_message, assistant_message],
+        )
+        self.db.commit()
+        self.db.refresh(user_message)
+        self.db.refresh(assistant_message)
+
+        return user_message, assistant_message
+
     # ========================================================
     # SYSTEM MESSAGE
     # ========================================================

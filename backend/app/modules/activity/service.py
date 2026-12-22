@@ -1,6 +1,7 @@
 from datetime import date
 from uuid import UUID
 
+from app.core.timezone_utils import farm_today
 from app.modules.activity.models import (
     Activity,
     ActivityPriority,
@@ -27,8 +28,17 @@ from app.modules.crop_stage.models import (
     CropStage,
 )
 
+from app.modules.farm.models import (
+    Farm,
+)
+
+from app.modules.notifications.repository_outbox import (
+    NotificationOutboxRepository,
+)
+
 from app.shared.exceptions import (
     ActivityNotFoundError,
+    FarmTimezoneUnresolvedError,
     ValidationError,
 )
 
@@ -36,6 +46,16 @@ from app.shared.exceptions import (
 # ============================================================
 # INTERNAL HELPERS
 # ============================================================
+
+
+def _farm_local_today(farm: Farm | None) -> date | None:
+    """
+    Farm-local calendar date, or None when the farm is unresolved
+    (no timezone / coordinates). Never falls back to server date.
+    """
+    if farm is None:
+        return None
+    return farm_today(farm)
 
 
 def _get_crop_season(
@@ -682,11 +702,15 @@ def get_stage_activities(
 def get_today_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_today_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -698,11 +722,15 @@ def get_today_activities(
 def get_today_incomplete_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_today_incomplete_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -714,11 +742,15 @@ def get_today_incomplete_activities(
 def get_today_pending_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_today_pending_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -730,11 +762,15 @@ def get_today_pending_activities(
 def get_today_in_progress_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_today_in_progress_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -746,11 +782,15 @@ def get_today_in_progress_activities(
 def get_today_completed_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_today_completed_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -762,11 +802,15 @@ def get_today_completed_activities(
 def get_upcoming_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_upcoming_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -778,11 +822,15 @@ def get_upcoming_activities(
 def get_overdue_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> list[Activity]:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return []
     return repository.get_overdue_activities(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -1140,9 +1188,21 @@ def complete_activity(
         activity,
     )
 
+    # Resolve farm-local date before mutating status: lazy-loading
+    # activity.crop_season.farm triggers an autoflush, which would
+    # fail the completed_date CHECK constraint mid-transition.
+    completed_date = _farm_local_today(
+        activity.crop_season.farm,
+    )
+    if completed_date is None:
+        raise FarmTimezoneUnresolvedError(
+            "Farm timezone is not set. Please update the farm "
+            "location before completing activities.",
+        )
+
     activity.status = ActivityStatus.COMPLETED
 
-    activity.completed_date = date.today()
+    activity.completed_date = completed_date
 
     try:
 
@@ -1195,9 +1255,19 @@ def skip_activity(
         activity,
     )
 
+    # Resolve farm-local date before mutating status (see complete_activity).
+    completed_date = _farm_local_today(
+        activity.crop_season.farm,
+    )
+    if completed_date is None:
+        raise FarmTimezoneUnresolvedError(
+            "Farm timezone is not set. Please update the farm "
+            "location before skipping activities.",
+        )
+
     activity.status = ActivityStatus.SKIPPED
 
-    activity.completed_date = date.today()
+    activity.completed_date = completed_date
 
     try:
 
@@ -1254,6 +1324,13 @@ def delete_activity(
 
     try:
 
+        # Pending reminders for this activity must not be delivered
+        # after it is deleted. The cancellation joins the same
+        # transaction as the delete (no intermediate commit).
+        NotificationOutboxRepository(
+            repository.db
+        ).cancel_pending_for_activity(activity.id)
+
         repository.delete(
             activity,
         )
@@ -1288,6 +1365,10 @@ def delete_all_activities(
             "Activities can only be regenerated "
             "while the crop season is planned."
         )
+
+    NotificationOutboxRepository(
+        repository.db
+    ).cancel_pending_for_crop_activities(crop_season_id)
 
     repository.delete_all_by_crop_season(
         crop_season_id,
@@ -1381,11 +1462,15 @@ def count_skipped_activities(
 def count_today_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> int:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return 0
     return repository.count_today(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -1397,11 +1482,15 @@ def count_today_activities(
 def count_today_pending_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> int:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return 0
     return repository.count_pending_today(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -1413,11 +1502,15 @@ def count_today_pending_activities(
 def count_today_completed_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> int:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return 0
     return repository.count_completed_today(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -1429,11 +1522,15 @@ def count_today_completed_activities(
 def count_today_skipped_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> int:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return 0
     return repository.count_skipped_today(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 
@@ -1445,11 +1542,15 @@ def count_today_skipped_activities(
 def count_overdue_activities(
     repository: ActivityRepository,
     crop_season_id: UUID,
+    farm: Farm | None = None,
 ) -> int:
 
+    today = _farm_local_today(farm)
+    if today is None:
+        return 0
     return repository.count_overdue(
         crop_season_id,
-        date.today(),
+        today,
     )
 
 

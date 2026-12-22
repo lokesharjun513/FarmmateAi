@@ -139,6 +139,8 @@ class NotificationResponse(BaseModel):
 
     farmer_id: UUID
 
+    activity_id: UUID | None = None
+
     # ========================================================
     # INFORMATION
     # ========================================================
@@ -181,6 +183,74 @@ class NotificationUnreadCountResponse(BaseModel):
         ...,
         ge=0,
     )
+
+
+# ============================================================
+# NOTIFICATION PREFERENCES
+# ============================================================
+
+
+class NotificationPreferenceUpdate(BaseModel):
+    """Partial update; omitted fields keep their stored value."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    morning_briefing_enabled: bool | None = None
+    morning_briefing_hour: int | None = Field(default=None, ge=0, le=23)
+
+    evening_summary_enabled: bool | None = None
+    evening_summary_hour: int | None = Field(default=None, ge=0, le=23)
+
+    activity_reminders_enabled: bool | None = None
+    advance_reminder_days: int | None = Field(default=None, ge=0, le=14)
+    default_reminder_hour: int | None = Field(default=None, ge=0, le=23)
+    default_reminder_minute: int | None = Field(default=None, ge=0, le=59)
+
+    crop_stage_alerts_enabled: bool | None = None
+    overdue_alerts_enabled: bool | None = None
+    weather_alerts_enabled: bool | None = None
+    ai_recommendations_enabled: bool | None = None
+    harvest_reminders_enabled: bool | None = None
+
+    quiet_hours_enabled: bool | None = None
+    quiet_hours_start_hour: int | None = Field(default=None, ge=0, le=23)
+    quiet_hours_end_hour: int | None = Field(default=None, ge=0, le=23)
+
+    sound_enabled: bool | None = None
+    vibration_enabled: bool | None = None
+
+
+class NotificationPreferenceResponse(BaseModel):
+
+    model_config = ConfigDict(from_attributes=True)
+
+    farmer_id: UUID
+
+    morning_briefing_enabled: bool
+    morning_briefing_hour: int
+
+    evening_summary_enabled: bool
+    evening_summary_hour: int
+
+    activity_reminders_enabled: bool
+    advance_reminder_days: int
+    default_reminder_hour: int
+    default_reminder_minute: int
+
+    crop_stage_alerts_enabled: bool
+    overdue_alerts_enabled: bool
+    weather_alerts_enabled: bool
+    ai_recommendations_enabled: bool
+    harvest_reminders_enabled: bool
+
+    quiet_hours_enabled: bool
+    quiet_hours_start_hour: int
+    quiet_hours_end_hour: int
+
+    sound_enabled: bool
+    vibration_enabled: bool
+
+    updated_at: datetime | None = None
 
 
 # ============================================================

@@ -1,16 +1,20 @@
 import 'package:dio/dio.dart';
 import '../../../core/config/api_config.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/request_dedup.dart';
+import 'auth_error_mapper.dart';
 import 'models/auth_response.dart';
 import 'models/user_model.dart';
 
 class AuthRepository {
   final ApiClient _apiClient;
+  final RequestDedup _dedup;
 
-  AuthRepository({ApiClient? apiClient})
-    : _apiClient = apiClient ?? ApiClient();
+  AuthRepository({ApiClient? apiClient, RequestDedup? dedup})
+    : _apiClient = apiClient ?? ApiClient(),
+      _dedup = dedup ?? RequestDedup.shared;
 
-  Future<UserModel> register({
+  Future<RegistrationData> register({
     required String fullName,
     required String mobile,
     required String email,
@@ -27,22 +31,36 @@ class AuthRepository {
         },
       );
 
-      final authResponse = AuthResponse<UserModel>.fromJson(
+      final authResponse = AuthResponse<RegistrationData>.fromJson(
         response.data,
-        (json) => UserModel.fromJson(json as Map<String, dynamic>),
+        (json) => RegistrationData.fromJson(json as Map<String, dynamic>),
       );
 
       if (authResponse.success && authResponse.data != null) {
         return authResponse.data!;
       } else {
-        throw authResponse.message.isNotEmpty
-            ? authResponse.message
-            : 'Registration failed.';
+        throw AuthException(
+          AuthErrorMapper.messageFor(
+            authResponse.message,
+            unknownMessage: 'Registration failed. Please try again.',
+          ),
+        );
       }
     } on DioException catch (e) {
-      throw e.error?.toString() ?? 'Registration failed. Please try again.';
+      throw AuthException(
+        AuthErrorMapper.fromDio(
+          e,
+          unknownMessage: 'Registration failed. Please try again.',
+        ),
+      );
     } catch (e) {
-      throw e.toString();
+      if (e is AuthException) rethrow;
+      throw AuthException(
+        AuthErrorMapper.messageFor(
+          e,
+          unknownMessage: 'Registration failed. Please try again.',
+        ),
+      );
     }
   }
 
@@ -64,18 +82,40 @@ class AuthRepository {
       if (authResponse.success && authResponse.data != null) {
         return authResponse.data!;
       } else {
-        throw authResponse.message.isNotEmpty
-            ? authResponse.message
-            : 'Login failed.';
+        throw AuthException(
+          AuthErrorMapper.messageFor(
+            authResponse.message,
+            unknownMessage: 'Login failed. Please try again.',
+          ),
+        );
       }
     } on DioException catch (e) {
-      throw e.error?.toString() ?? 'Login failed. Please try again.';
+      throw AuthException(
+        AuthErrorMapper.fromDio(
+          e,
+          unknownMessage: 'Login failed. Please try again.',
+        ),
+      );
     } catch (e) {
-      throw e.toString();
+      if (e is AuthException) rethrow;
+      throw AuthException(
+        AuthErrorMapper.messageFor(
+          e,
+          unknownMessage: 'Login failed. Please try again.',
+        ),
+      );
     }
   }
 
-  Future<UserModel> getMe() async {
+  /// Shares the in-flight session lookup across concurrent callers
+  /// (app startup + splash + multiple screens can all request /me).
+  Future<UserModel> getMe({bool forceRefresh = false}) {
+    const key = 'auth_repository:get_me';
+
+    return _dedup.execute(key, _getMeImpl, forceRefresh: forceRefresh);
+  }
+
+  Future<UserModel> _getMeImpl() async {
     try {
       final response = await _apiClient.dio.get(ApiConfig.me);
 
@@ -87,14 +127,28 @@ class AuthRepository {
       if (authResponse.success && authResponse.data != null) {
         return authResponse.data!;
       } else {
-        throw authResponse.message.isNotEmpty
-            ? authResponse.message
-            : 'Failed to retrieve user session.';
+        throw AuthException(
+          AuthErrorMapper.messageFor(
+            authResponse.message,
+            unknownMessage: 'Session verification failed.',
+          ),
+        );
       }
     } on DioException catch (e) {
-      throw e.error?.toString() ?? 'Session verification failed.';
+      throw AuthException(
+        AuthErrorMapper.fromDio(
+          e,
+          unknownMessage: 'Session verification failed.',
+        ),
+      );
     } catch (e) {
-      throw e.toString();
+      if (e is AuthException) rethrow;
+      throw AuthException(
+        AuthErrorMapper.messageFor(
+          e,
+          unknownMessage: 'Session verification failed.',
+        ),
+      );
     }
   }
 
@@ -102,10 +156,12 @@ class AuthRepository {
   // PASSWORD RESET
   // ============================================================
 
-  Future<Map<String, dynamic>> forgotPassword({required String email}) async {
+  Future<Map<String, dynamic>> forgotPassword({
+    required String identifier,
+  }) async {
     final response = await _apiClient.dio.post(
       ApiConfig.forgotPassword,
-      data: {'email': email},
+      data: {'identifier': identifier},
     );
     return response.data as Map<String, dynamic>;
   }
@@ -116,7 +172,7 @@ class AuthRepository {
   }) async {
     final response = await _apiClient.dio.post(
       ApiConfig.verifyResetOtp,
-      data: {'email': email, 'otp': otp},
+      data: {'identifier': email, 'otp': otp},
     );
     return response.data as Map<String, dynamic>;
   }
@@ -135,7 +191,30 @@ class AuthRepository {
   Future<Map<String, dynamic>> resendResetOtp({required String email}) async {
     final response = await _apiClient.dio.post(
       ApiConfig.resendResetOtp,
-      data: {'email': email},
+      data: {'identifier': email},
+    );
+    return response.data as Map<String, dynamic>;
+  }
+
+  // ============================================================
+  // EMAIL VERIFICATION (Registration)
+  // ============================================================
+
+  Future<Map<String, dynamic>> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    final response = await _apiClient.dio.post(
+      ApiConfig.verifyEmailOtp,
+      data: {'identifier': email, 'otp': otp},
+    );
+    return response.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> resendEmailOtp({required String email}) async {
+    final response = await _apiClient.dio.post(
+      ApiConfig.resendEmailOtp,
+      data: {'identifier': email},
     );
     return response.data as Map<String, dynamic>;
   }

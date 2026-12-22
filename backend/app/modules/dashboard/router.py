@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_farmer
@@ -31,6 +31,18 @@ router = APIRouter(
 async def get_dashboard(
     current_farmer: Farmer = Depends(get_current_farmer),
     db: Session = Depends(get_db),
+    latitude: float | None = Query(
+        default=None,
+        ge=-90,
+        le=90,
+        description="User GPS latitude; resolves the dashboard timezone.",
+    ),
+    longitude: float | None = Query(
+        default=None,
+        ge=-180,
+        le=180,
+        description="User GPS longitude; resolves the dashboard timezone.",
+    ),
 ) -> ApiResponse[DashboardResponse]:
 
     # ============================================================
@@ -83,6 +95,8 @@ async def get_dashboard(
 
     dashboard_data = await dashboard_service.get_dashboard(
         current_farmer,
+        latitude=latitude,
+        longitude=longitude,
     )
 
     # ============================================================

@@ -1,0 +1,363 @@
+{
+  "label": "baseline_v2_medium",
+  "size": "medium",
+  "generated_at": "2026-12-21T02:24:54.670297+00:00",
+  "target": "postgresql+psycopg://127.0.0.1:64875/p52_perf_test",
+  "postgres": "disposable PostgreSQL",
+  "dataset": {
+    "farms": 5,
+    "crops_per_farm": 2,
+    "stages_per_crop": 5,
+    "activities_per_crop": 30,
+    "notifications": 50,
+    "chat_messages": 20,
+    "activities": 300,
+    "crop_seasons": 10
+  },
+  "external_providers": "mocked at provider boundary (WeatherProvider, AIProvider)",
+  "mocks": {
+    "weather": "WeatherProvider.get_current_weather",
+    "ai": "AIProvider.generate"
+  },
+  "cold": {
+    "latency_ms": 762.13,
+    "sql_queries": 30,
+    "db_time_ms": 143.34,
+    "payload_bytes": 6774,
+    "external_calls": {
+      "weather": 1,
+      "ai": 1
+    },
+    "sql_statements": [
+      {
+        "count": 11,
+        "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+      },
+      {
+        "count": 6,
+        "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+      },
+      {
+        "count": 5,
+        "statement": "SELECT count(*) AS count_1 FROM (SELECT crop_seasons.id AS crop_seasons_id FROM crop_seasons WHERE crop_seasons.farm_id = %(farm_id_1)s::UUID AND crop_seasons.status = %(status_1)s AND crop_seasons.is_active IS true) AS anon_1"
+      },
+      {
+        "count": 2,
+        "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+      },
+      {
+        "count": 2,
+        "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_messages.session_id AS ask_fm_messages_session_id, ask_fm_messages.id AS ask_fm_messages_id, ask_fm_messages.message_order AS ask_fm_messages_message_order, ask_fm_messages.role AS ask_fm_messages_role, ask_fm_messages.content"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id, ask_fm_sessions.farmer_id AS ask_fm_sessions_farmer_id, ask_fm_sessions.status AS ask_fm_sessions_status, ask_fm_sessions.started_at AS ask_fm_sessions_started_at, ask_fm_sessions.last_activi"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at FROM farmers WHERE farmers.user_id = %(user_id_1)s::U"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+      }
+    ]
+  },
+  "warm": {
+    "latency_ms": 118.28,
+    "sql_queries": 30,
+    "db_time_ms": 39.97,
+    "payload_bytes": 6774,
+    "external_calls": {
+      "weather": 0,
+      "ai": 1
+    },
+    "sql_statements": [
+      {
+        "count": 11,
+        "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+      },
+      {
+        "count": 6,
+        "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+      },
+      {
+        "count": 5,
+        "statement": "SELECT count(*) AS count_1 FROM (SELECT crop_seasons.id AS crop_seasons_id FROM crop_seasons WHERE crop_seasons.farm_id = %(farm_id_1)s::UUID AND crop_seasons.status = %(status_1)s AND crop_seasons.is_active IS true) AS anon_1"
+      },
+      {
+        "count": 2,
+        "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+      },
+      {
+        "count": 2,
+        "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_messages.session_id AS ask_fm_messages_session_id, ask_fm_messages.id AS ask_fm_messages_id, ask_fm_messages.message_order AS ask_fm_messages_message_order, ask_fm_messages.role AS ask_fm_messages_role, ask_fm_messages.content"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id, ask_fm_sessions.farmer_id AS ask_fm_sessions_farmer_id, ask_fm_sessions.status AS ask_fm_sessions_status, ask_fm_sessions.started_at AS ask_fm_sessions_started_at, ask_fm_sessions.last_activi"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at FROM farmers WHERE farmers.user_id = %(user_id_1)s::U"
+      },
+      {
+        "count": 1,
+        "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+      }
+    ]
+  },
+  "cache": {
+    "cold": {
+      "latency_ms": 762.13,
+      "sql_queries": 30,
+      "db_time_ms": 143.34,
+      "payload_bytes": 6774,
+      "external_calls": {
+        "weather": 1,
+        "ai": 1
+      },
+      "sql_statements": [
+        {
+          "count": 11,
+          "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+        },
+        {
+          "count": 6,
+          "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+        },
+        {
+          "count": 5,
+          "statement": "SELECT count(*) AS count_1 FROM (SELECT crop_seasons.id AS crop_seasons_id FROM crop_seasons WHERE crop_seasons.farm_id = %(farm_id_1)s::UUID AND crop_seasons.status = %(status_1)s AND crop_seasons.is_active IS true) AS anon_1"
+        },
+        {
+          "count": 2,
+          "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+        },
+        {
+          "count": 2,
+          "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_messages.session_id AS ask_fm_messages_session_id, ask_fm_messages.id AS ask_fm_messages_id, ask_fm_messages.message_order AS ask_fm_messages_message_order, ask_fm_messages.role AS ask_fm_messages_role, ask_fm_messages.content"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id, ask_fm_sessions.farmer_id AS ask_fm_sessions_farmer_id, ask_fm_sessions.status AS ask_fm_sessions_status, ask_fm_sessions.started_at AS ask_fm_sessions_started_at, ask_fm_sessions.last_activi"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at FROM farmers WHERE farmers.user_id = %(user_id_1)s::U"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+        }
+      ]
+    },
+    "warm": {
+      "latency_ms": 118.28,
+      "sql_queries": 30,
+      "db_time_ms": 39.97,
+      "payload_bytes": 6774,
+      "external_calls": {
+        "weather": 0,
+        "ai": 1
+      },
+      "sql_statements": [
+        {
+          "count": 11,
+          "statement": "SELECT activities.id AS activities_id, activities.crop_season_id AS activities_crop_season_id, activities.stage_id AS activities_stage_id, activities.activity_type AS activities_activity_type, activities.title AS activities_title, activitie"
+        },
+        {
+          "count": 6,
+          "statement": "SELECT crop_seasons.id AS crop_seasons_id, crop_seasons.farm_id AS crop_seasons_farm_id, crop_seasons.client_request_id AS crop_seasons_client_request_id, crop_seasons.schedule_revision AS crop_seasons_schedule_revision, crop_seasons.crop_n"
+        },
+        {
+          "count": 5,
+          "statement": "SELECT count(*) AS count_1 FROM (SELECT crop_seasons.id AS crop_seasons_id FROM crop_seasons WHERE crop_seasons.farm_id = %(farm_id_1)s::UUID AND crop_seasons.status = %(status_1)s AND crop_seasons.is_active IS true) AS anon_1"
+        },
+        {
+          "count": 2,
+          "statement": "SELECT crop_stages.id AS crop_stages_id, crop_stages.crop_season_id AS crop_stages_crop_season_id, crop_stages.name AS crop_stages_name, crop_stages.description AS crop_stages_description, crop_stages.stage_order AS crop_stages_stage_order,"
+        },
+        {
+          "count": 2,
+          "statement": "SELECT farms.id AS farms_id, farms.farmer_id AS farms_farmer_id, farms.farm_name AS farms_farm_name, farms.state AS farms_state, farms.district AS farms_district, farms.mandal AS farms_mandal, farms.village AS farms_village, farms.latitude "
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_messages.session_id AS ask_fm_messages_session_id, ask_fm_messages.id AS ask_fm_messages_id, ask_fm_messages.message_order AS ask_fm_messages_message_order, ask_fm_messages.role AS ask_fm_messages_role, ask_fm_messages.content"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT ask_fm_sessions.id AS ask_fm_sessions_id, ask_fm_sessions.farmer_id AS ask_fm_sessions_farmer_id, ask_fm_sessions.status AS ask_fm_sessions_status, ask_fm_sessions.started_at AS ask_fm_sessions_started_at, ask_fm_sessions.last_activi"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT farmers.id, farmers.user_id, farmers.preferred_language, farmers.experience_years, farmers.profile_completion, farmers.onboarding_completed, farmers.created_at, farmers.updated_at FROM farmers WHERE farmers.user_id = %(user_id_1)s::U"
+        },
+        {
+          "count": 1,
+          "statement": "SELECT users.id, users.full_name, users.mobile, users.email, users.password_hash, users.is_active, users.is_email_verified, users.email_verified_at, users.password_changed_at, users.is_suspended, users.suspended_at, users.suspension_reason,"
+        }
+      ]
+    }
+  },
+  "levels": {
+    "1": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 10.37,
+      "latency_ms": {
+        "p50": 92.51,
+        "p95": 136.06,
+        "p99": 137.23,
+        "mean": 96.37
+      },
+      "sql_queries_per_request": {
+        "median": 30.0,
+        "min": 30,
+        "max": 30
+      },
+      "db_time_ms": {
+        "median": 33.43,
+        "p95": 47.68
+      },
+      "max_payload_bytes": 6774,
+      "pool": {
+        "current": 0,
+        "max": 1,
+        "checkouts": 36,
+        "checkins": 36
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "5": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 9.82,
+      "latency_ms": {
+        "p50": 402.15,
+        "p95": 1011.64,
+        "p99": 1017.6,
+        "mean": 489.06
+      },
+      "sql_queries_per_request": {
+        "median": 30.0,
+        "min": 30,
+        "max": 30
+      },
+      "db_time_ms": {
+        "median": 39.12,
+        "p95": 169.03
+      },
+      "max_payload_bytes": 6774,
+      "pool": {
+        "current": 0,
+        "max": 5,
+        "checkouts": 66,
+        "checkins": 66
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "10": {
+      "requests": 30,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 7.78,
+      "latency_ms": {
+        "p50": 1321.78,
+        "p95": 1675.14,
+        "p99": 1692.37,
+        "mean": 1210.26
+      },
+      "sql_queries_per_request": {
+        "median": 30.0,
+        "min": 30,
+        "max": 30
+      },
+      "db_time_ms": {
+        "median": 58.29,
+        "p95": 161.62
+      },
+      "max_payload_bytes": 6774,
+      "pool": {
+        "current": 0,
+        "max": 10,
+        "checkouts": 96,
+        "checkins": 96
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 30
+      }
+    },
+    "25": {
+      "requests": 75,
+      "errors": 0,
+      "error_rate": 0.0,
+      "throughput_req_s": 10.34,
+      "latency_ms": {
+        "p50": 2059.99,
+        "p95": 3670.78,
+        "p99": 3680.27,
+        "mean": 2287.62
+      },
+      "sql_queries_per_request": {
+        "median": 30,
+        "min": 30,
+        "max": 30
+      },
+      "db_time_ms": {
+        "median": 48.9,
+        "p95": 138.65
+      },
+      "max_payload_bytes": 6774,
+      "pool": {
+        "current": 0,
+        "max": 15,
+        "checkouts": 171,
+        "checkins": 171
+      },
+      "external_calls": {
+        "weather": 0,
+        "ai": 75
+      }
+    }
+  },
+  "pool": {
+    "current": 0,
+    "max": 15,
+    "checkouts": 171,
+    "checkins": 171
+  },
+  "memory_working_set_mb": {
+    "start": null,
+    "after_seed": null,
+    "end": null
+  },
+  "notes": [
+    "In-process ASGI benchmark (httpx ASGITransport), single uvicorn-equivalent worker.",
+    "Synchronous SQLAlchemy calls in async endpoints serialize on the event loop.",
+    "External weather/AI HTTP is mocked at the provider boundary; service logic, weather cache and SQL run for real.",
+    "Local benchmark numbers are not production capacity claims."
+  ]
+}

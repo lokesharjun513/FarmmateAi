@@ -4,6 +4,7 @@ class UserModel {
   final String mobile;
   final String email;
   final bool isActive;
+  final bool? isEmailVerified;
 
   UserModel({
     required this.id,
@@ -11,6 +12,7 @@ class UserModel {
     required this.mobile,
     required this.email,
     required this.isActive,
+    this.isEmailVerified,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -20,6 +22,7 @@ class UserModel {
       mobile: json['mobile']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       isActive: json['is_active'] == true,
+      isEmailVerified: json['is_email_verified'] == true,
     );
   }
 

@@ -1,5 +1,4 @@
-from datetime import date
-
+from app.core.timezone_utils import farm_today
 from app.modules.activity.repository import ActivityRepository
 from app.modules.advisor.schemas import DailyAdvisorResponse
 from app.modules.ai_engine.advisor_planner import AdvisorPlanner
@@ -67,16 +66,119 @@ class AdvisorService:
                 "No active crop season found."
             )
 
-        crop_age_days = max(
-            0,
-            (date.today() - crop.sowing_date).days,
-        )
+        # Farm-local calendar date; unresolved timezone means we cannot
+        # compute crop age or today's activities. Raise so the caller
+        # can surface actionable guidance.
+        today = farm_today(farm)
+        if today is None:
+            raise ValidationError(
+                "Farm timezone is not set. Please update the farm "
+                "location so daily advice can be computed.",
+            )
 
         activities = (
             self.activity_repository.get_today_activities(
                 crop.id,
-                date.today(),
+                today,
             )
+        )
+
+        return await self._generate_for_farm(
+            farm=farm,
+            crop=crop,
+            today=today,
+            activities=activities,
+            weather=None,
+        )
+
+    async def get_today_advice_prefetched(
+        self,
+        current_farmer: Farmer,
+        *,
+        farms: list | None = None,
+        active_crop: object | None = None,
+        today: object | None = None,
+        activities: list | None = None,
+        weather: object | None = None,
+    ) -> DailyAdvisorResponse:
+        """
+        Same advice generation using context the dashboard already
+        loaded. ``farms``, ``activities`` and ``weather`` fall back to
+        the normal lookup when ``None``. ``active_crop`` and ``today``
+        keep their original failure semantics (``None`` means no active
+        crop / unresolved farm timezone) so callers cannot bypass
+        validation.
+        """
+
+        if farms is None:
+            farms = self.farm_repository.get_all_by_farmer(
+                current_farmer.id,
+            )
+
+        if not farms:
+            raise ValidationError(
+                "Farmer has no farms."
+            )
+
+        farm = next(
+            (
+                farm
+                for farm in farms
+                if farm.is_primary
+            ),
+            farms[0],
+        )
+
+        if (
+            farm.latitude is None
+            or farm.longitude is None
+        ):
+            raise ValidationError(
+                "Farm location is required to generate daily advice."
+            )
+
+        crop = active_crop
+
+        if crop is None:
+            raise ValidationError(
+                "No active crop season found."
+            )
+
+        if today is None:
+            raise ValidationError(
+                "Farm timezone is not set. Please update the farm "
+                "location so daily advice can be computed.",
+            )
+
+        if activities is None:
+            activities = (
+                self.activity_repository.get_today_activities(
+                    crop.id,
+                    today,
+                )
+            )
+
+        return await self._generate_for_farm(
+            farm=farm,
+            crop=crop,
+            today=today,
+            activities=activities,
+            weather=weather,
+        )
+
+    async def _generate_for_farm(
+        self,
+        *,
+        farm,
+        crop,
+        today,
+        activities,
+        weather,
+    ) -> DailyAdvisorResponse:
+
+        crop_age_days = max(
+            0,
+            (today - crop.sowing_date).days,
         )
 
         location = ", ".join(
@@ -89,11 +191,12 @@ class AdvisorService:
             )
         )
 
-        weather = (await self.weather_service.get_current_weather(
-            latitude=farm.latitude,
-            longitude=farm.longitude,
-            location=location,
-        )).data
+        if weather is None:
+            weather = (await self.weather_service.get_current_weather(
+                latitude=farm.latitude,
+                longitude=farm.longitude,
+                location=location,
+            )).data
 
         context = AIContext(
             crop_name=crop.crop_name,

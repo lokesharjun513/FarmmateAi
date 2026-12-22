@@ -1,6 +1,8 @@
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from typing import Any
 
+from app.core.timezone_utils import farm_today
 from app.modules.activity.models import ActivityStatus
 from app.modules.activity.repository import ActivityRepository
 
@@ -24,12 +26,14 @@ from app.modules.dashboard.schemas import (
     DashboardStats,
     FarmCard,
     FarmerCard,
+    LandTotal,
     WeatherCard,
 )
 
 from app.modules.farm.repository import FarmRepository
 from app.modules.farmer.models import Farmer
 from app.modules.weather.service import WeatherService
+from app.modules.locations.timezone_resolver import resolve_timezone
 
 
 class DashboardService:
@@ -80,9 +84,20 @@ class DashboardService:
     # ========================================================
 
     @staticmethod
-    def get_greeting() -> str:
+    def get_greeting(timezone: str | None = None) -> str:
+        """
+        Greeting keyed off the user's geographical timezone when
+        known. Returns a neutral greeting when the timezone is
+        missing or invalid — never a server-local fallback.
+        """
 
-        hour = datetime.now().hour
+        if timezone is None:
+            return "Hello"
+
+        try:
+            hour = datetime.now(ZoneInfo(timezone)).hour
+        except Exception:
+            return "Hello"
 
         if hour < 12:
             return "Good Morning"
@@ -92,6 +107,29 @@ class DashboardService:
 
         return "Good Evening"
 
+    @staticmethod
+    def _resolve_request_timezone(
+        latitude: float | None,
+        longitude: float | None,
+        farm: Any,
+    ) -> str | None:
+        """
+        Decide which IANA timezone governs the dashboard greeting and
+        the user's local date.
+
+        Priority:
+          1. User GPS coordinates (when provided) → resolved tz.
+          2. None — the geographical timezone is unknown (the client
+             may fall back to a last-known GPS timezone or render a
+             neutral greeting; it must never substitute a farm or
+             device timezone).
+        """
+
+        if latitude is not None and longitude is not None:
+            return resolve_timezone(latitude, longitude)
+
+        return None
+
     # ========================================================
     # CROP AGE
     # ========================================================
@@ -99,10 +137,10 @@ class DashboardService:
     @staticmethod
     def calculate_crop_age(
         crop: CropSeason,
-        today: date,
+        today: date | None,
     ) -> int:
 
-        if crop.sowing_date is None:
+        if crop.sowing_date is None or today is None:
             return 0
 
         return max(
@@ -212,6 +250,74 @@ class DashboardService:
             )
         )
 
+    def _get_card_stages(
+        self,
+        crop: CropSeason,
+    ) -> tuple[CropStage | None, CropStage | None]:
+        """
+        Resolve the current and next stage for the crop summary card.
+
+        The real repository loads every stage for the crop in a single
+        query (stages per crop are few) and derives the same pair of
+        stages the two former per-stage queries returned. Test doubles
+        that only implement the legacy methods keep using them.
+        """
+
+        loader = getattr(
+            self.crop_stage_repository,
+            "get_all_by_crop_season",
+            None,
+        )
+
+        if callable(loader):
+            stages = loader(crop.id)
+
+            current_stage = next(
+                (
+                    stage
+                    for stage in stages
+                    if self._stage_status_value(stage) == "ACTIVE"
+                ),
+                None,
+            )
+
+            if current_stage is None:
+                next_stage = next(
+                    (
+                        stage
+                        for stage in stages
+                        if self._stage_status_value(stage) == "PENDING"
+                    ),
+                    None,
+                )
+            else:
+                next_stage = next(
+                    (
+                        stage
+                        for stage in stages
+                        if stage.stage_order > current_stage.stage_order
+                    ),
+                    None,
+                )
+
+            return current_stage, next_stage
+
+        current_stage = self._get_current_stage(crop)
+        next_stage = self._get_next_stage(
+            current_stage=current_stage,
+            crop=crop,
+        )
+        return current_stage, next_stage
+
+    @staticmethod
+    def _stage_status_value(stage: Any) -> str:
+        status = stage.status
+        return (
+            status.value
+            if hasattr(status, "value")
+            else str(status)
+        )
+
     # ========================================================
     # CROP CARD
     # ========================================================
@@ -238,13 +344,8 @@ class DashboardService:
             estimated_duration_days=estimated_duration_days,
         )
 
-        current_stage = self._get_current_stage(
+        current_stage, next_stage = self._get_card_stages(
             crop,
-        )
-
-        next_stage = self._get_next_stage(
-            current_stage=current_stage,
-            crop=crop,
         )
 
         return CropCard(
@@ -301,16 +402,22 @@ class DashboardService:
     # WEATHER
     # ========================================================
 
-    async def _get_weather(
+    async def _fetch_weather(
         self,
         farm: Any,
-    ) -> WeatherCard:
+    ) -> tuple[WeatherCard, Any | None]:
+        """
+        Fetch weather for the farm once and return both the dashboard
+        card and the raw weather data so the advisor can reuse the same
+        observation without a second weather lookup.
+        """
 
         unavailable = WeatherCard(
             temperature=0,
             humidity=0,
             condition="Unavailable",
             rain_probability=None,
+            wind_speed=None,
             is_available=False,
             location_label=(
                 f"{farm.village}, {farm.district}"
@@ -324,7 +431,7 @@ class DashboardService:
             farm.latitude is None
             or farm.longitude is None
         ):
-            return unavailable
+            return unavailable, None
 
         try:
 
@@ -353,16 +460,25 @@ class DashboardService:
                     if weather.rain_probability is not None
                     else None
                 ),
+                wind_speed=float(weather.wind_speed),
                 is_available=True,
                 location_label=weather.location,
                 provider_location=weather.provider_location,
                 last_updated=weather.last_updated,
                 has_coordinates=True,
-            )
+            ), weather
 
         except Exception:
 
-            return unavailable
+            return unavailable, None
+
+    async def _get_weather(
+        self,
+        farm: Any,
+    ) -> WeatherCard:
+
+        card, _ = await self._fetch_weather(farm)
+        return card
 
     # ========================================================
     # ADVISOR
@@ -371,16 +487,38 @@ class DashboardService:
     async def _get_advisor(
         self,
         current_farmer: Farmer,
+        *,
+        farms: list[Any] | None = None,
+        active_crop: Any = None,
+        today: date | None = None,
+        activities: list[Any] | None = None,
+        weather: Any = None,
     ) -> AdvisorCard:
 
         try:
 
-            advisor = (
-                await self.advisor_service
-                .get_today_advice(
-                    current_farmer,
-                )
+            prefetched = getattr(
+                self.advisor_service,
+                "get_today_advice_prefetched",
+                None,
             )
+
+            if callable(prefetched) and farms is not None:
+                advisor = await prefetched(
+                    current_farmer,
+                    farms=farms,
+                    active_crop=active_crop,
+                    today=today,
+                    activities=activities,
+                    weather=weather,
+                )
+            else:
+                advisor = (
+                    await self.advisor_service
+                    .get_today_advice(
+                        current_farmer,
+                    )
+                )
 
             return AdvisorCard(
                 summary=advisor.summary,
@@ -441,6 +579,9 @@ class DashboardService:
     def _activity_to_card(
         cls,
         activity: Any,
+        *,
+        farm_id: str | None = None,
+        farm_name: str | None = None,
     ) -> ActivityItem:
 
         activity_type = activity.activity_type
@@ -490,6 +631,9 @@ class DashboardService:
                 if activity.source is not None
                 else None
             ),
+
+            farm_id=farm_id,
+            farm_name=farm_name,
         )
 
     # ========================================================
@@ -598,6 +742,241 @@ class DashboardService:
             ),
         )
 
+    @classmethod
+    def _build_stats_from_counts(
+        cls,
+        status_counts: dict[ActivityStatus, int],
+        today_activities: list[Any],
+    ) -> DashboardStats:
+
+        def count_all(status: ActivityStatus) -> int:
+            return int(status_counts.get(status, 0))
+
+        def count_today(status: ActivityStatus) -> int:
+            return sum(
+                1
+                for activity in today_activities
+                if activity.status == status
+            )
+
+        return DashboardStats(
+            total_tasks=sum(
+                int(value) for value in status_counts.values()
+            ),
+            pending_tasks=count_all(ActivityStatus.PENDING),
+            in_progress_tasks=count_all(
+                ActivityStatus.IN_PROGRESS
+            ),
+            completed_tasks=count_all(ActivityStatus.COMPLETED),
+            skipped_tasks=count_all(ActivityStatus.SKIPPED),
+            today_tasks=len(today_activities),
+            today_completed_tasks=count_today(
+                ActivityStatus.COMPLETED
+            ),
+            today_pending_tasks=count_today(
+                ActivityStatus.PENDING
+            ),
+            today_in_progress_tasks=count_today(
+                ActivityStatus.IN_PROGRESS
+            ),
+        )
+
+    # ========================================================
+    # LAND TOTALS (mixed units are kept separate)
+    # ========================================================
+
+    @staticmethod
+    def _land_totals(
+        farms: list[Any],
+    ) -> list[LandTotal]:
+
+        totals: dict[str, float] = {}
+
+        for farm in farms:
+
+            area = float(farm.land_area or 0)
+
+            if area <= 0:
+                continue
+
+            unit = (farm.land_unit or "Acres").strip()
+            key = unit.lower()
+
+            if key in ("acres", "acre"):
+                label = "Acres"
+            elif key in ("hectares", "hectare"):
+                label = "Hectares"
+            else:
+                label = unit or "Unknown"
+
+            totals[label] = totals.get(label, 0.0) + area
+
+        order = {"Acres": 0, "Hectares": 1}
+
+        return [
+            LandTotal(unit=unit, total_area=round(total, 4))
+            for unit, total in sorted(
+                totals.items(),
+                key=lambda item: (order.get(item[0], 9), item[0]),
+            )
+        ]
+
+    # ========================================================
+    # MULTI-FARM ACTIVITIES
+    # ========================================================
+
+    def _collect_farm_activity(
+        self,
+        farms: list[Any],
+        today_by_farm: dict[Any, date | None],
+        *,
+        active_by_farm: dict[Any, Any] | None = None,
+    ) -> tuple[
+        list[ActivityItem],
+        DashboardStats,
+        list[tuple[Any, Any]],
+        dict[Any, list[Any]],
+    ]:
+
+        active_crops: list[tuple[Any, Any]] = []
+
+        today_pairs: list[tuple[Any, Any]] = []
+        all_activities: list[Any] = []
+        today_by_crop: dict[Any, list[Any]] = {}
+
+        batch_today = getattr(
+            self.activity_repository,
+            "get_today_activities_by_crops",
+            None,
+        )
+        batch_status_counts = getattr(
+            self.activity_repository,
+            "count_by_status_for_crop_seasons",
+            None,
+        )
+        use_batch = callable(batch_today) and callable(
+            batch_status_counts
+        )
+
+        if use_batch:
+            crop_dates: dict[Any, date] = {}
+            eligible: list[tuple[Any, Any]] = []
+
+            for farm in farms:
+
+                crop = (
+                    active_by_farm.get(farm.id)
+                    if active_by_farm is not None
+                    else self.crop_repository.get_active_by_farm(
+                        farm.id
+                    )
+                )
+
+                if crop is None:
+                    continue
+
+                active_crops.append((farm, crop))
+
+                today = today_by_farm.get(farm.id)
+
+                if today is None:
+                    continue
+
+                crop_dates[crop.id] = today
+                eligible.append((farm, crop))
+
+            grouped_today = (
+                batch_today(crop_dates) if crop_dates else {}
+            )
+
+            for farm, crop in eligible:
+                activities = list(
+                    grouped_today.get(crop.id, [])
+                )
+                today_by_crop[crop.id] = activities
+                for activity in activities:
+                    today_pairs.append((activity, farm))
+
+            status_counts = (
+                batch_status_counts(
+                    [crop.id for _, crop in eligible]
+                )
+                if eligible
+                else {}
+            )
+
+        else:
+
+            for farm in farms:
+
+                crop = (
+                    active_by_farm.get(farm.id)
+                    if active_by_farm is not None
+                    else self.crop_repository.get_active_by_farm(
+                        farm.id
+                    )
+                )
+
+                if crop is None:
+                    continue
+
+                active_crops.append((farm, crop))
+
+                today = today_by_farm.get(farm.id)
+
+                if today is None:
+                    continue
+
+                activities = list(
+                    self.activity_repository.get_today_activities(
+                        crop.id,
+                        today,
+                    )
+                )
+                today_by_crop[crop.id] = activities
+
+                for activity in activities:
+                    today_pairs.append((activity, farm))
+
+                all_activities.extend(
+                    self.activity_repository.get_all_by_crop_season(
+                        crop.id
+                    )
+                )
+
+            status_counts = None
+
+        farm_by_activity = {
+            activity.id: farm
+            for activity, farm in today_pairs
+        }
+
+        sorted_today = self._sort_activities(
+            [activity for activity, _ in today_pairs]
+        )
+
+        cards = [
+            self._activity_to_card(
+                activity,
+                farm_id=str(farm_by_activity[activity.id].id),
+                farm_name=farm_by_activity[activity.id].farm_name,
+            )
+            for activity in sorted_today
+        ]
+
+        if use_batch:
+            stats = self._build_stats_from_counts(
+                status_counts=status_counts or {},
+                today_activities=sorted_today,
+            )
+        else:
+            stats = self._build_stats(
+                all_activities=all_activities,
+                today_activities=sorted_today,
+            )
+
+        return cards, stats, active_crops, today_by_crop
+
     # ========================================================
     # MAIN DASHBOARD
     # ========================================================
@@ -605,9 +984,10 @@ class DashboardService:
     async def get_dashboard(
         self,
         current_farmer: Farmer,
+        *,
+        latitude: float | None = None,
+        longitude: float | None = None,
     ) -> DashboardResponse:
-
-        today = date.today()
 
         # ----------------------------------------------------
         # FARM
@@ -627,6 +1007,50 @@ class DashboardService:
                 if item.is_primary
             ),
             farms[0] if farms else None,
+        )
+
+        # Farm-local calendar dates (one per farm). None when a farm's
+        # timezone is unresolved. Never silently uses the server date.
+        today_by_farm: dict[Any, date | None] = {
+            item.id: farm_today(item) for item in farms
+        }
+
+        # Batch active-crop lookup (one query for all farms). When the
+        # repository does not expose the batch method (test doubles),
+        # fall back to the legacy per-farm calls below.
+        active_by_farm: dict[Any, Any] | None = None
+        prefetched_active_count: int | None = None
+
+        batch_active = getattr(
+            self.crop_repository,
+            "get_all_active_by_farm_ids",
+            None,
+        )
+
+        if callable(batch_active):
+            active_rows = (
+                batch_active([item.id for item in farms])
+                if farms
+                else []
+            )
+            active_by_farm = {}
+            for row in active_rows:
+                active_by_farm.setdefault(row.farm_id, row)
+            prefetched_active_count = len(active_rows)
+
+        # ----------------------------------------------------
+        # EFFECTIVE TIMEZONE
+        #
+        # The user's GPS coordinates are the only source for the
+        # geographical timezone. None means the greeting is neutral
+        # and the client renders no date (never a farm/device
+        # timezone substitution).
+        # ----------------------------------------------------
+
+        effective_timezone = self._resolve_request_timezone(
+            latitude,
+            longitude,
+            farm,
         )
 
         # ----------------------------------------------------
@@ -675,14 +1099,25 @@ class DashboardService:
         # ASK FARMATE
         # ----------------------------------------------------
 
-        session = (
-            self.session_repository
-            .get_active_session(
-                current_farmer.id,
-            )
+        has_active_session = getattr(
+            self.session_repository,
+            "has_active_session",
+            None,
         )
 
-        if session is not None:
+        if callable(has_active_session):
+            session_active = bool(
+                has_active_session(current_farmer.id)
+            )
+        else:
+            session_active = (
+                self.session_repository.get_active_session(
+                    current_farmer.id,
+                )
+                is not None
+            )
+
+        if session_active:
 
             ask_fm_card = AskFMCard(
                 active_session=True,
@@ -695,7 +1130,8 @@ class DashboardService:
         if farm is None:
 
             return DashboardResponse(
-                greeting=self.get_greeting(),
+                greeting=self.get_greeting(effective_timezone),
+            timezone=effective_timezone,
 
                 farmer=FarmerCard(
                     id=str(
@@ -714,6 +1150,10 @@ class DashboardService:
 
                 farm=None,
 
+                farm_count=0,
+                land_totals=[],
+                active_crop_count=0,
+
                 active_crop=None,
 
                 weather=weather_card,
@@ -731,75 +1171,108 @@ class DashboardService:
         # WEATHER
         # ----------------------------------------------------
 
-        weather_card = await self._get_weather(
+        weather_card, weather_data = await self._fetch_weather(
             farm,
         )
 
         # ----------------------------------------------------
-        # ACTIVE CROP
+        # MULTI-FARM ACTIVITIES + ACTIVE CROPS
         # ----------------------------------------------------
 
-        crop = (
-            self.crop_repository
-            .get_active_by_farm(
-                farm.id,
-            )
+        (
+            activities_card,
+            stats,
+            active_crops,
+            today_by_crop,
+        ) = self._collect_farm_activity(
+            farms,
+            today_by_farm,
+            active_by_farm=active_by_farm,
         )
 
-        if crop is not None:
+        if prefetched_active_count is not None:
+            active_crop_count = prefetched_active_count
+        else:
+            active_crop_count = len(active_crops)
 
-            active_crop = self._build_crop_card(
-                crop,
-                today,
+            # Count every active season when the repository supports it
+            # (a farm may have more than one active season).
+            count_active = getattr(
+                self.crop_repository,
+                "count_active_by_farm",
+                None,
             )
 
-            # ------------------------------------------------
-            # TODAY'S ACTIVITIES
-            # ------------------------------------------------
-
-            today_activities = (
-                self.activity_repository
-                .get_today_activities(
-                    crop.id,
-                    today,
+            if count_active is not None:
+                active_crop_count = sum(
+                    count_active(item.id) for item in farms
                 )
+
+        # Prefer the primary farm's active crop for the summary card;
+        # otherwise show the first farm with an active crop. Only build
+        # the card when the farm's local date is known (never fabricate
+        # crop age or progress).
+        ordered_farms = (
+            [farm] + [item for item in farms if item is not farm]
+            if farm is not None
+            else farms
+        )
+
+        for candidate in ordered_farms:
+
+            match = next(
+                (
+                    (item_farm, item_crop)
+                    for item_farm, item_crop in active_crops
+                    if item_farm.id == candidate.id
+                ),
+                None,
             )
 
-            today_activities = (
-                self._sort_activities(
-                    today_activities,
+            if match is None:
+                continue
+
+            candidate_today = today_by_farm.get(candidate.id)
+
+            if candidate_today is not None:
+                active_crop = self._build_crop_card(
+                    match[1],
+                    candidate_today,
                 )
-            )
 
-            activities_card = [
-                self._activity_to_card(
-                    activity,
+            break
+
+        # ------------------------------------------------
+        # AI ADVISOR
+        # ------------------------------------------------
+
+        if active_crops:
+
+            if active_by_farm is not None:
+                advisor_crop = active_by_farm.get(farm.id)
+            else:
+                advisor_crop = next(
+                    (
+                        item_crop
+                        for item_farm, item_crop in active_crops
+                        if item_farm.id == farm.id
+                    ),
+                    None,
                 )
-                for activity in today_activities
-            ]
 
-            # ------------------------------------------------
-            # ALL ACTIVITIES
-            # ------------------------------------------------
-
-            all_activities = (
-                self.activity_repository
-                .get_all_by_crop_season(
-                    crop.id,
-                )
+            advisor_activities = (
+                today_by_crop.get(advisor_crop.id)
+                if advisor_crop is not None
+                else None
             )
-
-            stats = self._build_stats(
-                all_activities=all_activities,
-                today_activities=today_activities,
-            )
-
-            # ------------------------------------------------
-            # AI ADVISOR
-            # ------------------------------------------------
 
             advisor_card = await self._get_advisor(
                 current_farmer,
+                farms=farms,
+                active_crop=advisor_crop,
+                today=today_by_farm.get(farm.id),
+                activities=advisor_activities,
+                weather=weather_data,
             )
 
         # ----------------------------------------------------
@@ -808,7 +1281,8 @@ class DashboardService:
 
         return DashboardResponse(
 
-            greeting=self.get_greeting(),
+            greeting=self.get_greeting(effective_timezone),
+            timezone=effective_timezone,
 
             farmer=FarmerCard(
                 id=str(
@@ -848,6 +1322,9 @@ class DashboardService:
                     else None
                 ),
 
+                # Farm-local timezone for the client's date rendering.
+                timezone=farm.timezone,
+
                 soil_type=farm.soil_type,
 
                 water_source=farm.water_source,
@@ -864,6 +1341,10 @@ class DashboardService:
 
                 land_unit=farm.land_unit,
             ),
+
+            farm_count=len(farms),
+            land_totals=self._land_totals(farms),
+            active_crop_count=active_crop_count,
 
             active_crop=active_crop,
 

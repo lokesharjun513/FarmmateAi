@@ -60,6 +60,7 @@ class MockWeatherService:
         latitude: float,
         longitude: float,
         location: str | None = None,
+        bypass_cache: bool = False,
     ):
 
         return WeatherResult(

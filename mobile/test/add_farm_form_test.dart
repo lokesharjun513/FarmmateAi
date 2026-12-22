@@ -9,6 +9,7 @@ import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/dashboard/data/models/dashboard_model.dart';
 import 'package:mobile/features/dashboard/data/repositories/dashboard_repository.dart';
 import 'package:mobile/features/dashboard/providers/dashboard_provider.dart';
+import 'package:mobile/core/location/location_service.dart' as core_location;
 import 'package:mobile/features/farm/data/farm_repository.dart';
 import 'package:mobile/features/farm/data/models/farm_model.dart';
 import 'package:mobile/features/farm/presentation/screens/add_farm_screen.dart';
@@ -54,7 +55,11 @@ class FakeDashboardRepository extends DashboardRepository {
   int calls = 0;
 
   @override
-  Future<DashboardModel> getDashboard() async {
+  Future<DashboardModel> getDashboard({
+    bool forceRefresh = false,
+    double? latitude,
+    double? longitude,
+  }) async {
     calls++;
     return dashboard;
   }
@@ -102,7 +107,7 @@ class FakeOnboardingAuthProvider extends ChangeNotifier
 
   @override
   Future<Map<String, dynamic>> forgotPassword({
-    required String email,
+    required String identifier,
   }) async {
     return {'status': 'success'};
   }
@@ -124,9 +129,7 @@ class FakeOnboardingAuthProvider extends ChangeNotifier
   }
 
   @override
-  Future<Map<String, dynamic>> resendResetOtp({
-    required String email,
-  }) async {
+  Future<Map<String, dynamic>> resendResetOtp({required String email}) async {
     return {'status': 'success'};
   }
 
@@ -135,6 +138,54 @@ class FakeOnboardingAuthProvider extends ChangeNotifier
 
   @override
   String resendCooldownText(String email) => '';
+
+  @override
+  bool get verificationRequired => false;
+
+  @override
+  String? get maskedEmailFromLogin => null;
+
+  @override
+  RegistrationDraft? get registrationDraft => null;
+
+  @override
+  String? get registrationDeliveryStatus => null;
+
+  @override
+  String? get registrationMaskedEmail => null;
+
+  @override
+  void saveRegistrationDraft({
+    required String fullName,
+    required String mobile,
+    required String email,
+    required String password,
+  }) {}
+
+  @override
+  void requestRegistrationEmailEdit() {}
+
+  @override
+  void clearRegistrationDraft() {}
+
+  @override
+  bool canResendEmailOtp(String email) => true;
+
+  @override
+  String resendEmailOtpCooldownText(String email) => '';
+
+  @override
+  Future<Map<String, dynamic>> verifyEmailOtp({
+    required String email,
+    required String otp,
+  }) async {
+    return {'status': 'success'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> resendEmailOtp({required String email}) async {
+    return {'status': 'success'};
+  }
 
   @override
   Future<bool> login({
@@ -175,12 +226,14 @@ class FakeFarmerRepository extends FarmerRepository {
   int updateCalls = 0;
 
   @override
-  Future<FarmerProfileModel?> getProfile() async => null;
+  Future<FarmerProfileModel?> getProfile({bool forceRefresh = false}) async =>
+      null;
 
   @override
   Future<FarmerProfileModel> createProfile({
     required String preferredLanguage,
     required int experienceYears,
+    bool completeOnboarding = false,
   }) async {
     createCalls++;
     return FarmerProfileModel(
@@ -188,8 +241,8 @@ class FakeFarmerRepository extends FarmerRepository {
       userId: 'user-1',
       preferredLanguage: preferredLanguage,
       experienceYears: experienceYears,
-      profileCompletion: 60,
-      onboardingCompleted: false,
+      profileCompletion: completeOnboarding ? 100 : 60,
+      onboardingCompleted: completeOnboarding,
     );
   }
 
@@ -197,11 +250,13 @@ class FakeFarmerRepository extends FarmerRepository {
   Future<FarmerProfileModel> updateProfile({
     required String preferredLanguage,
     required int experienceYears,
+    bool completeOnboarding = false,
   }) async {
     updateCalls++;
     return createProfile(
       preferredLanguage: preferredLanguage,
       experienceYears: experienceYears,
+      completeOnboarding: completeOnboarding,
     );
   }
 }
@@ -628,6 +683,184 @@ void main() {
     expect(find.text('North Field'), findsOneWidget);
   });
 
+  testWidgets(
+    'backing out of the onboarding farm form returns to farm choice',
+    (tester) async {
+      setPhoneSize(tester);
+
+      final farmRepository = FakeFarmRepository();
+      final farmerRepository = FakeFarmerRepository();
+      final authProvider = FakeOnboardingAuthProvider();
+
+      final router = GoRouter(
+        initialLocation: '/onboarding',
+        routes: [
+          GoRoute(
+            path: '/onboarding',
+            builder: (_, _) => PostLoginOnboardingScreen(
+              locationService: const FakeLocationService(),
+              farmerRepository: farmerRepository,
+              farmRepository: farmRepository,
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, _) => const Scaffold(body: Text('Dashboard')),
+          ),
+        ],
+      );
+
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: authProvider,
+          child: MaterialApp.router(
+            theme: AppTheme.lightTheme,
+            routerConfig: router,
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('English'));
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('1–3 years'));
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add My Farm'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('farm_name_field')), findsOneWidget);
+
+      // The form is embedded in the onboarding route, so system back must
+      // not pop the route and leave an empty navigator.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        '/onboarding',
+      );
+      expect(find.byKey(const Key('farm_name_field')), findsNothing);
+      expect(find.text('Personalized AI guidance'), findsOneWidget);
+
+      // Back from earlier onboarding steps walks back through the steps and
+      // never leaves the onboarding route.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1–3 years'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('English'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        '/onboarding',
+      );
+      expect(find.text('English'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'backing out of a dirty onboarding farm form asks before returning',
+    (tester) async {
+      setPhoneSize(tester);
+
+      final farmRepository = FakeFarmRepository();
+      final farmerRepository = FakeFarmerRepository();
+      final authProvider = FakeOnboardingAuthProvider();
+
+      final router = GoRouter(
+        initialLocation: '/onboarding',
+        routes: [
+          GoRoute(
+            path: '/onboarding',
+            builder: (_, _) => PostLoginOnboardingScreen(
+              locationService: const FakeLocationService(),
+              farmerRepository: farmerRepository,
+              farmRepository: farmRepository,
+            ),
+          ),
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, _) => const Scaffold(body: Text('Dashboard')),
+          ),
+        ],
+      );
+
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: authProvider,
+          child: MaterialApp.router(
+            theme: AppTheme.lightTheme,
+            routerConfig: router,
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('English'));
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('1–3 years'));
+      await tester.pump();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add My Farm'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('farm_name_field')),
+        'North Field',
+      );
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Discard farm details?'), findsOneWidget);
+      expect(find.byKey(const Key('farm_name_field')), findsOneWidget);
+
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('farm_name_field')), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(
+        router.routerDelegate.currentConfiguration.uri.path,
+        '/onboarding',
+      );
+      expect(find.byKey(const Key('farm_name_field')), findsNothing);
+      expect(find.text('Personalized AI guidance'), findsOneWidget);
+    },
+  );
+
   test('farm create input sends required fields and primary flag', () {
     const input = FarmCreateInput(
       farmName: ' North Field ',
@@ -656,5 +889,194 @@ void main() {
     expect(payload['longitude'], 79.9944);
     expect(payload['is_primary'], isTrue);
     expect(payload.containsKey('water_source'), isFalse);
+  });
+
+  test(
+    'farm create input includes pin_code when set and omits it when empty',
+    () {
+      const withPin = FarmCreateInput(
+        farmName: 'North Field',
+        state: 'Andhra Pradesh',
+        district: 'Nellore',
+        mandal: 'Kavali',
+        village: 'Ramapuram',
+        pinCode: ' 524308 ',
+        latitude: 14.9167,
+        longitude: 79.9944,
+        landArea: 2.5,
+      );
+
+      final payload = withPin.toJson();
+
+      expect(payload['pin_code'], '524308');
+
+      const withoutPin = FarmCreateInput(
+        farmName: 'North Field',
+        state: 'Andhra Pradesh',
+        district: 'Nellore',
+        mandal: 'Kavali',
+        village: 'Ramapuram',
+        pinCode: '',
+        latitude: 14.9167,
+        longitude: 79.9944,
+        landArea: 2.5,
+      );
+
+      expect(withoutPin.toJson().containsKey('pin_code'), isFalse);
+    },
+  );
+
+  testWidgets('initial location pin code flows into the create input', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final repository = FakeFarmRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AddFarmForm(
+            repository: repository,
+            onContinue: (_) {},
+            initialLocation: const core_location.FarmLocationData(
+              latitude: 14.9167,
+              longitude: 79.9944,
+              state: 'Andhra Pradesh',
+              district: 'Nellore',
+              mandal: 'Kavali',
+              village: 'Ramapuram',
+              pinCode: '524308',
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await fillRequiredFields(tester);
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.createCalls, 1);
+    expect(repository.lastInput!.pinCode, '524308');
+    expect(repository.lastInput!.village, 'Ramapuram');
+  });
+
+  testWidgets('existing farm without a pin sends no pin_code', (tester) async {
+    setPhoneSize(tester);
+
+    final repository = FakeFarmRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AddFarmForm(
+            repository: repository,
+            onContinue: (_) {},
+            initialLocation: const core_location.FarmLocationData(
+              latitude: 14.9167,
+              longitude: 79.9944,
+              state: 'Andhra Pradesh',
+              district: 'Nellore',
+              mandal: 'Kavali',
+              village: 'Ramapuram',
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await fillRequiredFields(tester);
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.createCalls, 1);
+    expect(repository.lastInput!.pinCode, isNull);
+  });
+
+  testWidgets('rejects a non-finite land area', (tester) async {
+    setPhoneSize(tester);
+
+    final repository = FakeFarmRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AddFarmForm(repository: repository, onContinue: (_) {}),
+        ),
+      ),
+    );
+
+    await fillRequiredFields(tester);
+    await tester.enterText(
+      find.byKey(const Key('farm_land_area_field')),
+      'NaN',
+    );
+
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a land area greater than 0'), findsOneWidget);
+    expect(repository.createCalls, 0);
+  });
+
+  testWidgets('rejects an invalid PIN code', (tester) async {
+    setPhoneSize(tester);
+
+    final repository = FakeFarmRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AddFarmForm(repository: repository, onContinue: (_) {}),
+        ),
+      ),
+    );
+
+    await fillRequiredFields(tester);
+    await tester.enterText(
+      find.byKey(const Key('farm_pin_code_field')),
+      '012345',
+    );
+
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('PIN code must be exactly six digits and not start with 0'),
+      findsOneWidget,
+    );
+    expect(repository.createCalls, 0);
+  });
+
+  testWidgets('retry reuses the same idempotency key', (tester) async {
+    setPhoneSize(tester);
+
+    final repository = FakeFarmRepository(error: Exception('network down'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AddFarmForm(repository: repository, onContinue: (_) {}),
+        ),
+      ),
+    );
+
+    await fillRequiredFields(tester);
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.createCalls, 1);
+
+    final firstRequestId = repository.lastInput!.clientRequestId;
+    expect(firstRequestId, isNotNull);
+
+    repository.error = null;
+
+    await tapSubmit(tester);
+    await tester.pumpAndSettle();
+
+    expect(repository.createCalls, 2);
+    expect(repository.lastInput!.clientRequestId, firstRequestId);
   });
 }

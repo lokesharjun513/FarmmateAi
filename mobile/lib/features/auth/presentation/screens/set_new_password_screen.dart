@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../data/auth_error_mapper.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -12,17 +16,24 @@ class SetNewPasswordScreen extends StatefulWidget {
     this.resetToken = '',
     this.expiresAt = '',
     this.email = '',
+    this.now = DateTime.now,
   });
 
   final String resetToken;
   final String expiresAt;
   final String email;
 
+  /// Clock used to evaluate the reset-session expiry.
+  ///
+  /// Defaults to [DateTime.now]; tests inject a deterministic clock.
+  final DateTime Function() now;
+
   @override
   State<SetNewPasswordScreen> createState() => _SetNewPasswordScreenState();
 }
 
-class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
+class _SetNewPasswordScreenState extends State<SetNewPasswordScreen>
+    with WidgetsBindingObserver {
   final _formKey = GlobalKey<FormState>();
   final _newPasswordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
@@ -34,15 +45,120 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
 
+  DateTime? _expiresAtUtc;
+  Timer? _expiryTimer;
+  int _remainingSeconds = 0;
+  bool _sessionExpired = true;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initializeExpiry();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_reduceMotion) {
         // Animation started via didChangeDependencies
       }
     });
+  }
+
+  void _initializeExpiry() {
+    final raw = widget.expiresAt.trim();
+    final parsed = raw.isEmpty ? null : DateTime.tryParse(raw);
+    if (parsed == null) {
+      _expiresAtUtc = null;
+      _remainingSeconds = 0;
+      _sessionExpired = true;
+      return;
+    }
+
+    _expiresAtUtc = parsed.toUtc();
+    _syncExpiry(notify: false);
+    if (!_sessionExpired) {
+      _expiryTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _onExpiryTick(),
+      );
+    }
+  }
+
+  void _onExpiryTick() {
+    if (!mounted) return;
+    if (_sessionExpired || _remainingSeconds <= 0) {
+      _expiryTimer?.cancel();
+      _expiryTimer = null;
+      setState(() {
+        _remainingSeconds = 0;
+        _sessionExpired = true;
+      });
+      return;
+    }
+
+    final next = _remainingSeconds - 1;
+    final expired = next <= 0;
+    if (expired) {
+      _expiryTimer?.cancel();
+      _expiryTimer = null;
+    }
+    setState(() {
+      _remainingSeconds = next;
+      _sessionExpired = expired;
+    });
+  }
+
+  void _syncExpiry({bool notify = true}) {
+    final expiry = _expiresAtUtc;
+    if (expiry == null) {
+      _remainingSeconds = 0;
+      _sessionExpired = true;
+      if (notify && mounted) setState(() {});
+      return;
+    }
+
+    final remainingMs = expiry.difference(widget.now().toUtc()).inMilliseconds;
+    final remaining = remainingMs <= 0 ? 0 : (remainingMs / 1000).ceil();
+    final expired = remaining <= 0;
+
+    if (expired && _expiryTimer != null) {
+      _expiryTimer!.cancel();
+      _expiryTimer = null;
+    }
+
+    if (!notify) {
+      _remainingSeconds = remaining;
+      _sessionExpired = expired;
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _remainingSeconds = remaining;
+      _sessionExpired = expired;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    _syncExpiry();
+    if (!_sessionExpired && _expiryTimer == null) {
+      _expiryTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _onExpiryTick(),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiryTimer?.cancel();
+    _newPasswordController.dispose();
+    _confirmPasswordController.dispose();
+    _passwordFocusNode.dispose();
+    _confirmPasswordFocusNode.dispose();
+    super.dispose();
   }
 
   @override
@@ -58,19 +174,18 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
     _reduceMotion = reduceMotion;
   }
 
-  @override
-  void dispose() {
-    _newPasswordController.dispose();
-    _confirmPasswordController.dispose();
-    _passwordFocusNode.dispose();
-    _confirmPasswordFocusNode.dispose();
-    super.dispose();
-  }
-
   // ─── Actions ─────────────────────────────────────────────────────────
 
   Future<void> _handleResetPassword() async {
+    final l10n = context.l10n;
+
     if (_isSubmitting) {
+      return;
+    }
+
+    if (_sessionExpired || _expiresAtUtc == null) {
+      _syncExpiry();
+      _showError(l10n.t('setPasswordExpiredMessage'));
       return;
     }
 
@@ -99,14 +214,20 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
         // Failed reset - show error
         if (!mounted) return;
         _showError(
-          result['message'] ??
-              result['detail'] ??
-              'Failed to reset password. Please try again.',
+          AuthErrorMapper.messageForResult(
+            result,
+            unknownMessage: l10n.t('setPasswordFailed'),
+          ),
         );
       }
     } catch (e) {
       if (!mounted) return;
-      _showError('Failed to reset password. Please try again.');
+      _showError(
+        AuthErrorMapper.messageFor(
+          e,
+          unknownMessage: l10n.t('setPasswordFailed'),
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -116,13 +237,24 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
     }
   }
 
+  void _restartReset() {
+    final authProvider = context.read<AuthProvider>();
+    authProvider.clearError();
+    final email = widget.email.trim();
+    context.go(
+      '/forgot-password',
+      extra: email.isEmpty ? null : {'email': email},
+    );
+  }
+
   void _showError(String message) {
     if (!mounted) return;
+    final colors = context.colors;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(message, style: const TextStyle(color: Colors.white)),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: Colors.red[200],
+        backgroundColor: colors.critical,
       ),
     );
   }
@@ -133,162 +265,166 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final isLoading = _isSubmitting || authProvider.isLoading;
-    final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
 
     return AuthScaffold(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // ── Logo ──
-            const SizedBox(height: 48),
-            Stack(
-              children: [
-                const Center(child: AuthBrandMark(size: 68)),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  child: IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new),
-                    onPressed: () => context.go('/verify-otp', extra: {'email': widget.email}),
-                  ),
-                ),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthHeader(
+            onBack: () =>
+                context.go('/verify-otp', extra: {'email': widget.email}),
+          ),
+
+          const SizedBox(height: FarmMateMetrics.s6),
+
+          // Heading
+          Center(child: AuthTitle(l10n.t('setPasswordTitle'), center: true)),
+
+          const SizedBox(height: FarmMateMetrics.s2),
+
+          // Subtitle
+          Center(
+            child: AuthSubtitle(
+              l10n.t('setPasswordSubtitle'),
+              center: true,
+              maxWidth: 300,
             ),
+          ),
 
-            const SizedBox(height: 20),
+          const SizedBox(height: FarmMateMetrics.s7),
 
-            // ── FarmMate AI brand text ──
-            Center(
-              child: Text(
-                'FarmMate AI',
-                style: textTheme.titleMedium?.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
+          // Form card
+          AuthCard(
+            child: AutofillGroup(
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Reset token expiry notice
+                    _buildExpiryNotice(l10n),
 
-            const SizedBox(height: 36),
+                    const SizedBox(height: FarmMateMetrics.s6),
 
-            // ── Heading ──
-            Center(
-              child: Text(
-                'Set New Password',
-                style: textTheme.headlineLarge?.copyWith(
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.8,
-                ),
-              ),
-            ),
+                    // New password field
+                    _buildNewPasswordField(authProvider, isLoading),
 
-            const SizedBox(height: 8),
+                    const SizedBox(height: FarmMateMetrics.s4),
 
-            // ── Subtitle ──
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 300),
-                child: Text(
-                  'Enter your new password below. The password must be at least 8 characters.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                    height: 1.45,
-                  ),
+                    // Confirm password field
+                    _buildConfirmPasswordField(authProvider, isLoading),
+                  ],
                 ),
               ),
             ),
+          ),
 
-            const SizedBox(height: 32),
+          const SizedBox(height: FarmMateMetrics.s6),
 
-            // ── Form card ──
-            AuthCard(
-              child: AutofillGroup(
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Reset token expiry notice
-                      _buildExpiryNotice(),
+          // Change Password button
+          AuthPrimaryButton(
+            label: l10n.t('setPasswordChange'),
+            loadingLabel: l10n.t('setPasswordUpdating'),
+            isLoading: isLoading,
+            onPressed: _sessionExpired ? null : _handleResetPassword,
+          ),
 
-                      const SizedBox(height: 24),
+          const SizedBox(height: FarmMateMetrics.s5),
 
-                      // New password field
-                      _buildNewPasswordField(authProvider, isLoading),
+          // Footer link
+          AuthFooter(
+            prompt: l10n.t('setPasswordRemember'),
+            actionLabel: l10n.t('setPasswordBackToSignIn'),
+            onPressed: isLoading ? null : () => context.go('/login'),
+          ),
 
-                      const SizedBox(height: 16),
+          const SizedBox(height: FarmMateMetrics.s6),
 
-                      // Confirm password field
-                      _buildConfirmPasswordField(authProvider, isLoading),
+          // Brand chips
+          const Center(child: BrandChips()),
 
-                      const SizedBox(height: 24),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // ── Change Password button ──
-            AuthPrimaryButton(
-              label: 'Change Password',
-              loadingLabel: 'Updating Password...',
-              isLoading: isLoading,
-              onPressed: _handleResetPassword,
-            ),
-
-            const SizedBox(height: 20),
-
-            // ── Footer link ──
-            AuthFooter(
-              prompt: 'Remember your password?',
-              actionLabel: 'Back to sign in',
-              onPressed: isLoading
-                  ? null
-                  : () => context.go('/login'),
-            ),
-
-            const SizedBox(height: 28),
-
-            // ── Brand chips ──
-            const Center(
-              child: BrandChips(),
-            ),
-
-            const SizedBox(height: 32),
-          ],
-        ),
+          const SizedBox(height: FarmMateMetrics.s7),
+        ],
       ),
     );
   }
 
   // ─── Fields ─────────────────────────────────────────────────────────
 
-  Widget _buildExpiryNotice() {
+  String _countdownText(AppLocalizations l10n) {
+    final minutes = _remainingSeconds ~/ 60;
+    final seconds = _remainingSeconds % 60;
+    final time =
+        '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+
+    return l10n.t('setPasswordCountdown', {'time': time});
+  }
+
+  Widget _buildExpiryNotice(AppLocalizations l10n) {
+    final colors = context.colors;
+    final expiredOrInvalid = _sessionExpired || _expiresAtUtc == null;
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(FarmMateMetrics.s3),
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
-        borderRadius: BorderRadius.circular(8),
+        color: expiredOrInvalid
+            ? colors.critical.withValues(alpha: 0.08)
+            : colors.primaryAction.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: expiredOrInvalid
+            ? Border.all(color: colors.critical.withValues(alpha: 0.22))
+            : null,
       ),
-      child: Text(
-        widget.expiresAt.isNotEmpty
-            ? 'This reset link will expire at ${widget.expiresAt} UTC'
-            : 'This reset link will expire 10 minutes after verification.',
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 12,
-        ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                expiredOrInvalid
+                    ? Icons.error_outline_rounded
+                    : Icons.timer_outlined,
+                size: 16,
+                color: expiredOrInvalid
+                    ? colors.critical
+                    : colors.primaryAction,
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  expiredOrInvalid
+                      ? l10n.t('setPasswordExpired')
+                      : _countdownText(l10n),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: expiredOrInvalid
+                        ? colors.critical
+                        : colors.primaryAction,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (expiredOrInvalid) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _isSubmitting ? null : _restartReset,
+              style: TextButton.styleFrom(foregroundColor: colors.critical),
+              child: Text(l10n.t('setPasswordRestart')),
+            ),
+          ],
+        ],
       ),
     );
   }
 
   Widget _buildNewPasswordField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _newPasswordController,
       enabled: !isLoading,
@@ -302,15 +438,16 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
       maxLength: 128,
       obscureText: _obscureNewPassword,
       decoration: InputDecoration(
-        labelText: 'New Password',
-        hintText: 'Enter new password',
+        labelText: l10n.t('setPasswordNewLabel'),
+        hintText: l10n.t('setPasswordNewHint'),
         prefixIcon: const Icon(Icons.lock_outlined),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
         suffixIcon: IconButton(
-          onPressed: isLoading
-              ? null
-              : _toggleNewPasswordVisibility,
-          tooltip: _obscureNewPassword ? 'Show password' : 'Hide password',
+          onPressed: isLoading ? null : _toggleNewPasswordVisibility,
+          tooltip: _obscureNewPassword
+              ? l10n.t('authShowPassword')
+              : l10n.t('authHidePassword'),
           icon: Icon(
             _obscureNewPassword
                 ? Icons.visibility_off_outlined
@@ -322,11 +459,11 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
         final password = value?.trim() ?? '';
 
         if (password.isEmpty) {
-          return 'Please enter a password';
+          return l10n.t('setPasswordEmpty');
         }
 
         if (password.length < 8) {
-          return 'Password must be at least 8 characters';
+          return l10n.t('authPasswordMinLength');
         }
 
         return null;
@@ -340,6 +477,9 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
   }
 
   Widget _buildConfirmPasswordField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _confirmPasswordController,
       enabled: !isLoading,
@@ -353,15 +493,16 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
       maxLength: 128,
       obscureText: _obscureConfirmPassword,
       decoration: InputDecoration(
-        labelText: 'Confirm Password',
-        hintText: 'Confirm new password',
+        labelText: l10n.t('setPasswordConfirmLabel'),
+        hintText: l10n.t('setPasswordConfirmHint'),
         prefixIcon: const Icon(Icons.lock_outlined),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
         suffixIcon: IconButton(
-          onPressed: isLoading
-              ? null
-              : _toggleConfirmPasswordVisibility,
-          tooltip: _obscureConfirmPassword ? 'Show password' : 'Hide password',
+          onPressed: isLoading ? null : _toggleConfirmPasswordVisibility,
+          tooltip: _obscureConfirmPassword
+              ? l10n.t('authShowPassword')
+              : l10n.t('authHidePassword'),
           icon: Icon(
             _obscureConfirmPassword
                 ? Icons.visibility_off_outlined
@@ -373,13 +514,13 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
         final password = value?.trim() ?? '';
 
         if (password.isEmpty) {
-          return 'Please confirm your password';
+          return l10n.t('authConfirmPasswordEmpty');
         }
 
         final newPassword = _newPasswordController.text.trim();
 
         if (password != newPassword) {
-          return 'Passwords do not match';
+          return l10n.t('authPasswordsMismatch');
         }
 
         return null;

@@ -200,23 +200,34 @@ class PasswordResetChallengeRepository:
             self._session_factory.rollback()
             raise
 
-    def increment_attempts(self, challenge_id: str) -> int:
-        """Atomically increment the verification attempt count.
+    def increment_attempts(self, challenge_id: str) -> int | None:
+        """Atomically reserve one verification attempt.
+
+        The UPDATE only succeeds while the challenge is still active
+        and below its attempt cap, so concurrent submissions can never
+        exceed ``max_attempts`` evaluated OTP guesses.
 
         Args:
             challenge_id: The UUID string of the challenge.
 
         Returns:
-            The new verification attempt count after incrementing.
+            The new verification attempt count, or None when the
+            challenge is consumed, revoked, or already at the cap.
         """
         try:
             result = self._session_factory.execute(
                 update(PasswordResetChallenge)
-                .where(PasswordResetChallenge.id == challenge_id)
+                .where(
+                    PasswordResetChallenge.id == challenge_id,
+                    PasswordResetChallenge.is_consumed == 0,
+                    PasswordResetChallenge.is_revoked == 0,
+                    PasswordResetChallenge.verification_attempts
+                    < PasswordResetChallenge.max_attempts,
+                )
                 .values(verification_attempts=PasswordResetChallenge.verification_attempts + 1)
                 .returning(PasswordResetChallenge.verification_attempts)
             )
-            new_count = result.scalar_one()
+            new_count = result.scalar_one_or_none()
             self._session_factory.commit()
             return new_count
         except SQLAlchemyError:

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign in · {{ app_name }} Administration</title>
+  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css">
+</head>
+<body class="auth-body">
+  <main class="auth-shell">
+    <section class="auth-brand" aria-hidden="true">
+      <div class="brand brand-large">
+        <span class="brand-mark">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none">
+            <path d="M12 21c0-7 4-12 9-13-1 8-4 12-9 13Z" fill="currentColor" opacity=".9"/>
+            <path d="M12 21C12 14 8 9 3 8c1 8 4 12 9 13Z" fill="currentColor" opacity=".55"/>
+            <path d="M12 21v-6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>{{ app_name }}</strong>
+          <span>Administration</span>
+        </span>
+      </div>
+      <h1>Operations, without the noise.</h1>
+      <p>Manage farmer accounts, audit administrative activity and keep the platform healthy from one secure console.</p>
+      <ul class="auth-points">
+        <li>Database-backed, revocable sessions</li>
+        <li>Role-based permissions enforced server-side</li>
+        <li>Every sensitive action is audited</li>
+      </ul>
+    </section>
+
+    <section class="auth-card-wrap">
+      <div class="card auth-card">
+        {% if mfa_mode %}
+        <h2>Two-factor verification</h2>
+        <p class="muted">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>
+
+        {% if error %}
+        <div class="notice notice-danger" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="{{ base_path }}/login/mfa" class="form-stack" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ next_url }}">
+
+          <label class="field">
+            <span class="field-label">Authentication code</span>
+            <input class="input" type="text" name="code" inputmode="numeric"
+                   autocomplete="one-time-code" required maxlength="32" autofocus>
+          </label>
+
+          <button class="btn btn-primary btn-block" type="submit">Verify</button>
+        </form>
+
+        <p class="muted small auth-footnote">
+          Lost your device? Use a recovery code. Each code works once.
+        </p>
+        {% else %}
+        <h2>Sign in to Administration</h2>
+        <p class="muted">Use your administrator account. Farmer credentials do not work here.</p>
+
+        {% if error %}
+        <div class="notice notice-danger" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="{{ base_path }}/login" class="form-stack" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="next" value="{{ next_url }}">
+
+          <label class="field">
+            <span class="field-label">Email address</span>
+            <input class="input" type="email" name="email" value="{{ email }}"
+                   required maxlength="255" autocomplete="username" autofocus>
+          </label>
+
+          <label class="field">
+            <span class="field-label">Password</span>
+            <input class="input" type="password" name="password"
+                   required maxlength="128" autocomplete="current-password">
+          </label>
+
+          <button class="btn btn-primary btn-block" type="submit">Sign in</button>
+        </form>
+
+        <p class="muted small auth-footnote">
+          Access is restricted to provisioned administrators. Sessions expire after a period of inactivity.
+        </p>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+</body>
+</html>

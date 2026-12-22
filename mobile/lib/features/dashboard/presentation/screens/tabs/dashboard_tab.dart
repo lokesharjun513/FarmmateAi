@@ -633,7 +633,7 @@ class _DashboardTabState extends State<DashboardTab>
               children: [
                 _weatherMetric(
                   Icons.water_drop_outlined,
-                  '${weather.humidity}%',
+                  weather.humidityLabel,
                   'Humidity',
                 ),
 

@@ -2,15 +2,25 @@ import 'package:dio/dio.dart';
 
 import '../../../core/config/api_config.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/request_dedup.dart';
 import 'models/farm_model.dart';
 
 class FarmRepository {
   final ApiClient _apiClient;
+  final RequestDedup _dedup;
 
-  FarmRepository({ApiClient? apiClient})
-    : _apiClient = apiClient ?? ApiClient();
+  FarmRepository({ApiClient? apiClient, RequestDedup? dedup})
+    : _apiClient = apiClient ?? ApiClient(),
+      _dedup = dedup ?? RequestDedup.shared;
 
-  Future<List<FarmModel>> getFarms() async {
+  /// Returns a shared [Future] for the current in-flight getFarms request.
+  /// Concurrent callers receive the same Future until completion.
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) {
+    const key = 'farm_repository:get_farms';
+    return _dedup.execute(key, _getFarmsImpl, forceRefresh: forceRefresh);
+  }
+
+  Future<List<FarmModel>> _getFarmsImpl() async {
     try {
       final response = await _apiClient.dio.get(ApiConfig.farms);
 
@@ -50,6 +60,8 @@ class FarmRepository {
         final data = Map<String, dynamic>.from(responseData);
 
         if (data['success'] == true && data['data'] is Map) {
+          // Invalidate getFarms dedup so the next load fetches fresh data.
+          RequestDedup.shared.clear('farm_repository:get_farms');
           return FarmModel.fromJson(
             Map<String, dynamic>.from(data['data'] as Map),
           );
@@ -76,6 +88,62 @@ class FarmRepository {
     }
   }
 
+  Future<FarmModel> updateFarm(String farmId, FarmUpdateInput input) async {
+    final normalizedFarmId = farmId.trim();
+
+    if (normalizedFarmId.isEmpty) {
+      throw Exception('Select a farm to edit.');
+    }
+
+    try {
+      final response = await _apiClient.dio.patch(
+        '${ApiConfig.farms}/$normalizedFarmId',
+        data: input.toJson(),
+      );
+
+      final responseData = response.data;
+
+      if (responseData is Map) {
+        final data = Map<String, dynamic>.from(responseData);
+
+        if (data['success'] == true && data['data'] is Map) {
+          // Invalidate getFarms dedup so the next load fetches fresh data.
+          RequestDedup.shared.clear('farm_repository:get_farms');
+          return FarmModel.fromJson(
+            Map<String, dynamic>.from(data['data'] as Map),
+          );
+        }
+
+        final message = _cleanMessage(data['message']);
+
+        if (message != null) {
+          throw Exception(message);
+        }
+      }
+
+      throw Exception('Unable to save farm changes. Please try again.');
+    } on DioException catch (error) {
+      throw Exception(
+        _dioErrorMessage(
+          error,
+          fallbackMessage: 'Unable to save farm changes. Please try again.',
+          forbiddenMessage: 'You do not have permission to change your farms.',
+          serverErrorMessage:
+              'FarmMate could not save your farm changes right now. Please try again.',
+          invalidMessage: 'Please check the farm details and try again.',
+        ),
+      );
+    } on FormatException catch (error) {
+      throw Exception(error.message);
+    } catch (error) {
+      if (error is Exception) {
+        rethrow;
+      }
+
+      throw Exception('Unable to save farm changes. Please try again.');
+    }
+  }
+
   Future<FarmModel> setPrimary(String farmId) async {
     final normalizedFarmId = farmId.trim();
 
@@ -95,6 +163,8 @@ class FarmRepository {
         final data = Map<String, dynamic>.from(responseData);
 
         if (data['success'] == true && data['data'] is Map) {
+          // Invalidate getFarms dedup so the next load fetches fresh data.
+          RequestDedup.shared.clear('farm_repository:get_farms');
           return FarmModel.fromJson(
             Map<String, dynamic>.from(data['data'] as Map),
           );
@@ -128,6 +198,91 @@ class FarmRepository {
       }
 
       throw Exception('Unable to set primary farm. Please try again.');
+    }
+  }
+
+  Future<FarmDeletionPreview> getDeletionPreview(String farmId) async {
+    final normalizedFarmId = farmId.trim();
+
+    if (normalizedFarmId.isEmpty) {
+      throw Exception('Select a farm to preview deletion.');
+    }
+
+    try {
+      final response = await _apiClient.dio.get(
+        ApiConfig.farmDeletionPreview(normalizedFarmId),
+      );
+
+      final responseData = response.data;
+
+      if (responseData is Map) {
+        final data = Map<String, dynamic>.from(responseData);
+
+        if (data['success'] == true && data['data'] is Map) {
+          return FarmDeletionPreview.fromJson(
+            Map<String, dynamic>.from(data['data'] as Map),
+          );
+        }
+
+        final message = _cleanMessage(data['message']);
+
+        if (message != null) {
+          throw Exception(message);
+        }
+      }
+
+      throw Exception('Unable to preview deletion. Please try again.');
+    } on DioException catch (error) {
+      throw Exception(
+        _dioErrorMessage(
+          error,
+          fallbackMessage: 'Unable to preview deletion. Please try again.',
+          forbiddenMessage: 'You do not have permission to delete this farm.',
+          serverErrorMessage:
+              'FarmMate could not preview the deletion right now. Please try again.',
+          invalidMessage: 'Unable to preview deletion. Please try again.',
+        ),
+      );
+    } on FormatException catch (error) {
+      throw Exception(error.message);
+    } catch (error) {
+      if (error is Exception) {
+        rethrow;
+      }
+
+      throw Exception('Unable to preview deletion. Please try again.');
+    }
+  }
+
+  Future<void> deleteFarm(String farmId) async {
+    final normalizedFarmId = farmId.trim();
+
+    if (normalizedFarmId.isEmpty) {
+      throw Exception('Select a farm to delete.');
+    }
+
+    try {
+      await _apiClient.dio.delete(ApiConfig.farm(normalizedFarmId));
+
+      // Invalidate getFarms dedup so the next load fetches fresh data.
+      RequestDedup.shared.clear('farm_repository:get_farms');
+    } on DioException catch (error) {
+      throw Exception(
+        _dioErrorMessage(
+          error,
+          fallbackMessage: 'Unable to delete farm. Please try again.',
+          forbiddenMessage: 'You do not have permission to delete this farm.',
+          serverErrorMessage:
+              'FarmMate could not delete the farm right now. Please try again.',
+          invalidMessage: 'Unable to delete the farm. Please try again.',
+        ),
+      );
+    } catch (error) {
+      if (error is Exception) {
+        rethrow;
+      }
+
+      throw Exception('Unable to delete farm. Please try again.');
     }
   }
 

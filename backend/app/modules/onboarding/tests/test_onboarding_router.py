@@ -31,10 +31,12 @@ def make_user():
 
 def make_farmer(
     profile_completion: int,
+    onboarding_completed: bool = False,
 ):
 
     return SimpleNamespace(
         profile_completion=profile_completion,
+        onboarding_completed=onboarding_completed,
     )
 
 
@@ -199,7 +201,7 @@ def test_next_step_completed(
 ):
 
     FakeFarmerRepository.farmer = (
-        make_farmer(100)
+        make_farmer(100, onboarding_completed=True)
     )
 
     monkeypatch.setattr(

@@ -10,11 +10,15 @@ from app.modules.farm.schemas import (
 from app.modules.farm.service import (
     create_farm,
     delete_farm,
+    get_deletion_preview,
     get_farm,
     list_farms,
     update_farm,
 )
-from app.shared.exceptions import FarmNotFoundError
+from app.shared.exceptions import (
+    FarmDeletionConflictError,
+    FarmNotFoundError,
+)
 
 
 # ============================================================
@@ -57,7 +61,6 @@ class FakeFarmRepository:
         self.created = False
         self.updated = False
         self.deleted = False
-
     # --------------------------------------------------------
     # CREATE
     # --------------------------------------------------------
@@ -531,3 +534,320 @@ def test_delete_farm():
 
     assert repository.deleted is True
     assert farm not in repository.farms
+
+
+# ============================================================
+# CREATE FARM - TIMEZONE AUTO-RESOLUTION
+# ============================================================
+
+
+def test_create_farm_resolves_timezone_from_coordinates():
+
+    repository = FakeFarmRepository()
+    farmer_id = uuid4()
+
+    request = create_request(
+        farm_name="Timezone Farm",
+    )
+
+    # create_request() uses latitude=14.9167, longitude=79.9944
+    # (Kavali, Andhra Pradesh) -> Asia/Kolkata
+    result = create_farm(
+        repository=repository,
+        farmer_id=farmer_id,
+        request=request,
+    )
+
+    assert result.timezone == "Asia/Kolkata"
+
+
+def test_create_farm_without_coordinates_has_no_timezone():
+
+    repository = FakeFarmRepository()
+    farmer_id = uuid4()
+
+    request = FarmCreateRequest(
+        farm_name="No Coords Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Example Village",
+        latitude=None,
+        longitude=None,
+        land_area=2.5,
+        land_unit="Acres",
+    )
+
+    result = create_farm(
+        repository=repository,
+        farmer_id=farmer_id,
+        request=request,
+    )
+
+    assert result.timezone is None
+
+
+# ============================================================
+# UPDATE FARM - TIMEZONE RECALCULATION
+# ============================================================
+
+
+def test_update_farm_recalculates_timezone_when_coordinates_change():
+
+    repository = FakeFarmRepository()
+
+    farm = Farm(
+        id=uuid4(),
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Example Village",
+        land_area=2.0,
+        land_unit="Acres",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+    )
+
+    repository.farms.append(farm)
+
+    request = FarmUpdateRequest(
+        latitude=40.7128,  # NYC
+        longitude=-74.0060,
+    )
+
+    result = update_farm(
+        repository=repository,
+        farm=farm,
+        request=request,
+    )
+
+    assert result.timezone == "America/New_York"
+
+
+def test_update_farm_clears_timezone_when_coordinates_removed():
+
+    repository = FakeFarmRepository()
+
+    farm = Farm(
+        id=uuid4(),
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Example Village",
+        land_area=2.0,
+        land_unit="Acres",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+    )
+
+    repository.farms.append(farm)
+
+    request = FarmUpdateRequest(
+        latitude=None,
+        longitude=None,
+    )
+
+    result = update_farm(
+        repository=repository,
+        farm=farm,
+        request=request,
+    )
+
+    assert result.timezone is None
+
+
+def test_update_farm_preserves_timezone_when_coordinates_unchanged():
+
+    repository = FakeFarmRepository()
+
+    farm = Farm(
+        id=uuid4(),
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Example Village",
+        land_area=2.0,
+        land_unit="Acres",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+    )
+
+    repository.farms.append(farm)
+
+    request = FarmUpdateRequest(
+        farm_name="Renamed Farm",
+    )
+
+    result = update_farm(
+        repository=repository,
+        farm=farm,
+        request=request,
+    )
+
+    assert result.farm_name == "Renamed Farm"
+    assert result.timezone == "Asia/Kolkata"
+
+
+def test_update_farm_cannot_accept_client_supplied_timezone():
+
+    # The client literally cannot supply a timezone: neither create nor
+    # update schema exposes the field. Server-side resolution is the only
+    # writer of farm.timezone (enforced in update_farm by skipping the
+    # field entirely).
+    assert "timezone" not in FarmUpdateRequest.model_fields
+    assert "timezone" not in FarmCreateRequest.model_fields
+
+
+# ============================================================
+# DELETION COORDINATION
+# ============================================================
+
+
+class _FakeDb:
+    """Minimal session stub: no advisory locks on this bind, controlled
+    scalar() answers for the blocker queries."""
+
+    def __init__(self, scalars):
+        self._scalars = list(scalars)
+        self.calls = 0
+
+    def get_bind(self):
+        return None
+
+    def scalar(self, statement):
+        self.calls += 1
+        if self._scalars:
+            return self._scalars.pop(0)
+        return None
+
+
+class CoordinatedFakeFarmRepository(FakeFarmRepository):
+
+    def __init__(self, scalars):
+        super().__init__()
+        self.db = _FakeDb(scalars)
+        self.locked = False
+
+    def get_by_id_and_farmer_for_update(self, farm_id, farmer_id):
+        self.locked = True
+        return self.get_by_id_and_farmer(farm_id, farmer_id)
+
+
+def _coordinated_farm():
+    return Farm(
+        id=uuid4(),
+        farmer_id=uuid4(),
+        farm_name="Coordinated Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Example Village",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+
+def test_delete_farm_blocks_when_scheduled_job_is_running():
+
+    farm = _coordinated_farm()
+
+    repository = CoordinatedFakeFarmRepository(
+        scalars=["running-execution-id", None],
+    )
+    repository.farms.append(farm)
+
+    with pytest.raises(FarmDeletionConflictError) as exc_info:
+
+        delete_farm(repository=repository, farm=farm)
+
+    assert "scheduled job" in str(exc_info.value).lower()
+    assert repository.locked is True
+    assert repository.deleted is False
+
+
+def test_delete_farm_blocks_when_outbox_lease_is_active():
+
+    farm = _coordinated_farm()
+
+    repository = CoordinatedFakeFarmRepository(
+        scalars=[None, "processing-outbox-id"],
+    )
+    repository.farms.append(farm)
+
+    with pytest.raises(FarmDeletionConflictError) as exc_info:
+
+        delete_farm(repository=repository, farm=farm)
+
+    assert "notification" in str(exc_info.value).lower()
+    assert repository.deleted is False
+
+
+def test_delete_farm_proceeds_when_no_work_is_active():
+
+    farm = _coordinated_farm()
+
+    repository = CoordinatedFakeFarmRepository(scalars=[None, None])
+    repository.farms.append(farm)
+
+    delete_farm(repository=repository, farm=farm)
+
+    assert repository.locked is True
+    assert repository.deleted is True
+
+
+def test_delete_farm_missing_after_lock_raises_not_found():
+
+    farm = _coordinated_farm()
+
+    repository = CoordinatedFakeFarmRepository(scalars=[])
+
+    with pytest.raises(FarmNotFoundError):
+
+        delete_farm(repository=repository, farm=farm)
+
+    assert repository.deleted is False
+
+
+# ============================================================
+# DELETION PREVIEW
+# ============================================================
+
+
+def test_deletion_preview_includes_farm_owned_counts():
+
+    farm = _coordinated_farm()
+
+    class PreviewRepository(FakeFarmRepository):
+
+        def get_deletion_preview(self, farm):
+            return {
+                "crop_seasons": 2,
+                "activities": 7,
+                "crop_stages": 3,
+                "scheduled_jobs": 3,
+                "scheduled_job_executions": 9,
+                "notification_outbox": 4,
+            }
+
+    preview = get_deletion_preview(
+        repository=PreviewRepository(),
+        farm=farm,
+    )
+
+    assert preview.farm_id == farm.id
+    assert preview.farm_name == "Coordinated Farm"
+    assert preview.crop_seasons == 2
+    assert preview.activities == 7
+    assert preview.crop_stages == 3
+    assert preview.scheduled_jobs == 3
+    assert preview.scheduled_job_executions == 9
+    assert preview.notification_outbox == 4

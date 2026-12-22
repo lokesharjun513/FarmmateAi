@@ -18,7 +18,7 @@ def get_current_farmer(
 ) -> Farmer:
     repository = FarmerRepository(db)
 
-    farmer = repository.get_by_user_id(current_user.id)
+    farmer = repository.get_by_user_id_with_user(current_user.id)
 
     if farmer is None:
         raise FarmerProfileNotFoundError()

@@ -33,7 +33,7 @@ class FakeFarmRepository extends FarmRepository {
   String? lastPrimaryFarmId;
 
   @override
-  Future<List<FarmModel>> getFarms() async {
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
     listCalls++;
 
     if (listCompleter != null) {

@@ -1,0 +1,7 @@
+﻿Installed release during acceptance: com.example.mobile 1.0.0 (1)
+Tested APK SHA-256: 8C5D64B2F02569C2175B0D603F72EA004DB448196A79838E829AC1E00D21D07F
+Tested APK size: 24777252 bytes
+Rollback APK SHA-256: 2768E267ECAC8227F80D46410B9FF5A99ABF59D11997B52F20F8D9FEF01E2BB5
+Rollback APK size: 24539460 bytes
+Application ID: com.example.mobile
+Device: Realme RMX3031 (RMX3031L1), Android 13

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 
+/// Shared shell for every authentication screen.
+///
+/// Semantic background, safe area, a keyboard-dismissing scroll view and a
+/// quiet brand glow that adapts to light and dark mode.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({super.key, required this.child, this.maxWidth = 430});
 
@@ -11,16 +16,22 @@ class AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: AppColors.backgroundLight,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        statusBarIconBrightness: colors.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: colors.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: colors.systemBackground,
+        systemNavigationBarIconBrightness: colors.isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: colors.systemBackground,
         body: Stack(
           children: [
             const _AuthBackground(),
@@ -29,8 +40,10 @@ class AuthScaffold extends StatelessWidget {
                 builder: (context, constraints) {
                   final compactWidth = constraints.maxWidth < 380;
                   final compactHeight = constraints.maxHeight < 680;
-                  final horizontalPadding = compactWidth ? 20.0 : 28.0;
-                  final topPadding = compactHeight ? 24.0 : 44.0;
+                  final horizontalPadding = compactWidth
+                      ? FarmMateMetrics.screenMargin
+                      : FarmMateMetrics.s5;
+                  final topPadding = compactHeight ? FarmMateMetrics.s6 : 36.0;
 
                   return SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -39,7 +52,7 @@ class AuthScaffold extends StatelessWidget {
                       horizontalPadding,
                       topPadding,
                       horizontalPadding,
-                      28,
+                      FarmMateMetrics.s7,
                     ),
                     child: Center(
                       child: ConstrainedBox(
@@ -63,6 +76,9 @@ class _AuthBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final primary = colors.primaryAction;
+
     return IgnorePointer(
       child: ExcludeSemantics(
         child: Stack(
@@ -72,15 +88,7 @@ class _AuthBackground extends StatelessWidget {
               right: -120,
               child: _Glow(
                 size: 330,
-                color: AppColors.primarySurface.withValues(alpha: 0.8),
-              ),
-            ),
-            Positioned(
-              top: 170,
-              left: -90,
-              child: _Glow(
-                size: 170,
-                color: AppColors.primaryLight.withValues(alpha: 0.055),
+                color: primary.withValues(alpha: colors.isDark ? 0.10 : 0.05),
               ),
             ),
             Positioned(
@@ -88,7 +96,7 @@ class _AuthBackground extends StatelessWidget {
               left: -130,
               child: _Glow(
                 size: 350,
-                color: AppColors.primarySurface.withValues(alpha: 0.58),
+                color: primary.withValues(alpha: colors.isDark ? 0.08 : 0.04),
               ),
             ),
           ],
@@ -117,6 +125,7 @@ class _Glow extends StatelessWidget {
   }
 }
 
+/// FarmMate brand mark built from semantic tokens.
 class AuthBrandMark extends StatelessWidget {
   const AuthBrandMark({super.key, this.size = 68});
 
@@ -124,6 +133,8 @@ class AuthBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Semantics(
       label: 'FarmMate AI',
       image: true,
@@ -131,17 +142,9 @@ class AuthBrandMark extends StatelessWidget {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: AppColors.surfaceLight,
+          color: colors.surface,
           borderRadius: BorderRadius.circular(size * 0.3),
-          border: Border.all(color: AppColors.borderLight),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.08),
-              blurRadius: 28,
-              spreadRadius: 1,
-              offset: const Offset(0, 12),
-            ),
-          ],
+          border: Border.all(color: colors.separator),
         ),
         child: Stack(
           alignment: Alignment.center,
@@ -150,11 +153,15 @@ class AuthBrandMark extends StatelessWidget {
               width: size * 0.7,
               height: size * 0.7,
               decoration: BoxDecoration(
-                color: AppColors.primarySurface,
+                color: colors.primaryAction.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(size * 0.22),
               ),
             ),
-            Icon(Icons.eco_rounded, size: size * 0.4, color: AppColors.primary),
+            Icon(
+              Icons.eco_rounded,
+              size: size * 0.4,
+              color: colors.primaryAction,
+            ),
             Positioned(
               top: size * 0.17,
               right: size * 0.17,
@@ -162,9 +169,9 @@ class AuthBrandMark extends StatelessWidget {
                 width: size * 0.11,
                 height: size * 0.11,
                 decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
+                  color: colors.orange,
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.surfaceLight, width: 2),
+                  border: Border.all(color: colors.surface, width: 2),
                 ),
               ),
             ),
@@ -175,11 +182,146 @@ class AuthBrandMark extends StatelessWidget {
   }
 }
 
+/// Compact header used by the secondary auth flows: back chevron, brand mark
+/// and brand name.
+class AuthHeader extends StatelessWidget {
+  const AuthHeader({super.key, this.onBack, this.showBack = true});
+
+  final VoidCallback? onBack;
+  final bool showBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Row(
+      children: [
+        if (showBack) ...[
+          AuthCircleBackButton(onPressed: onBack),
+          const SizedBox(width: FarmMateMetrics.s3),
+        ],
+        AuthBrandMark(size: 40),
+        const SizedBox(width: FarmMateMetrics.s2 + 2),
+        Expanded(
+          child: Text(
+            'FarmMate AI',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.primaryAction,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Circular back control with a hairline border.
+class AuthCircleBackButton extends StatelessWidget {
+  const AuthCircleBackButton({super.key, required this.onPressed});
+
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = onPressed != null;
+
+    return Semantics(
+      button: true,
+      label: context.l10n.t('authGoBack'),
+      child: Material(
+        color: colors.surface,
+        shape: const CircleBorder(),
+        child: InkWell(
+          onTap: onPressed,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: colors.separator),
+            ),
+            child: Icon(
+              Icons.chevron_left_rounded,
+              size: 24,
+              color: enabled ? colors.textPrimary : colors.textTertiary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Large page title for auth screens (28-34 range from the design system).
+class AuthTitle extends StatelessWidget {
+  const AuthTitle(this.text, {super.key, this.center = false});
+
+  final String text;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Text(
+      text,
+      textAlign: center ? TextAlign.center : TextAlign.start,
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontSize: 30,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.8,
+        height: 1.15,
+      ),
+    );
+  }
+}
+
+/// Supporting copy under an [AuthTitle].
+class AuthSubtitle extends StatelessWidget {
+  const AuthSubtitle(
+    this.text, {
+    super.key,
+    this.center = false,
+    this.maxWidth = 340,
+  });
+
+  final String text;
+  final bool center;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Text(
+        text,
+        textAlign: center ? TextAlign.center : TextAlign.start,
+        style: TextStyle(
+          color: colors.textSecondary,
+          fontSize: 14,
+          height: 1.45,
+        ),
+      ),
+    );
+  }
+}
+
+/// Grouped content card: solid surface, generous radius, no heavy border.
 class AuthCard extends StatelessWidget {
   const AuthCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(24),
+    this.padding = const EdgeInsets.all(20),
   });
 
   final Widget child;
@@ -187,67 +329,63 @@ class AuthCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D174D3A),
-            blurRadius: 28,
-            spreadRadius: 0,
-            offset: Offset(0, 8),
-          ),
-        ],
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
       ),
       child: Padding(padding: padding, child: child),
     );
   }
 }
 
+/// Inline error banner with a live-region announcement.
 class AuthErrorBanner extends StatelessWidget {
   const AuthErrorBanner({
     super.key,
     required this.message,
-    this.semanticPrefix = 'Authentication error',
+    this.semanticPrefix,
   });
 
   final String message;
-  final String semanticPrefix;
+  final String? semanticPrefix;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
+    final prefix = semanticPrefix ?? context.l10n.t('authErrorSemantics');
 
     return Semantics(
       liveRegion: true,
-      label: '$semanticPrefix: $message',
+      label: '$prefix: $message',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.065),
+          color: colors.critical.withValues(alpha: 0.09),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.error.withValues(alpha: 0.18)),
+          border: Border.all(color: colors.critical.withValues(alpha: 0.22)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 1),
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
               child: Icon(
-                Icons.info_outline_rounded,
+                Icons.error_outline_rounded,
                 size: 18,
-                color: AppColors.error,
+                color: colors.critical,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.error,
-                  fontSize: 12,
+                style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
+                  color: colors.critical,
+                  fontSize: 12.5,
                   height: 1.4,
                 ),
               ),
@@ -259,6 +397,10 @@ class AuthErrorBanner extends StatelessWidget {
   }
 }
 
+/// Primary auth action with a loading label.
+///
+/// Stays an [ElevatedButton] because the existing auth tests locate the
+/// primary action by widget type; the styling is the semantic token set.
 class AuthPrimaryButton extends StatelessWidget {
   const AuthPrimaryButton({
     super.key,
@@ -275,13 +417,21 @@ class AuthPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = context.colors;
 
     return ElevatedButton(
       onPressed: isLoading ? null : onPressed,
       style: ElevatedButton.styleFrom(
-        disabledBackgroundColor: AppColors.primary,
-        disabledForegroundColor: Colors.white,
+        backgroundColor: colors.primaryAction,
+        foregroundColor: colors.onAccent,
+        disabledBackgroundColor: colors.primaryAction.withValues(alpha: 0.55),
+        disabledForegroundColor: colors.onAccent,
+        elevation: 0,
+        minimumSize: const Size.fromHeight(50),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(FarmMateMetrics.buttonRadius),
+        ),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),
@@ -297,7 +447,7 @@ class AuthPrimaryButton extends StatelessWidget {
                     height: 17,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: colorScheme.onPrimary,
+                      color: colors.onAccent,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -307,8 +457,8 @@ class AuthPrimaryButton extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.onAccent,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
@@ -326,17 +476,17 @@ class AuthPrimaryButton extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: colors.onAccent,
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(
+                  Icon(
                     Icons.arrow_forward_rounded,
-                    color: Colors.white,
+                    color: colors.onAccent,
                     size: 18,
                   ),
                 ],
@@ -346,6 +496,7 @@ class AuthPrimaryButton extends StatelessWidget {
   }
 }
 
+/// "Prompt + action" footer used on sign-in and sign-up screens.
 class AuthFooter extends StatelessWidget {
   const AuthFooter({
     super.key,
@@ -360,6 +511,7 @@ class AuthFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
     return Wrap(
@@ -368,40 +520,43 @@ class AuthFooter extends StatelessWidget {
       children: [
         Text(
           prompt,
-          style: textTheme.bodyMedium?.copyWith(
-            color: AppColors.textSecondary,
+          style: (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+            color: colors.textSecondary,
             fontSize: 13,
           ),
         ),
         TextButton(
           onPressed: onPressed,
-          child: Text(
-            actionLabel,
-            style: const TextStyle(
-              color: AppColors.primary,
+          style: TextButton.styleFrom(
+            foregroundColor: colors.primaryAction,
+            textStyle: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),
+          child: Text(actionLabel),
         ),
       ],
     );
   }
 }
 
-// ─── Brand Chips ──────────────────────────────────────────────────────
-
+/// Quiet value chips under the auth forms.
 class BrandChips extends StatelessWidget {
   const BrandChips({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Wrap(
-      spacing: 10,
-      children: const [
-        _BrandChip(label: 'Farming'),
-        _BrandChip(label: 'Intelligence'),
-        _BrandChip(label: 'Simplicity'),
+      spacing: FarmMateMetrics.s2,
+      runSpacing: FarmMateMetrics.s1,
+      alignment: WrapAlignment.center,
+      children: [
+        _BrandChip(label: l10n.t('authChipFarming')),
+        _BrandChip(label: l10n.t('authChipIntelligence')),
+        _BrandChip(label: l10n.t('authChipSimplicity')),
       ],
     );
   }
@@ -414,20 +569,21 @@ class _BrandChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.fillSubtle,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          color: AppColors.textHint,
+        style: TextStyle(
+          color: colors.textTertiary,
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          letterSpacing: 0.4,
+          letterSpacing: 0.3,
         ),
       ),
     );

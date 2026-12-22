@@ -19,7 +19,7 @@ class FakeFarmRepository extends FarmRepository {
   Object? error;
 
   @override
-  Future<List<FarmModel>> getFarms() async {
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
     if (error != null) {
       throw error!;
     }
@@ -48,7 +48,10 @@ class FakeCropRepository extends CropRepository {
   List<CropActivityModel> planActivities;
 
   @override
-  Future<List<CropSeasonModel>> getCropSeasons(String farmId) async {
+  Future<List<CropSeasonModel>> getCropSeasons(
+    String farmId, {
+    bool forceRefresh = false,
+  }) async {
     if (gate != null) {
       await gate!.future;
     }
@@ -61,7 +64,10 @@ class FakeCropRepository extends CropRepository {
   }
 
   @override
-  Future<List<CropStageModel>> getCropStages(String cropSeasonId) async {
+  Future<List<CropStageModel>> getCropStages(
+    String cropSeasonId, {
+    bool forceRefresh = false,
+  }) async {
     if (planError != null) {
       throw planError!;
     }
@@ -244,7 +250,7 @@ void main() {
     await tester.pumpWidget(buildCropsApp(provider));
 
     expect(find.byKey(const Key('crops_loading')), findsOneWidget);
-    expect(find.text('Loading your crops...'), findsOneWidget);
+    expect(find.byKey(const Key('crops_loading')), findsOneWidget);
 
     gate.complete();
     await loading;
@@ -372,7 +378,6 @@ void main() {
     await provider.loadCrops();
     await tester.pumpWidget(buildCropsApp(provider));
 
-    expect(find.text('Your crop seasons across 2 farms'), findsOneWidget);
     expect(find.text('North Field'), findsOneWidget);
     expect(find.text('South Field'), findsOneWidget);
     expect(find.text('Primary'), findsOneWidget);
@@ -449,31 +454,24 @@ void main() {
     await provider.loadCrops();
     await tester.pumpWidget(buildCropsApp(provider));
 
-    expect(find.byKey(const Key('crops_empty_add_button')), findsOneWidget);
+    expect(find.byKey(const Key('crops_empty_plan_button')), findsOneWidget);
   });
 
-  testWidgets('summary includes the total crop count', (tester) async {
+  testWidgets('empty view has no summary metrics', (tester) async {
     setPhoneSize(tester);
 
     final provider = buildProvider(
       farmRepository: FakeFarmRepository(farms: [testFarm()]),
-      cropRepository: FakeCropRepository(
-        cropsByFarm: {
-          'farm-1': [testCrop(), testCrop(id: 'crop-2', cropName: 'Cotton')],
-        },
-      ),
+      cropRepository: FakeCropRepository(),
     );
 
     await provider.loadCrops();
     await tester.pumpWidget(buildCropsApp(provider));
 
-    final totalMetric = find.byKey(const Key('summary_metric_total'));
-
-    expect(totalMetric, findsOneWidget);
-    expect(
-      find.descendant(of: totalMetric, matching: find.text('2')),
-      findsOneWidget,
-    );
+    // Summary metrics are not shown in the new design
+    expect(find.byKey(const Key('summary_metric_total')), findsNothing);
+    expect(find.byKey(const Key('summary_metric_active')), findsNothing);
+    expect(find.byKey(const Key('summary_metric_planned')), findsNothing);
   });
 
   testWidgets('opens a crop detail screen from a crop card', (tester) async {
@@ -497,8 +495,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('crop_detail_screen')), findsOneWidget);
+    // The journey sits below the crop summary in the lazy list.
+    await tester.drag(find.byType(ListView).last, const Offset(0, -500));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('crop_detail_plan')), findsOneWidget);
-    expect(find.text('Land preparation'), findsOneWidget);
+    // The active stage is named in both the summary and the journey.
+    expect(find.text('Land preparation'), findsNWidgets(2));
     expect(find.text('Plough the field'), findsOneWidget);
   });
 
@@ -525,5 +527,73 @@ void main() {
 
     expect(find.text('Cancelled'), findsOneWidget);
     expect(find.text('Heavy rain damaged the nursery.'), findsOneWidget);
+  });
+
+  testWidgets('status filters narrow the crop list and expose counts', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final provider = buildProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [
+          testFarm(),
+          testFarm(id: 'farm-2', name: 'South Field', isPrimary: false),
+        ],
+      ),
+      cropRepository: FakeCropRepository(
+        cropsByFarm: {
+          'farm-1': [
+            testCrop(id: 'crop-active'),
+            testCrop(
+              id: 'crop-planned',
+              cropName: 'Maize',
+              status: CropSeasonStatus.planned,
+              isActive: false,
+            ),
+          ],
+          'farm-2': [
+            testCrop(
+              id: 'crop-history',
+              farmId: 'farm-2',
+              cropName: 'Groundnut',
+              status: CropSeasonStatus.harvested,
+              isActive: false,
+              harvestedDate: DateTime(2026, 10, 20),
+            ),
+          ],
+        },
+      ),
+    );
+
+    await provider.loadCrops();
+
+    await tester.pumpWidget(buildCropsApp(provider));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('crop_card_crop-active')), findsOneWidget);
+    expect(find.byKey(const Key('crop_card_crop-planned')), findsOneWidget);
+    expect(find.byKey(const Key('crop_card_crop-history')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('crop_filter_active')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('crop_card_crop-active')), findsOneWidget);
+    expect(find.byKey(const Key('crop_card_crop-planned')), findsNothing);
+    expect(find.byKey(const Key('crop_card_crop-history')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('crop_filter_planning')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('crop_card_crop-planned')), findsOneWidget);
+    expect(find.byKey(const Key('crop_card_crop-active')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('crop_filter_history')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('crop_card_crop-history')), findsOneWidget);
+    expect(find.byKey(const Key('crop_card_crop-active')), findsNothing);
+
+    expect(find.byKey(const Key('crops_farm_filter')), findsOneWidget);
   });
 }

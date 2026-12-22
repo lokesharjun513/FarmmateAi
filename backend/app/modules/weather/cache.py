@@ -23,6 +23,7 @@ class CacheResult(Generic[T]):
 
     data: T
     stale: bool = False
+    cached: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,22 +62,24 @@ class WeatherCache(Generic[T]):
         self,
         key: str,
         fetcher: Callable[[], Awaitable[T]],
+        *,
+        force: bool = False,
     ) -> CacheResult[T]:
 
         now = self._clock()
         entry = self._entries.get(key)
 
-        if entry is not None:
+        if entry is not None and not force:
             age = now - entry.fetched_at
 
             if age <= self.fresh_ttl_seconds:
-                return CacheResult(data=entry.data)
+                return CacheResult(data=entry.data, cached=True)
 
         # A fetch for this key is already in flight; share it.
         inflight = self._inflight.get(key)
 
         if inflight is not None:
-            return CacheResult(data=await asyncio.shield(inflight))
+            return CacheResult(data=await asyncio.shield(inflight), cached=True)
 
         task = asyncio.ensure_future(fetcher())
         self._inflight[key] = task
@@ -94,7 +97,7 @@ class WeatherCache(Generic[T]):
                 age = self._clock() - entry.fetched_at
 
                 if age <= self.max_stale_age_seconds:
-                    return CacheResult(data=entry.data, stale=True)
+                    return CacheResult(data=entry.data, stale=True, cached=True)
 
             raise
 

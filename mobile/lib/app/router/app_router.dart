@@ -3,25 +3,34 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/splash_screen.dart';
+import '../../features/auth/presentation/screens/confirm_email_screen.dart';
 import '../../features/auth/presentation/screens/forgot_password_screen.dart';
+import '../../features/auth/presentation/screens/verify_email_otp_screen.dart';
 import '../../features/auth/presentation/screens/verify_otp_screen.dart';
 import '../../features/auth/presentation/screens/set_new_password_screen.dart';
 import '../../features/auth/presentation/screens/password_changed_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 
 import '../../features/dashboard/presentation/screens/main_shell_screen.dart';
+import '../../features/notifications/presentation/screens/notification_centre_screen.dart';
+import '../../features/tasks/presentation/screens/activity_deep_link_screen.dart';
 
 import '../../features/ask_fm/ask_fm_screen.dart';
 
 import '../../features/farm/presentation/screens/add_farm_screen.dart';
+import '../../features/farm/presentation/screens/farm_detail_screen.dart';
+import '../../features/farm/presentation/screens/edit_farm_screen.dart';
 
+import '../../features/weather/data/models/weather_model.dart';
 import '../../features/weather/presentation/screens/weather_detail_screen.dart';
+import '../../features/weather/weather_detail_context.dart';
 
 import '../../features/farmer/presentation/screens/edit_profile_screen.dart';
+import '../../features/farmer/presentation/screens/profile_tab_screen.dart';
 
 import '../../features/onboarding/screens/post_login_onboarding_screen.dart';
 
-GoRouter createRouter(AuthProvider authProvider) {
+GoRouter createRouter(AuthProvider authProvider, {Future<void>? restoration}) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: authProvider,
@@ -29,7 +38,10 @@ GoRouter createRouter(AuthProvider authProvider) {
     // ==========================================================
     // REDIRECT
     // ==========================================================
-    redirect: (context, state) {
+    redirect: (context, state) async {
+      if (state.matchedLocation != '/' && restoration != null) {
+        await restoration;
+      }
       final status = authProvider.status;
       final location = state.matchedLocation;
 
@@ -40,10 +52,13 @@ GoRouter createRouter(AuthProvider authProvider) {
       final isSplash = location == '/';
       final isLogin = location == '/login';
       final isRegister = location == '/register';
+      final isConfirmEmail = location == '/confirm-email';
 
       // Password recovery is reached while logged out, so the recovery
       // routes are part of the unauthenticated whitelist.
-      final isForgotPassword = location == '/forgot-password' ||
+      final isForgotPassword =
+          location == '/forgot-password' ||
+          location == '/verify-email-otp' ||
           location == '/verify-otp' ||
           location == '/set-new-password' ||
           location == '/password-changed';
@@ -54,10 +69,16 @@ GoRouter createRouter(AuthProvider authProvider) {
 
       final isDashboard = location == '/dashboard';
       final isEditProfile = location == '/edit-profile';
+      final isProfile = location == '/profile';
       final isAddFarm = location == '/add-farm';
+      final isFarmDetail = location.startsWith('/farm/');
       final isAskFm = location == '/ask-fm';
+      final isActivityDeepLink = location.startsWith('/activity/');
+      final isNotifications = location == '/notifications';
+      final isTasks = location == '/tasks';
 
-      final isAuthScreen = isLogin || isRegister || isForgotPassword;
+      final isAuthScreen =
+          isLogin || isRegister || isConfirmEmail || isForgotPassword;
 
       // ========================================================
       // SPLASH
@@ -127,11 +148,23 @@ GoRouter createRouter(AuthProvider authProvider) {
         return null;
       }
 
+      if (isProfile) {
+        return null;
+      }
+
       if (isAddFarm) {
         return null;
       }
 
+      if (isFarmDetail) {
+        return null;
+      }
+
       if (isAskFm) {
+        return null;
+      }
+
+      if (isActivityDeepLink || isNotifications || isTasks) {
         return null;
       }
 
@@ -177,6 +210,16 @@ GoRouter createRouter(AuthProvider authProvider) {
       ),
 
       // ========================================================
+      // CONFIRM EMAIL (before account creation)
+      // ========================================================
+      GoRoute(
+        path: '/confirm-email',
+        builder: (context, state) {
+          return const ConfirmEmailScreen();
+        },
+      ),
+
+      // ========================================================
       // POST-LOGIN AI ONBOARDING
       //
       // Flow:
@@ -206,7 +249,7 @@ GoRouter createRouter(AuthProvider authProvider) {
       GoRoute(
         path: '/dashboard',
         builder: (context, state) {
-          return const MainShellScreen();
+          return const MainShellScreen(useExistingProviders: true);
         },
       ),
 
@@ -221,12 +264,27 @@ GoRouter createRouter(AuthProvider authProvider) {
       ),
 
       // ========================================================
+      // PROFILE / SETTINGS
+      // ========================================================
+      GoRoute(
+        path: '/profile',
+        builder: (context, state) {
+          return const ProfileTabScreen();
+        },
+      ),
+
+      // ========================================================
       // ADD FARM
       // ========================================================
       GoRoute(
         path: '/add-farm',
         builder: (context, state) {
-          return const AddFarmScreen();
+          final extra = state.extra;
+          final isPrimary = extra is Map
+              ? extra['isPrimary'] as bool? ?? true
+              : true;
+
+          return AddFarmScreen(isPrimary: isPrimary);
         },
       ),
 
@@ -241,12 +299,83 @@ GoRouter createRouter(AuthProvider authProvider) {
       ),
 
       // ========================================================
+      // FARM DETAIL
+      // ========================================================
+      GoRoute(
+        path: '/farm/:farmId',
+        builder: (context, state) {
+          return FarmDetailScreen(farmId: state.pathParameters['farmId'] ?? '');
+        },
+      ),
+
+      // ========================================================
+      // ACTIVITY DEEP LINK (from a notification tap)
+      // ========================================================
+      GoRoute(
+        path: '/activity/:activityId',
+        builder: (context, state) {
+          return ActivityDeepLinkScreen(
+            activityId: state.pathParameters['activityId'] ?? '',
+          );
+        },
+      ),
+
+      // ========================================================
+      // TASKS TAB / NOTIFICATION CENTRE (notification destinations)
+      // ========================================================
+      GoRoute(
+        path: '/tasks',
+        builder: (context, state) {
+          return const MainShellScreen(
+            useExistingProviders: true,
+            initialTabIndex: 3,
+          );
+        },
+      ),
+
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) {
+          return NotificationCentreScreen(
+            onOpenActivity: (activityId) =>
+                Future<void>.sync(() => context.go('/activity/$activityId')),
+          );
+        },
+      ),
+
+      // ========================================================
+      // EDIT FARM
+      // ========================================================
+      GoRoute(
+        path: '/farm/:farmId/edit',
+        builder: (context, state) {
+          return EditFarmScreen(farmId: state.pathParameters['farmId'] ?? '');
+        },
+      ),
+
+      // ========================================================
       // WEATHER DETAILS
       // ========================================================
       GoRoute(
         path: '/weather',
         builder: (context, state) {
-          return const WeatherDetailScreen();
+          final extra = state.extra as Map<String, dynamic>?;
+          return WeatherDetailScreen(
+            initialContext: extra != null
+                ? WeatherDetailContext(
+                    latitude: (extra['latitude'] as num).toDouble(),
+                    longitude: (extra['longitude'] as num).toDouble(),
+                    label: extra['label'] as String,
+                    source: WeatherDetailSource.values.byName(
+                      extra['source'] as String,
+                    ),
+                    farmName: extra['farmName'] as String?,
+                    onWeatherUpdated:
+                        extra['onWeatherUpdated']
+                            as void Function(CurrentWeatherModel)?,
+                  )
+                : null,
+          );
         },
       ),
 
@@ -258,7 +387,27 @@ GoRouter createRouter(AuthProvider authProvider) {
         builder: (context, state) {
           final args = state.extra as Map<String, dynamic>?;
           return ForgotPasswordScreen(
-            initialEmail: args?['email']?.toString() ?? '',
+            initialIdentifier: args?['email']?.toString() ?? '',
+          );
+        },
+      ),
+
+      // ========================================================
+      // VERIFY EMAIL OTP (Registration)
+      // ========================================================
+      GoRoute(
+        path: '/verify-email-otp',
+        builder: (context, state) {
+          final args = state.extra as Map<String, dynamic>?;
+          // masked_email: server-authoritative delivery destination.
+          // login_identifier: the identifier used to sign in (for resend/verify
+          // API calls). The identifier is stored separately so it is never
+          // conflated with the display destination.
+          return VerifyEmailOtpScreen(
+            initialEmail: args?['login_identifier']?.toString() ?? '',
+            maskedEmail: args?['masked_email']?.toString(),
+            deliveryStatus: args?['delivery_status']?.toString(),
+            initialCodeSent: args?['code_sent'] != false,
           );
         },
       ),
@@ -271,7 +420,12 @@ GoRouter createRouter(AuthProvider authProvider) {
         builder: (context, state) {
           final args = state.extra as Map<String, dynamic>?;
           return VerifyOtpsScreen(
-            initialEmail: args?['email']?.toString() ?? '',
+            initialEmail:
+                args?['identifier']?.toString() ??
+                args?['email']?.toString() ??
+                '',
+            maskedEmail: args?['masked_email']?.toString(),
+            deliveryStatus: args?['delivery_status']?.toString(),
           );
         },
       ),
@@ -298,9 +452,7 @@ GoRouter createRouter(AuthProvider authProvider) {
         path: '/password-changed',
         builder: (context, state) {
           final args = state.extra as Map<String, dynamic>?;
-          return PasswordChangedScreen(
-            email: args?['email']?.toString() ?? '',
-          );
+          return PasswordChangedScreen(email: args?['email']?.toString() ?? '');
         },
       ),
     ],

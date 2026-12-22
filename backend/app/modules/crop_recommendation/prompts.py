@@ -1,3 +1,5 @@
+from datetime import date
+
 from textwrap import dedent
 
 
@@ -63,28 +65,47 @@ def crop_recommendation_system_prompt() -> str:
            for the supplied season, weather, soil, or water
            conditions.
 
-        7. Recommend a practical sowing date based on the
-           information provided.
+        7. Optional: include the farming season that best matches
+           this recommendation (for example Kharij, Rabi, or
+           Zaid). Only use a season from the farm information or
+           one you infer from the supplied location and dates.
 
-        8. Never invent farm conditions.
+        8. Use TODAY'S DATE from the user prompt as the reference
+           point for all planning.
 
-        9. Do not assume irrigation availability when it is
-           marked Unknown.
+        9. If the farmer provided a planned sowing date, treat it
+           as the actual sowing date. Do not change it. The
+           recommended date must match the planned sowing date.
 
-        10. Do not assume soil characteristics when soil type
+        10. If no planned sowing date was provided, recommend a
+            practical sowing date that is close to today's date,
+            reflects the current farming season, and has not
+            already passed for this season.
+
+        11. Never return a sowing date in the past unless it is
+            the farmer's planned sowing date. If a past date would
+            be correct for the season, still return the closest
+            future date that is agronomically practical.
+
+        12. Never invent farm conditions.
+
+        13. Do not assume irrigation availability when it is
+            marked Unknown.
+
+        14. Do not assume soil characteristics when soil type
             is marked Unknown.
 
-        11. Return exactly three recommendations.
+        15. Return exactly three recommendations.
 
-        12. Return ONLY valid JSON.
+        16. Return ONLY valid JSON.
 
-        13. Do NOT use markdown.
+        17. Do NOT use markdown.
 
-        14. Do NOT use code fences.
+        18. Do NOT use code fences.
 
-        15. Do NOT add explanations outside the JSON object.
+        19. Do NOT add explanations outside the JSON object.
 
-        16. The response must be directly parsable using
+        20. The response must be directly parsable using
             json.loads().
 
         REQUIRED JSON FORMAT
@@ -95,7 +116,8 @@ def crop_recommendation_system_prompt() -> str:
             {
               "crop_name": "Crop name",
               "confidence": 95,
-              "reason": "Short practical reason"
+              "reason": "Short practical reason",
+              "season": "Optional farming season"
             }
           ]
         }
@@ -124,7 +146,15 @@ def crop_recommendation_user_prompt(
     humidity: float,
     rain_probability: float,
     weather_condition: str,
+    current_date: date,
+    planned_sowing_date: date | None = None,
 ) -> str:
+
+    planned_sowing_text = (
+        planned_sowing_date.isoformat()
+        if planned_sowing_date is not None
+        else "Not specified"
+    )
 
     return dedent(
         f"""
@@ -159,6 +189,14 @@ def crop_recommendation_user_prompt(
         Irrigation Method:
         {irrigation_method or "Unknown"}
 
+        PLANNING INFORMATION
+
+        Today's Date:
+        {current_date.isoformat()}
+
+        Planned Sowing Date:
+        {planned_sowing_text}
+
 
         CURRENT WEATHER
 
@@ -186,6 +224,16 @@ def crop_recommendation_user_prompt(
 
         If any value is Unknown, do not assume a value that was
         not provided.
+
+        Use Today's Date as the planning reference.
+
+        If a Planned Sowing Date is provided, that date is the
+        actual sowing date. Do not change it. The recommended
+        sowing date must match it.
+
+        If no Planned Sowing Date is provided, the recommended
+        sowing date must be close to Today's Date, practical for
+        the current farming season, and never in the past.
 
         Return ONLY the required JSON object.
         """

@@ -4,19 +4,42 @@ import 'package:dio/dio.dart';
 
 import '../../../core/config/api_config.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/request_dedup.dart';
 import 'models/farmer_profile_model.dart';
+
+/// Raised when the backend reports that a farmer profile already exists
+/// for the authenticated user (HTTP 409).
+///
+/// Onboarding treats this as a recoverable race: it refreshes the profile
+/// and continues with an idempotent update instead of creating a duplicate.
+class FarmerProfileAlreadyExistsException implements Exception {
+  const FarmerProfileAlreadyExistsException();
+
+  @override
+  String toString() {
+    return 'Farmer profile already exists.';
+  }
+}
 
 class FarmerRepository {
   final ApiClient _apiClient;
+  final RequestDedup _dedup;
 
-  FarmerRepository({ApiClient? apiClient})
-    : _apiClient = apiClient ?? ApiClient();
+  FarmerRepository({ApiClient? apiClient, RequestDedup? dedup})
+    : _apiClient = apiClient ?? ApiClient(),
+      _dedup = dedup ?? RequestDedup();
 
   // ============================================================
   // GET FARMER PROFILE
   // ============================================================
 
-  Future<FarmerProfileModel?> getProfile() async {
+  Future<FarmerProfileModel?> getProfile({bool forceRefresh = false}) {
+    const key = 'farmer_repository:get_profile';
+
+    return _dedup.execute(key, _getProfileImpl, forceRefresh: forceRefresh);
+  }
+
+  Future<FarmerProfileModel?> _getProfileImpl() async {
     try {
       final response = await _apiClient.dio.get(ApiConfig.farmerProfile);
 
@@ -59,6 +82,7 @@ class FarmerRepository {
   Future<FarmerProfileModel> createProfile({
     required String preferredLanguage,
     required int experienceYears,
+    bool completeOnboarding = false,
   }) async {
     try {
       final response = await _apiClient.dio.post(
@@ -66,6 +90,7 @@ class FarmerRepository {
         data: {
           'preferred_language': preferredLanguage,
           'experience_years': experienceYears,
+          if (completeOnboarding) 'complete_onboarding': true,
         },
       );
 
@@ -89,6 +114,10 @@ class FarmerRepository {
             : 'Unable to create farmer profile.',
       );
     } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        throw const FarmerProfileAlreadyExistsException();
+      }
+
       throw Exception(
         _getDioErrorMessage(e, fallback: 'Unable to create farmer profile.'),
       );
@@ -102,6 +131,7 @@ class FarmerRepository {
   Future<FarmerProfileModel> updateProfile({
     required String preferredLanguage,
     required int experienceYears,
+    bool completeOnboarding = false,
   }) async {
     try {
       final response = await _apiClient.dio.patch(
@@ -109,6 +139,7 @@ class FarmerRepository {
         data: {
           'preferred_language': preferredLanguage,
           'experience_years': experienceYears,
+          if (completeOnboarding) 'complete_onboarding': true,
         },
       );
 

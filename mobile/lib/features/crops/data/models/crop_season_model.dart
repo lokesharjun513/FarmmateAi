@@ -43,6 +43,29 @@ enum FarmingSeason {
 
     throw const FormatException('Invalid farming season received from server.');
   }
+
+  /// Tolerant lookup for free-form season text (e.g. AI recommendations that
+  /// may say "Rabi", "RABI 2026-27", "Kharif"). Returns null when the text
+  /// does not name a known season, so callers can fall back to deriving the
+  /// season from the sowing date instead of guessing.
+  static FarmingSeason? tryFromName(String? value) {
+    final text = (value?.trim().toLowerCase() ?? '');
+
+    if (text.isEmpty) {
+      return null;
+    }
+
+    final firstWord = text.split(RegExp(r'[\s\-]+')).first;
+
+    for (final season in values) {
+      if (season.wireValue.toLowerCase() == firstWord ||
+          season.label.toLowerCase() == firstWord) {
+        return season;
+      }
+    }
+
+    return null;
+  }
 }
 
 class CropSeasonModel {
@@ -110,6 +133,27 @@ class CropSeasonModel {
       cancellationReason: _nullableString(json['cancellation_reason']),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'farm_id': farmId,
+    'crop_name': cropName,
+    'crop_variety': cropVariety,
+    'season': season.wireValue,
+    'year': year,
+    'sowing_date': sowingDate.toIso8601String().split('T').first,
+    'expected_harvest_date': expectedHarvestDate
+        ?.toIso8601String()
+        .split('T')
+        .first,
+    'harvested_date': harvestedDate?.toIso8601String().split('T').first,
+    'land_area': landArea,
+    'land_unit': landUnit,
+    'status': status.wireValue,
+    'is_active': isActive,
+    'notes': notes,
+    'cancellation_reason': cancellationReason,
+  };
 
   bool get isPlanned => status == CropSeasonStatus.planned;
 

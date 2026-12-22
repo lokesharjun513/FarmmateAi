@@ -11,6 +11,9 @@ class CropSeasonCreateInput {
   final String landUnit;
   final String? notes;
 
+  /// Client idempotency key for one logical creation submission.
+  final String? clientRequestId;
+
   const CropSeasonCreateInput({
     required this.cropName,
     required this.cropVariety,
@@ -21,6 +24,7 @@ class CropSeasonCreateInput {
     required this.landArea,
     this.landUnit = 'Acres',
     required this.notes,
+    this.clientRequestId,
   });
 
   Map<String, dynamic> toJson() {
@@ -35,6 +39,7 @@ class CropSeasonCreateInput {
 
     _addOptional(payload, 'crop_variety', cropVariety);
     _addOptional(payload, 'notes', notes);
+    _addOptional(payload, 'client_request_id', clientRequestId);
 
     if (expectedHarvestDate != null) {
       payload['expected_harvest_date'] = formatApiDate(expectedHarvestDate!);

@@ -534,3 +534,91 @@ def test_message_roles(db):
     assert user_message.message_order == 1
     assert assistant_message.message_order == 2
     assert system_message.message_order == 3
+
+
+# ============================================================
+# BATCHED EXCHANGE
+# ============================================================
+
+
+def test_create_exchange_reuses_one_order_lookup_and_single_session(db):
+    from sqlalchemy import event
+
+    repository = MessageRepository(db)
+    session_id = uuid4()
+
+    existing = repository.create_exchange(
+        session_id=session_id,
+        user_content="First question",
+        assistant_content="First answer",
+    )
+
+    statements = []
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        user_message, assistant_message = repository.create_exchange(
+            session_id=session_id,
+            user_content="Second question",
+            assistant_content="Second answer",
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+
+    order_lookups = [
+        statement
+        for statement in statements
+        if "max(ask_fm_messages.message_order)" in statement.lower()
+    ]
+    inserts = [
+        statement
+        for statement in statements
+        if statement.lstrip().upper().startswith(
+            "INSERT INTO ASK_FM_MESSAGES"
+        )
+    ]
+
+    assert len(order_lookups) == 1
+    # SQLAlchemy may batch the pair into one multi-row INSERT (RETURNING)
+    # or execute two INSERT statements; either way there is one order
+    # lookup and one exchange call.
+    assert 1 <= len(inserts) <= 2
+
+    assert existing[0].message_order == 1
+    assert existing[1].message_order == 2
+    assert user_message.message_order == 3
+    assert assistant_message.message_order == 4
+    assert user_message.role == AskFMRole.USER
+    assert assistant_message.role == AskFMRole.ASSISTANT
+    assert user_message.content == "Second question"
+    assert assistant_message.content == "Second answer"
+    assert user_message.session_id == session_id
+    assert assistant_message.session_id == session_id
+
+    messages = repository.get_messages(session_id)
+    assert [message.message_order for message in messages] == [1, 2, 3, 4]
+    assert [message.content for message in messages] == [
+        "First question",
+        "First answer",
+        "Second question",
+        "Second answer",
+    ]
+
+
+def test_create_exchange_starts_at_order_one_for_new_session(db):
+    repository = MessageRepository(db)
+    session_id = uuid4()
+
+    user_message, assistant_message = repository.create_exchange(
+        session_id=session_id,
+        user_content="Question",
+        assistant_content="Answer",
+    )
+
+    assert user_message.message_order == 1
+    assert assistant_message.message_order == 2
+    assert len(repository.get_messages(session_id)) == 2

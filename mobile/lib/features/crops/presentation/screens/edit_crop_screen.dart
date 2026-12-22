@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/ios/ios_layout.dart';
+import '../../../../shared/widgets/selection/farmmate_select.dart';
 import '../../../farm/data/models/farm_model.dart';
 import '../../data/models/crop_season_create_input.dart';
 import '../../data/models/crop_season_model.dart';
 import '../../providers/crop_provider.dart';
+import '../crop_form_utils.dart';
 
 class EditCropScreen extends StatefulWidget {
   const EditCropScreen({super.key, required this.farm, required this.crop});
@@ -89,7 +94,7 @@ class _EditCropScreenState extends State<EditCropScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = _cleanError(error);
+          _errorMessage = _cleanError(context, error);
         });
       }
     } finally {
@@ -107,7 +112,7 @@ class _EditCropScreenState extends State<EditCropScreen> {
       initialDate: _sowingDate,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: 'Select sowing date',
+      helpText: context.l10n.t('selectSowingDate'),
     );
 
     if (picked != null) {
@@ -128,7 +133,7 @@ class _EditCropScreenState extends State<EditCropScreen> {
       initialDate: _expectedHarvestDate ?? _sowingDate,
       firstDate: _sowingDate,
       lastDate: DateTime(2100),
-      helpText: 'Select expected harvest date',
+      helpText: context.l10n.t('selectHarvestDate'),
     );
 
     if (picked != null) {
@@ -138,26 +143,26 @@ class _EditCropScreenState extends State<EditCropScreen> {
     }
   }
 
-  String? _validateRequired(String? value, String label) {
+  String? _validateRequired(BuildContext context, String? value, String label) {
     if (value == null || value.trim().isEmpty) {
-      return '$label is required';
+      return context.l10n.t('cropFieldRequired', {'field': label});
     }
 
     return null;
   }
 
-  String? _validateLandArea(String? value) {
+  String? _validateLandArea(BuildContext context, String? value) {
     final area = double.tryParse(value?.trim() ?? '');
 
-    if (area == null || area <= 0) {
-      return 'Enter a land area greater than 0';
+    if (area == null || !area.isFinite || area <= 0) {
+      return context.l10n.t('cropLandAreaPositive');
     }
 
-    if (widget.farm.landArea > 0 &&
-        _sameLandUnit(widget.farm.landUnit, _landUnit) &&
-        area > widget.farm.landArea) {
-      return 'This is more than the farm area of '
-          '${_formatNumber(widget.farm.landArea)} ${widget.farm.landUnit}';
+    if (exceedsFarmArea(farm: widget.farm, area: area, unit: _landUnit)) {
+      return context.l10n.t('cropLandAreaExceeds', {
+        'area': _formatNumber(widget.farm.landArea),
+        'unit': widget.farm.landUnit,
+      });
     }
 
     return null;
@@ -165,174 +170,168 @@ class _EditCropScreenState extends State<EditCropScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final colors = context.colors;
+    final l10n = context.l10n;
+
+    return IOSPage(
       key: const Key('edit_crop_screen'),
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        backgroundColor: AppColors.backgroundLight,
-        elevation: 0,
-        title: const Text('Edit crop'),
-      ),
-      body: SafeArea(
-        child: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            children: [
-              TextFormField(
-                key: const Key('edit_crop_name_field'),
-                controller: _cropNameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Crop name *',
-                  prefixIcon: Icon(Icons.eco_outlined),
-                ),
-                validator: (value) => _validateRequired(value, 'Crop name'),
+      title: l10n.t('editCrop'),
+      child: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          children: [
+            TextFormField(
+              key: const Key('edit_crop_name_field'),
+              controller: _cropNameController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: l10n.t('cropCreateName'),
+                prefixIcon: const Icon(Icons.eco_outlined),
               ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const Key('edit_crop_variety_field'),
-                controller: _cropVarietyController,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Variety (optional)',
-                  prefixIcon: Icon(Icons.spa_outlined),
-                ),
+              validator: (value) =>
+                  _validateRequired(context, value, l10n.t('cropCreateName')),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('edit_crop_variety_field'),
+              controller: _cropVarietyController,
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                labelText: l10n.t('cropCreateVarietyOptional'),
+                prefixIcon: const Icon(Icons.spa_outlined),
               ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<FarmingSeason>(
-                key: const Key('edit_crop_season_field'),
-                initialValue: _season,
-                decoration: const InputDecoration(
-                  labelText: 'Season *',
-                  prefixIcon: Icon(Icons.wb_sunny_outlined),
-                ),
-                items: [
-                  for (final season in FarmingSeason.values)
-                    DropdownMenuItem(value: season, child: Text(season.label)),
-                ],
-                onChanged: _isSaving
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          setState(() {
-                            _season = value;
-                          });
-                        }
-                      },
-              ),
-              const SizedBox(height: 14),
-              _DateField(
-                key: const Key('edit_crop_sowing_date_field'),
-                label: 'Sowing date',
-                value: _sowingDate,
-                onTap: _isSaving ? null : _pickSowingDate,
-              ),
-              const SizedBox(height: 14),
-              _DateField(
-                key: const Key('edit_crop_harvest_date_field'),
-                label: 'Expected harvest (optional)',
-                value: _expectedHarvestDate,
-                onTap: _isSaving ? null : _pickHarvestDate,
-                onClear: _expectedHarvestDate == null || _isSaving
-                    ? null
-                    : () {
+            ),
+            const SizedBox(height: 14),
+            FarmMateSelectField<FarmingSeason>(
+              fieldKey: const Key('edit_crop_season_field'),
+              value: _season,
+              label: l10n.t('cropCreateSeason'),
+              requiredField: true,
+              leadingIcon: Icons.wb_sunny_outlined,
+              options: [
+                for (final season in FarmingSeason.values)
+                  FarmMateSelectOption(
+                    value: season,
+                    label: _seasonLabel(context, season),
+                  ),
+              ],
+              onChanged: _isSaving
+                  ? null
+                  : (value) {
+                      if (value != null) {
                         setState(() {
-                          _expectedHarvestDate = null;
+                          _season = value;
                         });
-                      },
-              ),
-              const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      key: const Key('edit_crop_land_area_field'),
-                      controller: _landAreaController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Land area *',
-                        prefixIcon: Icon(Icons.straighten_rounded),
-                      ),
-                      validator: _validateLandArea,
+                      }
+                    },
+            ),
+            const SizedBox(height: 14),
+            _DateField(
+              key: const Key('edit_crop_sowing_date_field'),
+              label: l10n.t('cropCreateSowingDate'),
+              value: _sowingDate,
+              onTap: _isSaving ? null : _pickSowingDate,
+            ),
+            const SizedBox(height: 14),
+            _DateField(
+              key: const Key('edit_crop_harvest_date_field'),
+              label: l10n.t('cropCreateExpectedHarvest'),
+              value: _expectedHarvestDate,
+              onTap: _isSaving ? null : _pickHarvestDate,
+              onClear: _expectedHarvestDate == null || _isSaving
+                  ? null
+                  : () {
+                      setState(() {
+                        _expectedHarvestDate = null;
+                      });
+                    },
+            ),
+            const SizedBox(height: 14),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: TextFormField(
+                    key: const Key('edit_crop_land_area_field'),
+                    controller: _landAreaController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      key: const Key('edit_crop_land_unit_field'),
-                      initialValue: _landUnit,
-                      decoration: const InputDecoration(labelText: 'Unit'),
-                      items: const [
-                        DropdownMenuItem(value: 'Acres', child: Text('Acres')),
-                        DropdownMenuItem(
-                          value: 'Hectares',
-                          child: Text('Hectares'),
-                        ),
-                      ],
-                      onChanged: _isSaving
-                          ? null
-                          : (value) {
-                              if (value != null) {
-                                setState(() {
-                                  _landUnit = value;
-                                });
-                              }
-                            },
+                    decoration: InputDecoration(
+                      labelText: l10n.t('cropCreateLandArea'),
+                      prefixIcon: const Icon(Icons.straighten_rounded),
                     ),
+                    validator: (value) => _validateLandArea(context, value),
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const Key('edit_crop_notes_field'),
-                controller: _notesController,
-                maxLength: 1000,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Notes (optional)',
-                  alignLabelWithHint: true,
                 ),
-              ),
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _errorMessage!,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FarmMateSelectField<String>(
+                    fieldKey: const Key('edit_crop_land_unit_field'),
+                    value: _landUnit,
+                    label: l10n.t('cropCreateLandUnit'),
+                    options: [
+                      FarmMateSelectOption(
+                        value: 'Acres',
+                        label: l10n.t('acres'),
+                      ),
+                      FarmMateSelectOption(
+                        value: 'Hectares',
+                        label: l10n.t('hectares'),
+                      ),
+                    ],
+                    onChanged: _isSaving
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() {
+                                _landUnit = value;
+                              });
+                            }
+                          },
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
-              ElevatedButton(
-                key: const Key('edit_crop_save_button'),
-                onPressed: _isSaving ? null : _save,
-                child: _isSaving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Save changes'),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              key: const Key('edit_crop_notes_field'),
+              controller: _notesController,
+              maxLength: 1000,
+              maxLines: 3,
+              decoration: InputDecoration(
+                labelText: l10n.t('cropCreateNotesOptional'),
+                alignLabelWithHint: true,
+              ),
+            ),
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: colors.critical.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(
+                    color: colors.critical,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
               ),
             ],
-          ),
+            const SizedBox(height: 16),
+            IOSPrimaryButton(
+              key: const Key('edit_crop_save_button'),
+              label: l10n.t('saveCropChanges'),
+              loading: _isSaving,
+              onPressed: _save,
+            ),
+          ],
         ),
       ),
     );
@@ -355,6 +354,8 @@ class _DateField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -366,14 +367,16 @@ class _DateField extends StatelessWidget {
               ? null
               : IconButton(
                   onPressed: onClear,
-                  tooltip: 'Clear date',
+                  tooltip: context.l10n.t('cropCreateClearDate'),
                   icon: const Icon(Icons.close_rounded, size: 18),
                 ),
         ),
         child: Text(
-          value == null ? 'Not set' : _formatDate(value!),
+          value == null
+              ? context.l10n.t('cropCreateNotSet')
+              : _formatDate(value!),
           style: TextStyle(
-            color: value == null ? AppColors.textHint : AppColors.textPrimary,
+            color: value == null ? colors.textTertiary : colors.textPrimary,
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -381,6 +384,14 @@ class _DateField extends StatelessWidget {
       ),
     );
   }
+}
+
+String _seasonLabel(BuildContext context, FarmingSeason season) {
+  return switch (season) {
+    FarmingSeason.kharif => context.l10n.t('seasonKharif'),
+    FarmingSeason.rabi => context.l10n.t('seasonRabi'),
+    FarmingSeason.zaid => context.l10n.t('seasonZaid'),
+  };
 }
 
 String _normalizeLandUnit(String? unit) {
@@ -393,20 +404,14 @@ String _normalizeLandUnit(String? unit) {
   return 'Acres';
 }
 
-bool _sameLandUnit(String first, String second) {
-  return _normalizeLandUnit(first) == _normalizeLandUnit(second);
-}
-
-String _cleanError(Object error) {
+String _cleanError(BuildContext context, Object error) {
   var message = error.toString().trim();
 
   while (message.startsWith('Exception: ')) {
     message = message.substring('Exception: '.length).trim();
   }
 
-  return message.isEmpty
-      ? 'Unable to update this crop. Please try again.'
-      : message;
+  return message.isEmpty ? context.l10n.t('unableUpdateCrop') : message;
 }
 
 String _formatDate(DateTime date) {

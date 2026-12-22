@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app/theme/app_theme.dart';
+import 'package:mobile/core/utils/timezone_utils.dart';
 import 'package:mobile/features/crops/data/crop_repository.dart';
 import 'package:mobile/features/crops/data/models/crop_recommendation_model.dart';
 import 'package:mobile/features/crops/data/models/crop_season_model.dart';
@@ -14,12 +15,24 @@ import 'package:mobile/features/farm/data/models/farm_model.dart';
 import 'package:provider/provider.dart';
 
 class FakeFarmRepository extends FarmRepository {
-  FakeFarmRepository({this.farms = const []});
+  FakeFarmRepository({this.farms = const [], this.error, this.gate});
 
   List<FarmModel> farms;
+  Object? error;
+  Completer<void>? gate;
 
   @override
-  Future<List<FarmModel>> getFarms() async => List<FarmModel>.of(farms);
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
+    if (gate != null) {
+      await gate!.future;
+    }
+
+    if (error != null) {
+      throw error!;
+    }
+
+    return List<FarmModel>.of(farms);
+  }
 }
 
 class FakeCropRepository extends CropRepository {
@@ -34,13 +47,23 @@ class FakeCropRepository extends CropRepository {
   Object? recommendationError;
   Map<String, Completer<void>> recommendationGates;
   final List<String> recommendationFarmIds = [];
+  final List<DateTime?> requestedSowingDates = [];
 
   @override
-  Future<List<CropSeasonModel>> getCropSeasons(String farmId) async => const [];
+  Future<List<CropSeasonModel>> getCropSeasons(
+    String farmId, {
+    bool forceRefresh = false,
+  }) async =>
+      const [];
 
   @override
-  Future<CropRecommendationModel> getCropRecommendations(String farmId) async {
+  Future<CropRecommendationModel> getCropRecommendations(
+    String farmId, {
+    DateTime? sowingDate,
+    bool forceRefresh = false,
+  }) async {
     recommendationFarmIds.add(farmId);
+    requestedSowingDates.add(sowingDate);
 
     final gate = recommendationGates[farmId];
 
@@ -65,7 +88,10 @@ class FakeCropRepository extends CropRepository {
 FarmModel testFarm({
   String id = 'farm-1',
   String name = 'North Field',
+  String village = 'Ramapuram',
+  String? pinCode,
   bool isPrimary = true,
+  String? timezone,
 }) {
   return FarmModel(
     id: id,
@@ -74,9 +100,11 @@ FarmModel testFarm({
     state: 'Andhra Pradesh',
     district: 'Nellore',
     mandal: 'Kavali',
-    village: 'Ramapuram',
+    village: village,
+    pinCode: pinCode,
     latitude: null,
     longitude: null,
+    timezone: timezone,
     landArea: 2.5,
     landUnit: 'Acres',
     soilType: 'Clay',
@@ -91,11 +119,10 @@ CropRecommendationModel recommendationFor(
   String farmId, {
   required String firstCrop,
   String? secondCrop,
-  String date = '2026-08-20',
 }) {
   return CropRecommendationModel(
     farmId: farmId,
-    recommendedSowingDate: DateTime.tryParse(date),
+    recommendedSowingDate: DateTime(2026, 8, 20),
     recommendedCrops: [
       RecommendedCropModel(
         cropName: firstCrop,
@@ -105,7 +132,7 @@ CropRecommendationModel recommendationFor(
       if (secondCrop != null)
         RecommendedCropModel(
           cropName: secondCrop,
-          confidence: 80,
+          confidence: 60,
           reason: 'Good alternative for the available conditions.',
         ),
     ],
@@ -139,22 +166,88 @@ void setPhoneSize(WidgetTester tester, {Size size = const Size(390, 1100)}) {
   });
 }
 
-Future<void> selectFarm(WidgetTester tester, String farmName) async {
-  await tester.tap(find.byKey(const Key('add_crop_farm_field')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(farmName).last);
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 250));
+CropProvider buildCropProvider({
+  required FakeFarmRepository farmRepository,
+  FakeCropRepository? cropRepository,
+}) {
+  final provider = CropProvider(
+    repository: cropRepository ?? FakeCropRepository(),
+    farmRepository: farmRepository,
+  );
+
+  addTearDown(provider.dispose);
+
+  return provider;
 }
 
-ElevatedButton continueButton(WidgetTester tester) {
+CropRecommendationProvider buildRecommendationProvider(FakeCropRepository repository) {
+  final provider = CropRecommendationProvider(repository: repository);
+
+  addTearDown(provider.dispose);
+
+  return provider;
+}
+
+ElevatedButton getRecommendationsButton(WidgetTester tester) {
   return tester.widget<ElevatedButton>(
-    find.byKey(const Key('crop_recommendation_continue_button')),
+    find.byKey(const Key('add_crop_get_recommendations_button')),
   );
 }
 
+String todayLabel() {
+  final today = DateTime.now();
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  return '${today.day} ${months[today.month - 1]} ${today.year}';
+}
+
+/// The display label for the farm-local today of [timezone] — mirrors the
+/// screen's `_formatDate` (day month year, no zero padding).
+String farmLocalTodayLabel(String timezone) {
+  final date = farmLocalToday(timezone)?.toDateTime();
+  expect(date, isNotNull);
+  return _formatLikeScreen(date!);
+}
+
+String _formatLikeScreen(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
+
+Future<void> selectFarm(WidgetTester tester, String farmId) async {
+  await tester.tap(find.byKey(Key('farm_card_$farmId')));
+  await tester.pump();
+}
+
 void main() {
-  testWidgets('shows an initial state until a farm is selected', (
+  testWidgets('single farm is selectable and no request starts on select', (
     tester,
   ) async {
     setPhoneSize(tester);
@@ -165,16 +258,213 @@ void main() {
         'farm-1': recommendationFor('farm-1', firstCrop: 'Rice'),
       },
     );
-    final cropProvider = CropProvider(
-      repository: repository,
-      farmRepository: farmRepository,
-    );
-    final recommendationProvider = CropRecommendationProvider(
-      repository: repository,
+    final cropProvider = buildCropProvider(farmRepository: farmRepository);
+    final recommendationProvider = buildRecommendationProvider(repository);
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
     );
 
-    addTearDown(cropProvider.dispose);
-    addTearDown(recommendationProvider.dispose);
+    // Button disabled until a farm is chosen.
+    expect(getRecommendationsButton(tester).onPressed, isNull);
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
+
+    await selectFarm(tester, 'farm-1');
+
+    expect(getRecommendationsButton(tester).onPressed, isNotNull);
+    expect(
+      find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'),
+      findsOneWidget,
+    );
+    // Choosing a farm must NOT auto-start an AI request.
+    expect(repository.recommendationFarmIds, isEmpty);
+  });
+
+  testWidgets('multi-farm: selection switches and address updates', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final farmRepository = FakeFarmRepository(
+      farms: [
+        testFarm(),
+        testFarm(
+          id: 'farm-2',
+          name: 'South Field',
+          village: 'Pedda Cherlopalle',
+          isPrimary: false,
+        ),
+      ],
+    );
+    final cropProvider = buildCropProvider(farmRepository: farmRepository);
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
+    expect(find.byKey(const Key('farm_card_farm-2')), findsOneWidget);
+
+    await selectFarm(tester, 'farm-1');
+    expect(
+      find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'),
+      findsOneWidget,
+    );
+
+    await selectFarm(tester, 'farm-2');
+    expect(
+      find.text('Pedda Cherlopalle, Kavali, Nellore, Andhra Pradesh'),
+      findsOneWidget,
+    );
+    // The previous farm's address is gone.
+    expect(find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'), findsNothing);
+  });
+
+  testWidgets('farm card shows details: name, location, area and soil', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(farms: [testFarm()]),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    expect(find.text('North Field'), findsOneWidget);
+    expect(find.text('Ramapuram · Kavali'), findsOneWidget);
+    expect(find.text('2.5 Acres'), findsOneWidget);
+    expect(find.text('Clay'), findsOneWidget);
+  });
+
+  testWidgets('complete address includes pincode when present', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [testFarm(pinCode: '524001')],
+      ),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    await selectFarm(tester, 'farm-1');
+
+    expect(
+      find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh, PIN 524001'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('no-farm state offers a compact add-farm action', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(farms: const []),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    expect(find.byKey(const Key('add_crop_no_farms')), findsOneWidget);
+    expect(getRecommendationsButton(tester).onPressed, isNull);
+
+    await tester.tap(find.byKey(const Key('add_crop_add_farm_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add farm'), findsOneWidget);
+  });
+
+  testWidgets('shows a farm loading skeleton, then cards after load', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final gate = Completer<void>();
+    final farmRepository = FakeFarmRepository(
+      farms: [testFarm()],
+      gate: gate,
+    );
+    final cropProvider = buildCropProvider(farmRepository: farmRepository);
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    final loading = cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    expect(
+      find.byKey(const Key('add_crop_farms_loading')),
+      findsOneWidget,
+    );
+
+    gate.complete();
+    await loading;
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('add_crop_farms_loading')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
+  });
+
+  testWidgets('shows a farm load error with retry', (tester) async {
+    setPhoneSize(tester);
+
+    final farmRepository = FakeFarmRepository(
+      error: Exception('Unable to load farms.'),
+    );
+    final cropProvider = buildCropProvider(farmRepository: farmRepository);
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
 
     await cropProvider.loadCrops();
     await tester.pumpWidget(
@@ -185,15 +475,111 @@ void main() {
     );
 
     expect(
-      find.byKey(const Key('crop_recommendation_initial')),
+      find.byKey(const Key('add_crop_farms_error')),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('crop_manual_section')), findsNothing);
-    expect(continueButton(tester).onPressed, isNull);
-    expect(repository.recommendationFarmIds, isEmpty);
+
+    farmRepository
+      ..error = null
+      ..farms = [testFarm()];
+
+    await tester.tap(
+      find.byKey(const Key('add_crop_farms_retry_button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('add_crop_farms_error')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
   });
 
-  testWidgets('loads recommendations, selects one, and prefills crop details', (
+  testWidgets('defaults to today and lets the user open the date picker', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(farms: [testFarm()]),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    expect(find.text(todayLabel()), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('add_crop_sowing_date_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Select sowing date'), findsOneWidget);
+
+    // Cancel leaves today's date unchanged.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(todayLabel()), findsOneWidget);
+  });
+
+  testWidgets('changing the date updates the planned sowing date row', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(farms: [testFarm()]),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('add_crop_sowing_date_button')));
+    await tester.pumpAndSettle();
+
+    // Pick the 15th of the current month.
+    await tester.tap(find.text('15').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final expected = '15 ${months[now.month - 1]} ${now.year}';
+
+    expect(find.text(expected), findsOneWidget);
+  });
+
+  testWidgets('Get AI Recommendations opens analyzing and starts exactly one request', (
     tester,
   ) async {
     setPhoneSize(tester);
@@ -201,24 +587,15 @@ void main() {
     final gate = Completer<void>();
     final repository = FakeCropRepository(
       recommendations: {
-        'farm-1': recommendationFor(
-          'farm-1',
-          firstCrop: 'Rice',
-          secondCrop: 'Maize',
-        ),
+        'farm-1': recommendationFor('farm-1', firstCrop: 'Rice'),
       },
       recommendationGates: {'farm-1': gate},
     );
-    final cropProvider = CropProvider(
-      repository: repository,
+    final cropProvider = buildCropProvider(
       farmRepository: FakeFarmRepository(farms: [testFarm()]),
+      cropRepository: repository,
     );
-    final recommendationProvider = CropRecommendationProvider(
-      repository: repository,
-    );
-
-    addTearDown(cropProvider.dispose);
-    addTearDown(recommendationProvider.dispose);
+    final recommendationProvider = buildRecommendationProvider(repository);
 
     await cropProvider.loadCrops();
     await tester.pumpWidget(
@@ -228,83 +605,51 @@ void main() {
       ),
     );
 
-    await selectFarm(tester, 'North Field');
+    await selectFarm(tester, 'farm-1');
+    await tester.tap(
+      find.byKey(const Key('add_crop_get_recommendations_button')),
+    );
+    // pumpAndSettle would hang while the gated request keeps the loading
+    // spinner animating. Advance past the route transition instead.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
+    // Screen 03 is showing, request in flight, still only one request started.
+    expect(find.byKey(const Key('analyzing_scroll')), findsOneWidget);
     expect(
-      find.byKey(const Key('crop_recommendation_loading')),
+      find.text('FarmMate AI is analyzing your farm...'),
       findsOneWidget,
     );
-    expect(find.textContaining('Primary farm'), findsOneWidget);
-    expect(continueButton(tester).onPressed, isNull);
+    expect(repository.recommendationFarmIds, ['farm-1']);
+    expect(repository.requestedSowingDates.last, isNotNull);
 
     gate.complete();
     await tester.pumpAndSettle();
 
-    expect(find.text('Recommended for North Field'), findsOneWidget);
+    // Success lands on the existing AI Recommended Crops screen.
+    expect(find.text('AI Recommended Crops'), findsOneWidget);
     expect(find.text('Rice'), findsOneWidget);
-    expect(find.text('Maize'), findsOneWidget);
-    expect(find.text('95/100'), findsOneWidget);
-    expect(find.text('80/100'), findsOneWidget);
-    expect(
-      find.text('Suitable for the current season and water conditions.'),
-      findsOneWidget,
-    );
-    expect(find.text('Recommended sowing: 20 Aug 2026'), findsNWidgets(2));
-    expect(continueButton(tester).onPressed, isNull);
-
-    await tester.ensureVisible(
-      find.byKey(const Key('crop_recommendation_card_0')),
-    );
-    await tester.tap(find.byKey(const Key('crop_recommendation_card_0')));
-    await tester.pump();
-
-    expect(find.text('Selected: Rice'), findsOneWidget);
-    expect(find.byKey(const Key('add_crop_selected_summary')), findsOneWidget);
-    expect(find.text('AI recommendation • 95/100 suitability'), findsOneWidget);
-    expect(
-      find.text('Prefilled from the recommendation. You can change it.'),
-      findsOneWidget,
-    );
-    expect(continueButton(tester).onPressed, isNotNull);
-
-    await tester.ensureVisible(
-      find.byKey(const Key('crop_recommendation_continue_button')),
-    );
-    await tester.tap(
-      find.byKey(const Key('crop_recommendation_continue_button')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Plan your next crop'), findsOneWidget);
-    expect(find.byKey(const Key('crop_selected_farm')), findsOneWidget);
-    expect(find.text('North Field'), findsOneWidget);
-    expect(find.text('20 Aug 2026'), findsOneWidget);
-
-    final cropNameField = tester.widget<TextFormField>(
-      find.byKey(const Key('crop_name_field')),
-    );
-
-    expect(cropNameField.controller?.text, 'Rice');
+    // Still exactly one request.
+    expect(repository.recommendationFarmIds.length, 1);
   });
 
-  testWidgets('manual crop entry remains available when recommendations fail', (
+  testWidgets('back from analyzing preserves farm selection and date', (
     tester,
   ) async {
     setPhoneSize(tester);
 
+    final gate = Completer<void>();
     final repository = FakeCropRepository(
-      recommendationError: Exception('Recommendations are unavailable.'),
+      recommendations: {
+        'farm-1': recommendationFor('farm-1', firstCrop: 'Rice'),
+      },
+      recommendationGates: {'farm-1': gate},
     );
-    final cropProvider = CropProvider(
-      repository: repository,
+    final cropProvider = buildCropProvider(
       farmRepository: FakeFarmRepository(farms: [testFarm()]),
+      cropRepository: repository,
     );
-    final recommendationProvider = CropRecommendationProvider(
-      repository: repository,
-    );
-
-    addTearDown(cropProvider.dispose);
-    addTearDown(recommendationProvider.dispose);
+    final recommendationProvider = buildRecommendationProvider(repository);
 
     await cropProvider.loadCrops();
     await tester.pumpWidget(
@@ -314,76 +659,60 @@ void main() {
       ),
     );
 
-    await selectFarm(tester, 'North Field');
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('crop_recommendation_error')), findsOneWidget);
-    expect(find.text('Recommendations are unavailable.'), findsOneWidget);
-    expect(find.text('Suitability confidence'), findsNothing);
-    expect(
-      find.byKey(const Key('crop_recommendation_manual_button')),
-      findsOneWidget,
-    );
-    expect(continueButton(tester).onPressed, isNull);
-
-    await tester.enterText(
-      find.byKey(const Key('crop_manual_name_field')),
-      'Tomato',
-    );
-    await tester.pump();
-
-    expect(find.text('Selected: Tomato'), findsNothing);
-    expect(find.text('Manual entry (unverified)'), findsOneWidget);
-    expect(
-      find.byKey(const Key('add_crop_change_crop_button')),
-      findsOneWidget,
-    );
-    expect(continueButton(tester).onPressed, isNotNull);
-
-    await tester.ensureVisible(
-      find.byKey(const Key('crop_recommendation_continue_button')),
-    );
+    await selectFarm(tester, 'farm-1');
     await tester.tap(
-      find.byKey(const Key('crop_recommendation_continue_button')),
+      find.byKey(const Key('add_crop_get_recommendations_button')),
     );
+    // pumpAndSettle would hang while the gated request keeps the loading
+    // spinner animating. Advance past the route transition instead.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const Key('analyzing_scroll')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('analyzing_back_button')));
     await tester.pumpAndSettle();
 
-    final cropNameField = tester.widget<TextFormField>(
-      find.byKey(const Key('crop_name_field')),
+    // Back on Screen 02: farm still selected (address visible), date intact.
+    expect(find.byKey(const Key('add_crop_scroll')), findsOneWidget);
+    expect(
+      find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'),
+      findsOneWidget,
     );
+    expect(find.text(todayLabel()), findsOneWidget);
+    expect(getRecommendationsButton(tester).onPressed, isNotNull);
 
-    expect(cropNameField.controller?.text, 'Tomato');
+    // The pending request was invalidated: no late navigation, no results.
+    gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('add_crop_scroll')), findsOneWidget);
+    expect(find.text('AI Recommended Crops'), findsNothing);
   });
 
-  testWidgets('changing farms clears old recommendations and loads new ones', (
+  testWidgets('long farm names and addresses render without overflow', (
     tester,
   ) async {
-    setPhoneSize(tester);
+    setPhoneSize(tester, size: const Size(360, 900));
 
-    final firstGate = Completer<void>();
-    final secondGate = Completer<void>();
-    final repository = FakeCropRepository(
-      recommendations: {
-        'farm-1': recommendationFor('farm-1', firstCrop: 'Rice'),
-        'farm-2': recommendationFor('farm-2', firstCrop: 'Maize'),
-      },
-      recommendationGates: {'farm-1': firstGate, 'farm-2': secondGate},
+    final longName = 'Very Long Farm Name For Testing Ellipsis Behaviour'.padRight(
+      60,
+      'X',
     );
-    final cropProvider = CropProvider(
-      repository: repository,
+    final cropProvider = buildCropProvider(
       farmRepository: FakeFarmRepository(
         farms: [
-          testFarm(),
-          testFarm(id: 'farm-2', name: 'South Field', isPrimary: false),
+          testFarm(
+            name: longName,
+            village: 'An Extremely Long Village Name That Should Not Overflow',
+            pinCode: '524001',
+          ),
         ],
       ),
     );
-    final recommendationProvider = CropRecommendationProvider(
-      repository: repository,
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
     );
-
-    addTearDown(cropProvider.dispose);
-    addTearDown(recommendationProvider.dispose);
 
     await cropProvider.loadCrops();
     await tester.pumpWidget(
@@ -393,49 +722,54 @@ void main() {
       ),
     );
 
-    await selectFarm(tester, 'North Field');
-    firstGate.complete();
-    await tester.pumpAndSettle();
+    await selectFarm(tester, 'farm-1');
 
-    expect(find.text('Rice'), findsOneWidget);
-
-    await selectFarm(tester, 'South Field');
-
-    expect(
-      find.byKey(const Key('crop_recommendation_loading')),
-      findsOneWidget,
-    );
-    expect(find.text('Rice'), findsNothing);
-
-    secondGate.complete();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Maize'), findsOneWidget);
-    expect(find.text('Rice'), findsNothing);
-    expect(repository.recommendationFarmIds, ['farm-1', 'farm-2']);
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
+    expect(find.textContaining('PIN 524001'), findsOneWidget);
   });
 
-  testWidgets('retry requests recommendations again after failure', (
+  testWidgets('small screens render without overflow', (tester) async {
+    setPhoneSize(tester, size: const Size(320, 568));
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [testFarm(), testFarm(id: 'farm-2', name: 'South Field')],
+      ),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    await selectFarm(tester, 'farm-1');
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('farm_card_farm-1')), findsOneWidget);
+    expect(find.text(todayLabel()), findsOneWidget);
+  });
+
+  testWidgets('selecting a farm with a timezone defaults to farm-local today', (
     tester,
   ) async {
     setPhoneSize(tester);
 
-    final repository = FakeCropRepository(
-      recommendations: {
-        'farm-1': recommendationFor('farm-1', firstCrop: 'Rice'),
-      },
-      recommendationError: Exception('Recommendations are unavailable.'),
+    final timezone = 'Asia/Kolkata';
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [testFarm(timezone: timezone)],
+      ),
     );
-    final cropProvider = CropProvider(
-      repository: repository,
-      farmRepository: FakeFarmRepository(farms: [testFarm()]),
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
     );
-    final recommendationProvider = CropRecommendationProvider(
-      repository: repository,
-    );
-
-    addTearDown(cropProvider.dispose);
-    addTearDown(recommendationProvider.dispose);
 
     await cropProvider.loadCrops();
     await tester.pumpWidget(
@@ -445,21 +779,129 @@ void main() {
       ),
     );
 
-    await selectFarm(tester, 'North Field');
-    await tester.pumpAndSettle();
+    // Before selecting a farm the default is device today.
+    expect(find.text(todayLabel()), findsOneWidget);
 
-    expect(
-      find.byKey(const Key('crop_recommendation_retry_button')),
-      findsOneWidget,
+    await selectFarm(tester, 'farm-1');
+
+    // The displayed date is now farm-local today (it may equal the device
+    // date when both fall on the same calendar day).
+    expect(find.text(farmLocalTodayLabel(timezone)), findsOneWidget);
+  });
+
+  testWidgets('selecting a farm without a timezone keeps device today', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(farms: [testFarm()]),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
     );
 
-    repository.recommendationError = null;
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
 
-    await tester.tap(find.byKey(const Key('crop_recommendation_retry_button')));
+    await selectFarm(tester, 'farm-1');
+
+    expect(find.text(todayLabel()), findsOneWidget);
+  });
+
+  testWidgets('switching farms updates the default to each farm-local today', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [
+          testFarm(timezone: 'Asia/Kolkata'),
+          testFarm(
+            id: 'farm-2',
+            name: 'South Field',
+            village: 'Pedda Cherlopalle',
+            isPrimary: false,
+            timezone: 'America/New_York',
+          ),
+        ],
+      ),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    await selectFarm(tester, 'farm-1');
+    expect(find.text(farmLocalTodayLabel('Asia/Kolkata')), findsOneWidget);
+
+    await selectFarm(tester, 'farm-2');
+    expect(
+      find.text(farmLocalTodayLabel('America/New_York')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a manually picked date survives later farm selection', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final cropProvider = buildCropProvider(
+      farmRepository: FakeFarmRepository(
+        farms: [
+          testFarm(timezone: 'Asia/Kolkata'),
+          testFarm(
+            id: 'farm-2',
+            name: 'South Field',
+            village: 'Pedda Cherlopalle',
+            isPrimary: false,
+            timezone: 'America/New_York',
+          ),
+        ],
+      ),
+    );
+    final recommendationProvider = buildRecommendationProvider(
+      FakeCropRepository(),
+    );
+
+    await cropProvider.loadCrops();
+    await tester.pumpWidget(
+      buildApp(
+        cropProvider: cropProvider,
+        recommendationProvider: recommendationProvider,
+      ),
+    );
+
+    await selectFarm(tester, 'farm-1');
+
+    // Pick the 15th of the current month.
+    await tester.tap(find.byKey(const Key('add_crop_sowing_date_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rice'), findsOneWidget);
-    expect(find.byKey(const Key('crop_recommendation_error')), findsNothing);
-    expect(repository.recommendationFarmIds, ['farm-1', 'farm-1']);
+    final now = DateTime.now();
+    final expected = _formatLikeScreen(DateTime(now.year, now.month, 15));
+    expect(find.text(expected), findsOneWidget);
+
+    // Selecting another farm must not overwrite the manual pick.
+    await selectFarm(tester, 'farm-2');
+    expect(find.text(expected), findsOneWidget);
   });
 }

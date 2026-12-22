@@ -1,11 +1,21 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 
 from app.modules.ai_engine.context_builder import AIContextBuilder
 from app.modules.weather.service import WeatherResult
+from app.shared.exceptions import FarmNotFoundError
+
+# Deterministic dates eliminate the UTC/Asia/Kolkata date-boundary flake.
+# The farm is Asia/Kolkata (UTC+5:30); between 18:30-24:00 UTC the Kolkata
+# calendar date is already the next day, which previously made
+# crop_age_days flip between 45 and 46.  Using fixed dates makes the test
+# hermetic regardless of when it runs.
+FIXED_TODAY = date(2026, 12, 9)
+FIXED_SOWING_DATE = FIXED_TODAY - timedelta(days=45)  # 2026-10-25
 
 # ============================================================
 # MOCKS
@@ -92,6 +102,7 @@ def create_farm(**overrides):
         "district": "Nellore",
         "state": "Andhra Pradesh",
         "soil_type": "Clay",
+        "timezone": "Asia/Kolkata",
     }
 
     values.update(overrides)
@@ -105,10 +116,7 @@ def create_crop():
         id=uuid4(),
         crop_name="Rice",
         crop_variety="BPT 5204",
-        sowing_date=(
-            datetime.now(UTC).date()
-            - timedelta(days=45)
-        ),
+        sowing_date=FIXED_SOWING_DATE,
     )
 
 
@@ -150,7 +158,10 @@ def create_builder(
 
 
 @pytest.mark.asyncio
-async def test_build_returns_complete_context():
+@patch("app.modules.ai_engine.context_builder.farm_today")
+async def test_build_returns_complete_context(mock_farm_today):
+
+    mock_farm_today.return_value = FIXED_TODAY
 
     weather_service = FakeWeatherService(
         weather=create_weather(),
@@ -207,6 +218,51 @@ async def test_build_allows_farmer_without_farms():
     assert result.weather == "Unknown"
     assert result.today_activities == []
     assert weather_service.called is False
+
+
+@pytest.mark.asyncio
+async def test_build_uses_explicitly_selected_farm():
+
+    primary = create_farm(
+        is_primary=True,
+        village="Primary Village",
+        district="Primary District",
+    )
+    selected = create_farm(
+        is_primary=False,
+        village="Selected Village",
+        district="Selected District",
+    )
+
+    builder = create_builder(
+        farms=[primary, selected],
+        crop=create_crop(),
+    )
+
+    result = await builder.build(
+        SimpleNamespace(id=uuid4()),
+        farm_id=selected.id,
+    )
+
+    assert result.location == (
+        "Selected Village, Selected District, Andhra Pradesh"
+    )
+
+
+@pytest.mark.asyncio
+async def test_build_rejects_farm_not_owned_by_farmer():
+
+    builder = create_builder(
+        farms=[create_farm()],
+        crop=create_crop(),
+    )
+
+    with pytest.raises(FarmNotFoundError):
+
+        await builder.build(
+            SimpleNamespace(id=uuid4()),
+            farm_id=uuid4(),
+        )
 
 
 @pytest.mark.asyncio

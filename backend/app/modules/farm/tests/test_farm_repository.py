@@ -18,6 +18,7 @@ def create_farm(
     farmer_id=None,
     farm_name="Main Farm",
     is_primary=False,
+    client_request_id=None,
 ):
     """
     Create and persist a real Farm for repository tests.
@@ -39,6 +40,7 @@ def create_farm(
         water_availability="HIGH",
         irrigation_method="Drip",
         is_primary=is_primary,
+        client_request_id=client_request_id,
     )
 
     db.add(farm)
@@ -580,3 +582,329 @@ def test_get_all_by_farmer_empty(db):
     )
 
     assert result == []
+
+
+# ============================================================
+# IDEMPOTENT CREATION
+# ============================================================
+
+
+def test_create_replay_returns_existing_farm(db):
+
+    farmer_id = uuid4()
+
+    repository = FarmRepository(db)
+
+    first = repository.create(
+        Farm(
+            farmer_id=farmer_id,
+            farm_name="First Submission",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Example Village",
+            land_area=2.0,
+            land_unit="Acres",
+            client_request_id="request-1",
+        )
+    )
+
+    first_id = first.id
+
+    replay = repository.create(
+        Farm(
+            farmer_id=farmer_id,
+            farm_name="Retry After Lost Response",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Example Village",
+            land_area=3.0,
+            land_unit="Acres",
+            client_request_id="request-1",
+        )
+    )
+
+    assert replay.id == first_id
+    assert replay.farm_name == "First Submission"
+
+    assert (
+        db.query(Farm).filter(Farm.farmer_id == farmer_id).count() == 1
+    )
+
+
+def test_same_request_id_allowed_for_different_farmers(db):
+
+    repository = FarmRepository(db)
+
+    first = repository.create(
+        Farm(
+            farmer_id=uuid4(),
+            farm_name="Farmer One Farm",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village One",
+            land_area=1.0,
+            land_unit="Acres",
+            client_request_id="shared-request",
+        )
+    )
+
+    second = repository.create(
+        Farm(
+            farmer_id=uuid4(),
+            farm_name="Farmer Two Farm",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village Two",
+            land_area=1.0,
+            land_unit="Acres",
+            client_request_id="shared-request",
+        )
+    )
+
+    assert first.id != second.id
+
+
+def test_null_request_ids_do_not_conflict(db):
+
+    farmer_id = uuid4()
+
+    repository = FarmRepository(db)
+
+    first = repository.create(
+        Farm(
+            farmer_id=farmer_id,
+            farm_name="Farm One",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village",
+            land_area=1.0,
+            land_unit="Acres",
+        )
+    )
+
+    second = repository.create(
+        Farm(
+            farmer_id=farmer_id,
+            farm_name="Farm Two",
+            state="Andhra Pradesh",
+            district="Nellore",
+            mandal="Kavali",
+            village="Village",
+            land_area=1.0,
+            land_unit="Acres",
+        )
+    )
+
+    assert first.id != second.id
+
+
+# ============================================================
+# PRIMARY REPLACEMENT ON DELETION
+# ============================================================
+
+
+def test_delete_primary_promotes_deterministic_replacement(db):
+
+    farmer_id = uuid4()
+
+    primary = create_farm(
+        db,
+        farmer_id=farmer_id,
+        farm_name="Primary",
+        is_primary=True,
+    )
+
+    create_farm(db, farmer_id=farmer_id, farm_name="Second")
+    create_farm(db, farmer_id=farmer_id, farm_name="Third")
+
+    repository = FarmRepository(db)
+
+    repository.delete(primary)
+
+    db.expire_all()
+
+    remaining = (
+        db.query(Farm)
+        .filter(Farm.farmer_id == farmer_id)
+        .order_by(Farm.created_at.asc(), Farm.id.asc())
+        .all()
+    )
+
+    assert len(remaining) == 2
+
+    primaries = [farm for farm in remaining if farm.is_primary]
+
+    assert len(primaries) == 1
+    assert primaries[0].id == remaining[0].id
+
+
+def test_delete_non_primary_without_primary_promotes_oldest(db):
+
+    farmer_id = uuid4()
+
+    first = create_farm(db, farmer_id=farmer_id, farm_name="First")
+    second = create_farm(db, farmer_id=farmer_id, farm_name="Second")
+
+    repository = FarmRepository(db)
+
+    repository.delete(first)
+
+    db.expire_all()
+
+    primaries = (
+        db.query(Farm)
+        .filter(
+            Farm.farmer_id == farmer_id,
+            Farm.is_primary.is_(True),
+        )
+        .all()
+    )
+
+    assert len(primaries) == 1
+    assert primaries[0].id == second.id
+
+
+def test_delete_last_farm_is_safe(db):
+
+    farmer_id = uuid4()
+
+    farm = create_farm(
+        db,
+        farmer_id=farmer_id,
+        is_primary=True,
+    )
+
+    repository = FarmRepository(db)
+
+    repository.delete(farm)
+
+    assert (
+        db.query(Farm).filter(Farm.farmer_id == farmer_id).count() == 0
+    )
+
+
+# ============================================================
+# DELETION PREVIEW COUNTS
+# ============================================================
+
+
+def test_deletion_preview_counts_farm_owned_records(db):
+    from datetime import date, datetime, timezone
+
+    from app.modules.activity.models import Activity, ActivityType
+    from app.modules.crop_season.models import CropSeason, FarmingSeason
+    from app.modules.crop_stage.models import CropStage
+    from app.modules.farmer.models import Farmer
+    from app.modules.identity.models import User
+    from app.modules.notifications.models import Notification, NotificationType
+    from app.modules.notifications.models_outbox import NotificationOutbox
+    from app.modules.scheduler.models import ScheduledJob, ScheduledJobExecution
+
+    user = User(
+        full_name="Preview Farmer",
+        mobile="9876499999",
+        email="preview@example.com",
+        password_hash="x",
+    )
+    db.add(user)
+    db.flush()
+
+    farmer = Farmer(user_id=user.id)
+    db.add(farmer)
+    db.flush()
+
+    farm = create_farm(db, farmer_id=farmer.id)
+
+    season = CropSeason(
+        farm_id=farm.id,
+        crop_name="Rice",
+        land_area=1.0,
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 1),
+    )
+    db.add(season)
+    db.flush()
+
+    stage = CropStage(
+        crop_season_id=season.id,
+        name="Nursery",
+        stage_order=1,
+        start_day=1,
+        end_day=10,
+    )
+    db.add(stage)
+    db.flush()
+
+    db.add(
+        Activity(
+            crop_season_id=season.id,
+            stage_id=stage.id,
+            activity_type=ActivityType.IRRIGATION,
+            title="Water the nursery",
+            scheduled_date=date(2026, 6, 5),
+        )
+    )
+
+    now = datetime.now(timezone.utc)
+
+    job = ScheduledJob(
+        farm_id=farm.id,
+        job_type="WEATHER_REFRESH",
+        local_hour=6,
+        local_minute=0,
+        next_run_at=now,
+    )
+    db.add(job)
+    db.flush()
+
+    db.add(
+        ScheduledJobExecution(
+            job_id=job.id,
+            job_type="WEATHER_REFRESH",
+            farm_id=farm.id,
+            scheduled_for=now,
+            idempotency_key="preview-execution",
+            status="PENDING",
+        )
+    )
+
+    notification = Notification(
+        farmer_id=farmer.id,
+        title="Reminder",
+        message="Check the nursery",
+        type=NotificationType.SYSTEM,
+    )
+    db.add(notification)
+    db.flush()
+
+    db.add(
+        NotificationOutbox(
+            notification_id=notification.id,
+            farmer_id=farmer.id,
+            farm_id=farm.id,
+            crop_season_id=season.id,
+            notification_type="SYSTEM",
+            idempotency_key="preview-outbox",
+            scheduled_delivery_at=now,
+            farm_local_scheduled_date=date(2026, 6, 5),
+            farm_timezone="Asia/Kolkata",
+        )
+    )
+    db.commit()
+
+    preview = FarmRepository(db).get_deletion_preview(farm)
+
+    assert preview == {
+        "crop_seasons": 1,
+        "activities": 1,
+        "crop_stages": 1,
+        "scheduled_jobs": 1,
+        "scheduled_job_executions": 1,
+        "notification_outbox": 1,
+    }

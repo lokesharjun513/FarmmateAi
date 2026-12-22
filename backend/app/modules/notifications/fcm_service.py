@@ -2,6 +2,7 @@ import logging
 import os
 import threading
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 
 import firebase_admin
 from firebase_admin import credentials, messaging
@@ -14,6 +15,30 @@ _FIREBASE_READY: bool | None = None
 _FIREBASE_LOCK = threading.Lock()
 
 _MAX_MULTICAST_TOKENS = 500
+
+
+@dataclass
+class PushDeliveryResult:
+    """Per-device outcome of one logical multicast push.
+
+    FCM is at-least-once: an ``accepted`` FID means the transport took
+    the message, not that the device displayed it.
+    """
+
+    accepted_fids: list[str] = field(default_factory=list)
+    stale_fids: list[str] = field(default_factory=list)
+    failed_fids: list[str] = field(default_factory=list)
+    transport_errors: int = 0
+    firebase_unavailable: bool = False
+    suppressed: bool = False
+
+    @property
+    def attempted(self) -> bool:
+        return not self.suppressed and (
+            bool(self.accepted_fids)
+            or bool(self.stale_fids)
+            or bool(self.failed_fids)
+        )
 
 
 def _initialize_firebase() -> bool:
@@ -89,34 +114,36 @@ def _chunks(values: Sequence[str], size: int) -> list[list[str]]:
     ]
 
 
-def send_push_notification(
+def send_push_notification_detailed(
     fids: Sequence[str],
     title: str,
     message: str,
     data: dict[str, str] | None = None,
-) -> list[str]:
+) -> PushDeliveryResult:
     """
-    Send a notification to one or more Firebase Installation IDs.
+    Send a push and report the outcome for every FID.
 
-    Returns FIDs that FCM reported as permanently invalid so the
-    caller can remove them. Delivery failures are logged and never
-    raised to the notification creation flow.
+    Unlike :func:`send_push_notification`, this never folds a failed
+    transport into "everything was fine": the outbox uses it to decide
+    between ACCEPTED, RETRY_PENDING and FAILED.
     """
-
     clean_fids = [fid.strip() for fid in fids if fid.strip()]
 
     if not clean_fids:
-        return []
+        return PushDeliveryResult()
 
-    # Never deliver real device pushes from the local test environment,
-    # even if Firebase credentials are present in the environment.
-    if settings.is_local_test:
-        return []
+    # Never deliver real device pushes from local development or test
+    # environments, even if Firebase credentials are present.
+    if settings.is_local_test or settings.APP_ENV in ("testing", "development"):
+        return PushDeliveryResult(suppressed=True)
 
     if not _initialize_firebase():
-        return []
+        return PushDeliveryResult(
+            failed_fids=clean_fids,
+            firebase_unavailable=True,
+        )
 
-    stale_fids: list[str] = []
+    result = PushDeliveryResult()
 
     for batch in _chunks(clean_fids, _MAX_MULTICAST_TOKENS):
         payload = messaging.MulticastMessage(
@@ -130,23 +157,50 @@ def send_push_notification(
 
         try:
             response = messaging.send_each_for_multicast(payload)
-        except Exception:
+        except Exception:  # noqa: BLE001 - transport failure is per batch
             logger.exception("FCM multicast delivery failed.")
+            result.transport_errors += 1
+            result.failed_fids.extend(batch)
             continue
 
-        for fid, result in zip(batch, response.responses):
-            if result.success:
-                continue
-
-            if _is_invalid_registration(result.exception):
-                stale_fids.append(fid)
+        for fid, item in zip(batch, response.responses):
+            if item.success:
+                result.accepted_fids.append(fid)
+            elif _is_invalid_registration(item.exception):
+                result.stale_fids.append(fid)
             else:
+                result.failed_fids.append(fid)
                 logger.warning(
                     "FCM delivery failed for a device registration: %s",
-                    type(result.exception).__name__,
+                    type(item.exception).__name__,
                 )
 
-    return stale_fids
+    return result
+
+
+def send_push_notification(
+    fids: Sequence[str],
+    title: str,
+    message: str,
+    data: dict[str, str] | None = None,
+) -> list[str]:
+    """
+    Send a notification to one or more Firebase Installation IDs.
+
+    Returns FIDs that FCM reported as permanently invalid so the
+    caller can remove them. Delivery failures are logged and never
+    raised to the notification creation flow.
+
+    Callers that need to distinguish accepted, stale and transiently
+    failed devices must use :func:`send_push_notification_detailed`.
+    """
+
+    return send_push_notification_detailed(
+        fids=fids,
+        title=title,
+        message=message,
+        data=data,
+    ).stale_fids
 
 
 def send_multicast_notification(

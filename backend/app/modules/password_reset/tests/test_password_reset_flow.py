@@ -62,7 +62,9 @@ def client(db, monkeypatch):
 
 
 def request_reset(client, email):
-    return client.post(f"{BASE_URL}/forgot-password", json={"email": email})
+    return client.post(
+        f"{BASE_URL}/forgot-password", json={"identifier": email}
+    )
 
 
 def verify_otp(client, email, otp=CORRECT_OTP):
@@ -93,7 +95,7 @@ def test_forgot_password_known_account_returns_sent(client, db):
     body = response.json()
     assert body["success"] is True
     assert body["data"]["status"] == "sent"
-    assert "reset code has been sent" in body["message"]
+    assert "reset code will be sent" in body["message"]
 
     challenge = PasswordResetChallengeRepository(db).get_active_challenge(str(user.id))
     assert challenge is not None
@@ -107,7 +109,7 @@ def test_forgot_password_unknown_account_is_enumeration_safe(client):
     body = response.json()
     assert body["success"] is True
     assert body["data"]["status"] == "sent"
-    assert "reset code has been sent" in body["message"]
+    assert "reset code will be sent" in body["message"]
 
 
 def test_forgot_password_unknown_and_known_return_identical_messages(client, db):
@@ -129,7 +131,7 @@ def test_forgot_password_inactive_account_returns_generic(client, db):
     assert response.json()["data"]["status"] == "sent"
 
 
-def test_forgot_password_resend_hits_cooldown(client, db):
+def test_forgot_password_resend_cooldown_is_not_exposed(client, db):
     user = create_user(db)
 
     first = request_reset(client, user.email)
@@ -137,8 +139,9 @@ def test_forgot_password_resend_hits_cooldown(client, db):
 
     assert first.json()["data"]["status"] == "sent"
     assert second.status_code == 200
-    assert second.json()["data"]["status"] == "cooldown"
-    assert "resend_cooldown_until" in second.json()["data"]
+    assert second.json()["message"] == first.json()["message"]
+    assert second.json()["data"] == first.json()["data"]
+    assert "resend_cooldown_until" not in second.json()["data"]
 
 
 def test_forgot_password_after_cooldown_can_resend(client, db, monkeypatch):
@@ -202,17 +205,49 @@ def test_verify_wrong_otp_rejected(client, db):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid or expired verification code."
+    assert response.json()["code"] == "otp_incorrect"
 
 
 def test_verify_after_max_attempts_consumes_challenge(client, db):
     user = create_user(db)
     request_reset(client, user.email)
 
+    codes = []
     for _ in range(5):
-        assert verify_otp(client, user.email, otp="999999").status_code == 400
+        response = verify_otp(client, user.email, otp="999999")
+        assert response.status_code == 400
+        codes.append(response.json()["code"])
+
+    assert "otp_max_attempts" in codes
+    assert codes[-1] == "otp_max_attempts"
 
     # Even the correct OTP is now rejected: challenge consumed.
-    assert verify_otp(client, user.email).status_code == 400
+    response = verify_otp(client, user.email)
+    assert response.status_code == 400
+    assert response.json()["code"] == "otp_not_requested"
+
+
+def test_increment_attempts_is_capped_atomically(db):
+    """The attempt counter can never exceed max_attempts."""
+    user = create_user(db, email="cap@example.com", password="OldPass123!")
+    challenge = PasswordResetChallenge(
+        user_id=str(user.id),
+        otp_hash=hash_otp(CORRECT_OTP),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
+    db.add(challenge)
+    db.commit()
+    db.refresh(challenge)
+
+    repository = PasswordResetChallengeRepository(db)
+    results = [
+        repository.increment_attempts(challenge.id) for _ in range(6)
+    ]
+
+    assert results[: challenge.max_attempts] == list(
+        range(1, challenge.max_attempts + 1)
+    )
+    assert results[challenge.max_attempts] is None
 
 
 def test_verify_expired_otp_rejected_and_consumed(client, db):
@@ -227,7 +262,9 @@ def test_verify_expired_otp_rejected_and_consumed(client, db):
     )
     db.commit()
 
-    assert verify_otp(client, user.email).status_code == 400
+    response = verify_otp(client, user.email)
+    assert response.status_code == 400
+    assert response.json()["code"] == "otp_expired"
 
     challenge = PasswordResetChallengeRepository(db).get_active_challenge(str(user.id))
     assert challenge is None
@@ -247,6 +284,7 @@ def test_verify_unknown_account_rejected_generically(client):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid or expired verification code."
+    assert response.json()["code"] == "otp_not_requested"
 
 
 # ============================================================
@@ -287,6 +325,7 @@ def test_reset_password_with_invalid_token_rejected(client):
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Invalid or expired reset authorization."
+    assert response.json()["code"] == "reset_authorization_invalid"
 
 
 def test_reset_password_short_password_rejected(client, db):
@@ -297,6 +336,45 @@ def test_reset_password_short_password_rejected(client, db):
     response = reset_password(client, token, "short")
 
     assert response.status_code == 422
+
+
+def test_password_reset_invalidates_old_jwt(client, db):
+    """Old JWT access token is rejected after password reset."""
+    user = create_user(db, active=True)
+    user.is_email_verified = True
+    db.commit()
+
+    # Log in to get an access token
+    login = client.post(
+        f"{BASE_URL}/login",
+        json={"identifier": user.email, "password": "OldPass123!"},
+    )
+    assert login.status_code == 200
+    old_token = login.json()["data"]["access_token"]
+
+    # Request password reset
+    request_reset(client, user.email)
+    verify = verify_otp(client, user.email)
+    reset_token = verify.json()["data"]["reset_authorization"]
+
+    # Reset password
+    reset_response = reset_password(client, reset_token, "NewPass456!")
+    assert reset_response.status_code == 200
+
+    # Old JWT should be rejected by /auth/me (GET endpoint)
+    me_response = client.get(
+        f"{BASE_URL}/me",
+        headers={"Authorization": f"Bearer {old_token}"},
+    )
+    assert me_response.status_code == 401
+
+    # New password works for login
+    new_login = client.post(
+        f"{BASE_URL}/login",
+        json={"identifier": user.email, "password": "NewPass456!"},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["data"]["access_token"]
 
 
 def test_reset_revokes_outstanding_challenges(client, db):

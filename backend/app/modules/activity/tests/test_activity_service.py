@@ -1,7 +1,11 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
+
+import app.core.timezone_utils as timezone_utils
+
+import app.modules.activity.service as activity_service
 
 from app.modules.activity.models import (
     Activity,
@@ -33,6 +37,10 @@ from app.modules.crop_season.models import (
     FarmingSeason,
 )
 
+from app.modules.farm.models import (
+    Farm,
+)
+
 from app.shared.exceptions import (
     ValidationError,
 )
@@ -61,8 +69,24 @@ def create_test_crop_season(
         CANCELLED
     """
 
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+    db.add(farm)
+    db.flush()
+
     crop_season = CropSeason(
-        farm_id=uuid4(),
+        farm_id=farm.id,
 
         crop_name="Rice",
 
@@ -807,3 +831,176 @@ def test_skipped_activity_cannot_delete(db):
             repository,
             activity,
         )
+
+
+# ============================================================
+# FROZEN-CLOCK REGRESSION TESTS (Phase 03)
+# ============================================================
+#
+# These prove the activity service prefers the farm-local date
+# over the server date.today(). The reference instant
+# (2026-12-06 20:00 UTC) is already the next day (Dec 7) in
+# Asia/Kolkata, while the fake server date.today() still reads
+# Dec 6. If a future change reverts to date.today(), these
+# tests fail.
+
+
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """Freeze utc_now() and the server fallback date for the module."""
+
+    # 2026-12-06 20:00 UTC → 2026-12-07 01:30 IST (Asia/Kolkata).
+    ref = datetime(2026, 12, 6, 20, 0, tzinfo=UTC)
+    monkeypatch.setattr(timezone_utils, "utc_now", lambda: ref)
+
+    # Fake server calendar date: Dec 6. farm_today must beat this.
+    class _FakeDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 6)
+
+    monkeypatch.setattr(
+        activity_service, "date", _FakeDate
+    )
+
+
+def create_test_farm_with_timezone(
+    db,
+):
+    """Create a real Farm row with a resolved Asia/Kolkata timezone."""
+
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+
+    return farm
+
+
+def create_test_crop_season_with_farm(
+    db,
+    farm,
+    *,
+    status=CropSeasonStatus.ACTIVE,
+):
+
+    crop_season = CropSeason(
+        farm_id=farm.id,
+        crop_name="Rice",
+        crop_variety="BPT",
+        land_area=1.0,
+        land_unit="Acres",
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 1),
+        expected_harvest_date=date(2026, 10, 1),
+        harvested_date=None,
+        status=status,
+        is_active=(
+            status == CropSeasonStatus.ACTIVE
+        ),
+        notes=None,
+    )
+
+    db.add(crop_season)
+    db.commit()
+    db.refresh(crop_season)
+
+    return crop_season
+
+
+def create_activity_with_farm(
+    db,
+    farm,
+    *,
+    status=ActivityStatus.IN_PROGRESS,
+):
+
+    crop_season = create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+    activity = Activity(
+        crop_season_id=crop_season.id,
+        crop_season=crop_season,
+        stage_id=None,
+        activity_type=ActivityType.IRRIGATION,
+        title="Irrigate field",
+        description="Water the crop.",
+        scheduled_date=date(2026, 12, 6),
+        original_scheduled_date=date(2026, 12, 6),
+        completed_date=None,
+        status=status,
+        priority=ActivityPriority.MEDIUM,
+        source=ActivitySource.FARMER_ADDED,
+        notes=None,
+        estimated_duration_minutes=60,
+    )
+
+    db.add(activity)
+    db.commit()
+    db.refresh(activity)
+
+    return activity
+
+
+def test_complete_activity_records_farm_local_date(
+    db,
+    frozen_clock,
+):
+
+    farm = create_test_farm_with_timezone(db)
+
+    activity = create_activity_with_farm(
+        db,
+        farm,
+        status=ActivityStatus.IN_PROGRESS,
+    )
+
+    repository = ActivityRepository(db)
+
+    result = complete_activity(
+        repository,
+        activity,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.completed_date == date(2026, 12, 7)
+
+
+def test_skip_activity_records_farm_local_date(
+    db,
+    frozen_clock,
+):
+
+    farm = create_test_farm_with_timezone(db)
+
+    activity = create_activity_with_farm(
+        db,
+        farm,
+        status=ActivityStatus.PENDING,
+    )
+
+    repository = ActivityRepository(db)
+
+    result = skip_activity(
+        repository,
+        activity,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.completed_date == date(2026, 12, 7)

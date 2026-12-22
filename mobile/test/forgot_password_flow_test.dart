@@ -22,9 +22,8 @@ Widget buildFlowApp({
     routes: [
       GoRoute(
         path: '/login',
-        builder: (context, state) => const Scaffold(
-          body: Center(child: Text('Login')),
-        ),
+        builder: (context, state) =>
+            const Scaffold(body: Center(child: Text('Login'))),
       ),
       GoRoute(
         path: '/forgot-password',
@@ -33,7 +32,7 @@ Widget buildFlowApp({
           // cast through dynamic to satisfy the type system.
           final args = state.extra as Map<String, dynamic>?;
           final email = args?['email']?.toString() ?? '';
-          return ForgotPasswordScreen(initialEmail: email);
+          return ForgotPasswordScreen(initialIdentifier: email);
         },
       ),
       GoRoute(
@@ -66,12 +65,12 @@ Widget buildFlowApp({
 
   return ChangeNotifierProvider<AuthProvider>.value(
     value: authProvider,
-    child: MaterialApp.router(
-      theme: AppTheme.lightTheme,
-      routerConfig: router,
-    ),
+    child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
   );
 }
+
+String futureExpiry() =>
+    DateTime.now().toUtc().add(const Duration(minutes: 10)).toIso8601String();
 
 void setPhoneSize(WidgetTester tester, {Size size = const Size(390, 844)}) {
   tester.view
@@ -103,7 +102,10 @@ void main() {
     await tester.tap(find.text('Send OTP'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Please enter your email address'), findsOneWidget);
+    expect(
+      find.text('Please enter your email or mobile number'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('forgot password navigates to verify-otp on send', (
@@ -156,7 +158,10 @@ void main() {
     await tester.tap(find.text('Verify Code'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Invalid OTP'), findsOneWidget);
+    expect(
+      find.text('Incorrect verification code. Please try again.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('otp screen navigates to set new password on valid code', (
@@ -190,13 +195,17 @@ void main() {
       buildFlowApp(
         authProvider: FakeAuthProvider(),
         initialLocation: '/set-new-password',
-        extra: {'reset_token': 'token', 'expires_at': 'never'},
+        extra: {'reset_token': 'token', 'expires_at': futureExpiry()},
       ),
     );
 
     await tester.pumpAndSettle();
 
     expect(find.text('Set New Password'), findsOneWidget);
+    expect(
+      find.textContaining('Password reset session expires in'),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(find.text('Change Password'));
     await tester.tap(find.text('Change Password'));
@@ -235,7 +244,7 @@ void main() {
       buildFlowApp(
         authProvider: FakeAuthProvider(),
         initialLocation: '/set-new-password',
-        extra: {'reset_token': 'token', 'expires_at': 'never'},
+        extra: {'reset_token': 'token', 'expires_at': futureExpiry()},
       ),
     );
 
@@ -244,6 +253,8 @@ void main() {
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'longenoughpass');
     await tester.enterText(fields.at(1), 'longenoughpass');
+    await tester.ensureVisible(find.text('Change Password'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Change Password'));
     await tester.pumpAndSettle();
 

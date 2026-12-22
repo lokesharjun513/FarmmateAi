@@ -36,6 +36,10 @@ class FarmCard(BaseModel):
     latitude: float | None = None
     longitude: float | None = None
 
+    # IANA timezone identifier resolved server-side (e.g. 'Asia/Kolkata').
+    # This is the farm's own timezone — never used for the user's greeting.
+    timezone: str | None = None
+
     soil_type: str | None = None
 
     water_source: str | None = None
@@ -135,6 +139,9 @@ class WeatherCard(BaseModel):
 
     rain_probability: int | None = None
 
+    # Wind speed in km/h, when the provider reports it.
+    wind_speed: float | None = None
+
     is_available: bool = True
 
     # Human-readable label of the location the weather is for.
@@ -187,6 +194,10 @@ class ActivityItem(BaseModel):
 
     source: str | None = None
 
+    # Farm that owns the activity (multi-farm dashboards).
+    farm_id: str | None = None
+    farm_name: str | None = None
+
 
 # ============================================================
 # ASK FARMATE
@@ -224,6 +235,18 @@ class DashboardStats(BaseModel):
 
 
 # ============================================================
+# FARM PORTFOLIO SUMMARY
+# ============================================================
+
+
+class LandTotal(BaseModel):
+    """Area total for one unit. Units are never summed together."""
+
+    unit: str
+    total_area: float
+
+
+# ============================================================
 # DASHBOARD RESPONSE
 # ============================================================
 
@@ -232,9 +255,19 @@ class DashboardResponse(BaseModel):
 
     greeting: str
 
+    # IANA timezone used for the greeting and the user's local date
+    # (resolved from GPS coordinates only). None means unknown → the
+    # client renders a neutral greeting and no date.
+    timezone: str | None = None
+
     farmer: FarmerCard
 
     farm: FarmCard | None = None
+
+    # Portfolio summary across every farm owned by the farmer.
+    farm_count: int = 0
+    land_totals: list[LandTotal] = []
+    active_crop_count: int = 0
 
     active_crop: CropCard | None = None
 

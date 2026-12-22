@@ -82,6 +82,44 @@ void main() {
       expect(repository.calls, 1);
     });
 
+    test('uses farm coordinates and marks the source as farm', () async {
+      final repository = FakeWeatherRepository(() async => _weather);
+      final locationService = FakeLocationService(_location);
+
+      final provider = WeatherProvider(
+        weatherRepository: repository,
+        locationService: locationService,
+        farmLocationResolver: () async =>
+            const WeatherFarmLocation(latitude: 15.2, longitude: 79.9, label: 'Vasili, Atmakur'),
+      );
+
+      await provider.loadCurrentWeather();
+
+      expect(provider.source, WeatherSource.farm);
+      expect(provider.sourceLabel, 'Farm weather');
+      expect(provider.isFarmWeather, isTrue);
+      // Farm coordinates win: GPS must never be consulted.
+      expect(locationService.calls, 0);
+      expect(repository.calls, 1);
+    });
+
+    test('falls back to device GPS when no farm coordinates exist', () async {
+      final repository = FakeWeatherRepository(() async => _weather);
+      final locationService = FakeLocationService(_location);
+
+      final provider = WeatherProvider(
+        weatherRepository: repository,
+        locationService: locationService,
+        farmLocationResolver: () async => null,
+      );
+
+      await provider.loadCurrentWeather();
+
+      expect(provider.source, WeatherSource.device);
+      expect(provider.sourceLabel, 'Current location weather');
+      expect(locationService.calls, 1);
+    });
+
     test('keeps last observation when a later fetch fails', () async {
       var fail = false;
 

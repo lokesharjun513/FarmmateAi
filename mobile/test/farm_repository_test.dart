@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/network/api_client.dart';
+import 'package:mobile/core/network/request_dedup.dart';
 import 'package:mobile/core/storage/token_storage.dart';
 import 'package:mobile/features/farm/data/farm_repository.dart';
 
@@ -51,7 +52,7 @@ FarmRepository buildRepository(
     return handler(options);
   });
 
-  return FarmRepository(apiClient: apiClient);
+  return FarmRepository(apiClient: apiClient, dedup: RequestDedup());
 }
 
 Map<String, dynamic> farmJson({
@@ -134,10 +135,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getFarms(),
-      throwsExceptionWith('Farmer profile is required.'),
-    );
+    try {
+      await repository.getFarms();
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Farmer profile is required.'));
+    }
   });
 
   test('getFarms rejects malformed list data', () async {
@@ -145,10 +148,12 @@ void main() {
       (_) => jsonResponse({'success': true, 'data': 'not-a-list'}),
     );
 
-    await expectLater(
-      repository.getFarms(),
-      throwsExceptionWith('Farm data is missing'),
-    );
+    try {
+      await repository.getFarms();
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Farm data is missing'));
+    }
   });
 
   test('getFarms maps unauthorized responses', () async {
@@ -156,10 +161,12 @@ void main() {
       (_) => jsonResponse({'detail': 'Unauthorized'}, statusCode: 401),
     );
 
-    await expectLater(
-      repository.getFarms(),
-      throwsExceptionWith('session has expired'),
-    );
+    try {
+      await repository.getFarms();
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('session has expired'));
+    }
   });
 
   test('getFarms maps connection failures', () async {
@@ -170,10 +177,12 @@ void main() {
       );
     });
 
-    await expectLater(
-      repository.getFarms(),
-      throwsExceptionWith('Unable to reach FarmMate AI'),
-    );
+    try {
+      await repository.getFarms();
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Unable to reach FarmMate AI'));
+    }
   });
 
   test(

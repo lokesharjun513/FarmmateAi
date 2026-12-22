@@ -1,35 +1,74 @@
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.admin.setup import mount_admin
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.exception_handlers import register_exception_handlers
-from app.core.middleware import RequestLoggingMiddleware
+from app.core.logging import (
+    SafeAccessFormatter,
+    install_log_privacy_filters,
+)
+from app.core.middleware import (
+    RequestLoggingMiddleware,
+    RequestSizeLimitMiddleware,
+)
+from app.core.startup_banner import log_startup_banner
+from app.database.session import engine
 
 from app.modules.scheduler.jobs import (
-    scheduler,
     start_scheduler,
+    stop_scheduler,
 )
 
 logger = logging.getLogger(__name__)
 
 
+# ---------------------------------------------------------------------------
+# Uvicorn access log sanitization.
+# Configure the access logger to use SafeAccessFormatter so sensitive
+# query parameters (mobile, email, OTP, tokens, coordinates, etc.) are
+# redacted from Uvicorn's own access logs.
+# ---------------------------------------------------------------------------
+
+
+def _configure_uvicorn_access_logging() -> None:
+    """Attach the privacy filter and SafeAccessFormatter to Uvicorn.
+
+    Called at import and again from startup: depending on whether Uvicorn
+    loads the app before or after configuring logging, the first call may
+    be overwritten.
+    """
+    install_log_privacy_filters()
+    access_logger = logging.getLogger("uvicorn.access")
+    for handler in access_logger.handlers:
+        handler.setFormatter(SafeAccessFormatter())
+
+
+_configure_uvicorn_access_logging()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
+    # Uvicorn has fully configured logging by now; re-apply privacy.
+    _configure_uvicorn_access_logging()
+
     start_scheduler()
-    logger.info("Scheduler started successfully.")
 
     try:
+        await log_startup_banner(engine)
         yield
 
     finally:
-        if scheduler.running:
-            scheduler.shutdown(wait=False)
-            logger.info("Scheduler stopped successfully.")
+        stop_scheduler()
 
 
 app = FastAPI(
@@ -37,12 +76,24 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description="AI-powered personal farming assistant backend.",
     lifespan=lifespan,
+    # Interactive API docs are a development aid. They stay closed in
+    # production so the full route/schema inventory is not public.
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
 )
+
+# Host header validation (only when an explicit allow-list is set).
+if settings.trusted_hosts_list:
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=settings.trusted_hosts_list,
+    )
 
 # CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.ALLOWED_ORIGINS.split(",") if settings.ALLOWED_ORIGINS else [],
+    allow_origins=settings.allowed_origins_list,
     allow_origin_regex=(
         r"http://(localhost|127\.0\.0\.1):\d+"
         if (settings.is_development or settings.is_local_test)
@@ -57,14 +108,66 @@ register_exception_handlers(app)
 
 app.add_middleware(RequestLoggingMiddleware)
 
+# Outermost middleware: reject oversized request bodies before any
+# parsing or validation work happens.
+app.add_middleware(
+    RequestSizeLimitMiddleware,
+    max_bytes=settings.MAX_REQUEST_BODY_BYTES,
+)
+
 app.include_router(api_router)
+
+# Administration portal (served by this same FastAPI service).
+# Registers nothing unless ADMIN_ENABLED is true.
+mount_admin(app)
 
 
 @app.get("/")
-async def health():
+async def root():
     return {
         "status": "healthy",
         "application": settings.APP_NAME,
         "version": settings.APP_VERSION,
-        "environment": settings.APP_ENV,
     }
+
+
+@app.get("/health")
+async def health():
+    """
+    Lightweight liveness check. Does not depend on external services
+    (AI, weather, database). Returns immediately if the process is running.
+    """
+    return {
+        "status": "healthy",
+        "application": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+    }
+
+
+@app.get("/health/ready")
+async def health_ready():
+    """
+    Database readiness check. Verifies the application can connect to
+    the configured database within a bounded time. Returns 503 when the
+    database is unavailable. Does not expose sensitive configuration.
+    """
+    try:
+        # SQLAlchemy's synchronous driver must not block the event loop:
+        # a slow database must leave liveness and the timeout responsive.
+        def _check_db() -> None:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+
+        await asyncio.wait_for(asyncio.to_thread(_check_db), timeout=5.0)
+        return {
+            "status": "ready",
+            "database": "connected",
+        }
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "database": "disconnected",
+            },
+        )

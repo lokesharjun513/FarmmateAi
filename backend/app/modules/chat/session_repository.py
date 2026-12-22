@@ -65,6 +65,24 @@ class SessionRepository:
             .first()
         )
 
+    def has_active_session(
+        self,
+        farmer_id: UUID,
+    ) -> bool:
+
+        return (
+            self.db.query(AskFMSession.id)
+            .filter(
+                AskFMSession.farmer_id == farmer_id,
+                AskFMSession.status == AskFMSessionStatus.ACTIVE,
+                AskFMSession.expires_at > datetime.now(
+                    timezone.utc,
+                ),
+            )
+            .first()
+            is not None
+        )
+
     def get_all_by_farmer(
         self,
         farmer_id: UUID,

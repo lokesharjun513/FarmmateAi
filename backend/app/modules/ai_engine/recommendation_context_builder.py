@@ -1,6 +1,7 @@
 from datetime import date
 from uuid import UUID
 
+from app.core.timezone_utils import farm_today
 from app.modules.ai_engine.recommendation_context import RecommendationContext
 
 from app.modules.farm.models import Farm
@@ -12,7 +13,10 @@ from app.modules.master.seasons import (
 
 from app.modules.weather.service import WeatherService
 
-from app.shared.exceptions import ValidationError
+from app.shared.exceptions import (
+    FarmTimezoneUnresolvedError,
+    ValidationError,
+)
 
 
 class RecommendationContextBuilder:
@@ -29,6 +33,7 @@ class RecommendationContextBuilder:
     async def build(
         self,
         farm_id: UUID,
+        sowing_date: date | None = None,
     ) -> RecommendationContext:
 
         farm = self.farm_repository.get_by_id(
@@ -48,6 +53,16 @@ class RecommendationContextBuilder:
                 "Farm location is required."
             )
 
+        # Farm-local calendar date; unresolved timezone means we cannot
+        # compute the current season. Raise so the caller can surface
+        # actionable guidance.
+        today = farm_today(farm)
+        if today is None:
+            raise FarmTimezoneUnresolvedError(
+                "Farm timezone is not set. Please update the farm "
+                "location so recommendations can be computed.",
+            )
+
         location = self._build_location(
             farm,
         )
@@ -63,7 +78,7 @@ class RecommendationContextBuilder:
             district=farm.district,
             mandal=farm.mandal,
             village=farm.village,
-            season=self._get_current_season(),
+            season=self._get_current_season(today),
             land_area=farm.land_area,
             land_unit=farm.land_unit,
             soil_type=farm.soil_type,
@@ -73,6 +88,8 @@ class RecommendationContextBuilder:
             latitude=farm.latitude,
             longitude=farm.longitude,
             weather=weather,
+            today=today,
+            planned_sowing_date=sowing_date,
         )
 
     def _build_location(
@@ -94,8 +111,9 @@ class RecommendationContextBuilder:
 
     def _get_current_season(
         self,
+        today: date,
     ) -> str:
 
         return get_current_farming_season(
-            date.today().month,
+            today.month,
         ).value

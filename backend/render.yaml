@@ -1,11 +1,11 @@
 services:
-  web:
-    type: web
+  - type: web
+    rootDir: backend
     name: farmmate-backend
     runtime: python
-    buildCommand: "pip install uv && uv sync --frozen"
-    startCommand: "uv run uvicorn app.main:app --host 0.0.0.0 --port $PORT"
-    healthCheckPath: "/"
+    buildCommand: "pip install uv && uv sync --frozen --no-dev"
+    startCommand: "uv run --frozen --no-dev uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    healthCheckPath: "/health"
     envVars:
       - key: APP_ENV
         value: production
@@ -28,6 +28,18 @@ services:
         sync: false
       - key: SMTP_HOST
         sync: false
+      - key: EMAIL_PROVIDER
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: NOMINATIM_USER_AGENT
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: SCHEDULER_ENABLED
+        value: "false"
       - key: SMTP_PORT
         sync: false
       - key: SMTP_USER
@@ -43,6 +55,16 @@ services:
       # WeatherAPI.com forecast API key (required for weather feature)
       - key: WEATHERAPI_API_KEY
         sync: false
+      # Administration portal. Set ADMIN_ENABLED=true in the dashboard to
+      # activate it; ADMIN_SESSION_SECRET is required when enabled.
+      - key: ADMIN_ENABLED
+        value: "false"
+      - key: ADMIN_BASE_PATH
+        value: "/admin"
+      - key: ADMIN_SESSION_SECRET
+        sync: false
+      - key: ADMIN_REPORTING_TIMEZONE
+        value: "Asia/Kolkata"
 
 # All secrets are declared as Render secret env vars (sync: false) so they are
 # prompted at deploy time and never stored in this file.

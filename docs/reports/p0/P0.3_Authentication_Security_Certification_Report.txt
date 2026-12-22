@@ -1,0 +1,97 @@
+P0.3 — Authentication Security Audit and Regression Certification
+===============================================================
+
+Project: D:\Projects\Farmate_AI
+Scope: identity, email verification, password reset, JWT/password-change invalidation, test integrity, credential hygiene.
+
+===============================================================
+EXECUTIVE SUMMARY
+===============================================================
+
+The P0.2 certification was not reliable: its PostgreSQL tests did not
+exercise a real PostgreSQL database and contained bypasses. That suite was
+replaced with a disposable-database PostgreSQL integration suite using
+Alembic-migrated clones, real public service/router entry points, concurrent
+requests, and captured email delivery.
+
+Result: 19/19 real PostgreSQL integration tests passed, 133/133 targeted
+unit/SQLite authentication-related tests passed (19 PostgreSQL tests skipped
+when TEST_PG_URL was intentionally unset), and 14/14 core auth tests passed.
+No disposable test databases were left behind.
+
+Defects fixed in production code:
+1. Password-change token invalidation could be bypassed because JWT `iat`
+   has whole-second precision and service code compared naive/aware times.
+   Added `iat_ts` (fractional epoch) to issued tokens and normalized both
+   timestamps to UTC-aware values in auth invalidation.
+2. Password reset update was not atomic/single-use. Replaced with a
+   conditional UPDATE that only succeeds when `password_changed_at` is NULL
+   or older than the reset-token issue time, with revoke and winner handling.
+3. Email verification and password-reset OTP verification did not enforce
+   the result of challenge consumption, allowing concurrency issues.
+   Consumption result is now checked and a consumed challenge rejects.
+4. Registration could leave a user persisted if challenge creation failed.
+   Registration now flushes user + creates challenge with `commit=False`
+   and commits once; IntegrityError maps to EmailAlreadyExistsError /
+   MobileAlreadyExistsError.
+5. Forgot-password with a mobile identifier did not reliably send reset mail
+   to the registered email; delivery now always targets `user.email`.
+6. `EmailVerificationChallenge.user_id` ORM FK now matches the migrated
+   `ON DELETE CASCADE` foreign key (no new migration added; DB already had FK).
+7. Credential hygiene: hardcoded test credentials removed from scripts/tests,
+   `verify_psycopg2_password.py` rewritten to use PGPASSFILE/DSN without
+   printing secrets, and accidentally over-rewritten tracked `.env.example`
+   restored from HEAD.
+
+===============================================================
+VERIFICATION EVIDENCE
+===============================================================
+
+Real PostgreSQL suite (scripts/testing/identity-postgres.bat, disposable PG on 127.0.0.1:55433):
+  19 passed, 1 warning in 114.38s
+  - schema: UUID, timestamptz, FK cascade, indexes
+  - atomic registration + duplicate + concurrent duplicate
+  - rollback on challenge failure
+  - verification happy path, wrong OTP limit, expiry, resend, concurrency
+  - legacy NULL verification account login
+  - disabled-account token rejection
+  - forgot-password email delivery for email and mobile identifiers
+  - reset OTP wrong/expired/concurrent single winner
+  - password-reset replay/old-token invalidation/concurrent reset
+  - reset token type rejection
+  - disabled email provider registration still creates challenge
+
+Targeted SQLite/unit auth suites:
+  app/modules/identity/tests + app/modules/password_reset/tests +
+  tests/test_env_isolation.py: 119 passed, 19 skipped in 41.00s
+  (19 skipped = PostgreSQL suite when TEST_PG_URL unset)
+  app/core/tests/test_auth.py: 14 passed in 3.69s
+
+Ruff on changed auth/test files: only 2 pre-existing FastAPI B008
+(Depends in defaults) findings remain in app/core/auth.py; new conftest and
+new PG tests are clean.
+
+Database safety:
+  - TEST_PG_URL fixture rejects farmate_test_db and non-loopback hosts.
+  - Test clones/templates were dropped; `leftover_temp_dbs=[]`.
+  - Persistent acceptance DB was not modified; however its pre-existing
+    divergence from the P0.2 baseline was observed and preserved:
+    users=4 (inactive/unverified), email_verification_challenges=3,
+    password_reset_challenges=0, farms=0, pincode_locations=582321,
+    lgd_import_lock=0, Alembic head b2c3d4e5f6a7.
+
+Secret scan:
+  - Known env-test DB password appears only in gitignored local env files
+    (.env.test, backend/.env, backend/.env.test); no source/test/docs hits.
+  - Generic scan hits are local placeholders/test passwords/redacted text.
+
+===============================================================
+RESIDUAL RISKS / FOLLOW-UPS
+===============================================================
+
+1. Rotate the production Supabase database credential identified during
+   the audit; rotation was out of scope and production was not accessed.
+2. Acceptance DB divergence (users=4, challenges=3) must be reconciled by
+   the project owner; it was preserved unmodified per constraints.
+3. P0.2 report remains historical/invalid for certification; use this P0.3
+   result and the new `test_identity_postgres.py` evidence instead.

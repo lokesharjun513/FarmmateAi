@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Administration{% endblock %} · {{ app_name }}</title>
+  <link rel="stylesheet" href="{{ base_path }}/static/css/admin.css">
+</head>
+<body class="admin-body">
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" id="sidebar" aria-label="Administration navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none">
+            <path d="M12 21c0-7 4-12 9-13-1 8-4 12-9 13Z" fill="currentColor" opacity=".9"/>
+            <path d="M12 21C12 14 8 9 3 8c1 8 4 12 9 13Z" fill="currentColor" opacity=".55"/>
+            <path d="M12 21v-6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>{{ app_name }}</strong>
+          <span>Administration</span>
+        </span>
+      </div>
+
+      <nav class="sidebar-nav">
+        <span class="nav-section-label">Overview</span>
+        {% if 'dashboard.view' in permissions %}
+        <a class="nav-link {% if active_nav == 'dashboard' %}is-active{% endif %}" href="{{ base_path }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6V11h-6v9Zm0-16v5h6V4h-6Z"/></svg>
+          <span>Dashboard</span>
+        </a>
+        {% endif %}
+        {% if 'users.view' in permissions %}
+        <a class="nav-link {% if active_nav == 'users' %}is-active{% endif %}" href="{{ base_path }}/users">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 9a8 8 0 0 1 16 0H4Z"/></svg>
+          <span>Users</span>
+        </a>
+        {% endif %}
+        {% if 'audit.view' in permissions %}
+        <a class="nav-link {% if active_nav == 'audit' %}is-active{% endif %}" href="{{ base_path }}/audit">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6V2Zm8 1.5V8h4.5L14 3.5ZM9 12h7v2H9v-2Zm0 4h7v2H9v-2Z"/></svg>
+          <span>Audit Logs</span>
+        </a>
+        {% endif %}
+        <a class="nav-link {% if active_nav == 'security' %}is-active{% endif %}" href="{{ base_path }}/security">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3Zm0 6a3 3 0 0 0-3 3v1H8v5h8v-5h-1v-1a3 3 0 0 0-3-3Zm0 2a1 1 0 0 1 1 1v1h-2v-1a1 1 0 0 1 1-1Z"/></svg>
+          <span>Security</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <span class="env-pill">FarmMate AI</span>
+        <span class="muted small">Server-rendered admin portal</span>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <button class="icon-button" id="sidebarToggle" type="button"
+                aria-label="Toggle navigation" aria-expanded="true" aria-controls="sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg>
+        </button>
+
+        <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+
+        <div class="topbar-right">
+          {% if admin %}
+          <div class="admin-chip">
+            <span class="avatar" aria-hidden="true">{{ admin.full_name[:1] | upper }}</span>
+            <span class="admin-chip-text">
+              <strong>{{ admin.full_name }}</strong>
+              <span>{{ admin.email }}</span>
+            </span>
+          </div>
+          <form method="post" action="{{ base_path }}/logout" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-ghost" type="submit">Sign out</button>
+          </form>
+          {% endif %}
+        </div>
+      </header>
+
+      <main class="content" id="main-content">
+        {% set notice = notice_for(request) %}
+        {% if notice %}
+        <div class="notice notice-{{ notice[0] }}" role="status">
+          <span>{{ notice[1] }}</span>
+        </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="footer">
+        <span>© FarmMate AI Administration</span>
+        <span class="muted small">All actions are audited.</span>
+      </footer>
+    </div>
+  </div>
+
+  <script src="{{ base_path }}/static/js/admin.js" defer></script>
+</body>
+</html>

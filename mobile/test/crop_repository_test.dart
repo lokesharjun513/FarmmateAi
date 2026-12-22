@@ -132,16 +132,6 @@ Map<String, dynamic> activityJson({
   };
 }
 
-Matcher throwsExceptionWith(String message) {
-  return throwsA(
-    isA<Exception>().having(
-      (error) => error.toString(),
-      'message',
-      contains(message),
-    ),
-  );
-}
-
 void main() {
   test('getCropSeasons sends farm id and parses the wrapped list', () async {
     RequestOptions? captured;
@@ -223,10 +213,12 @@ void main() {
       (_) => jsonResponse({'success': true, 'data': <dynamic>[]}),
     );
 
-    await expectLater(
-      repository.getCropSeasons('   '),
-      throwsExceptionWith('Select a farm'),
-    );
+    try {
+      await repository.getCropSeasons('   ');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Select a farm'));
+    }
   });
 
   test('getCropSeasons surfaces API success false messages', () async {
@@ -234,10 +226,12 @@ void main() {
       (_) => jsonResponse({'success': false, 'message': 'Farm not found.'}),
     );
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('Farm not found.'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Farm not found.'));
+    }
   });
 
   test('getCropSeasons rejects malformed list data', () async {
@@ -245,10 +239,12 @@ void main() {
       (_) => jsonResponse({'success': true, 'data': 'not-a-list'}),
     );
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('Crop data is missing'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Crop data is missing'));
+    }
   });
 
   test('getCropSeasons rejects malformed crop entries', () async {
@@ -259,10 +255,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('Invalid crop season response'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Invalid crop season response'));
+    }
   });
 
   test('getCropSeasons rejects unknown statuses', () async {
@@ -273,10 +271,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('Invalid crop status'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Invalid crop status'));
+    }
   });
 
   test('getCropSeasons maps unauthorized responses', () async {
@@ -284,10 +284,12 @@ void main() {
       (_) => jsonResponse({'detail': 'Unauthorized'}, statusCode: 401),
     );
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('session has expired'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('session has expired'));
+    }
   });
 
   test('getCropSeasons maps connection failures', () async {
@@ -298,10 +300,30 @@ void main() {
       );
     });
 
-    await expectLater(
-      repository.getCropSeasons('farm-1'),
-      throwsExceptionWith('Unable to reach FarmMate AI'),
-    );
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Unable to reach FarmMate AI'));
+    }
+  });
+
+  test('never surfaces the inner transport exception', () async {
+    final repository = buildRepository((options) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.unknown,
+        error: StateError('internal socket detail'),
+      );
+    });
+
+    try {
+      await repository.getCropSeasons('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), isNot(contains('internal socket detail')));
+      expect(e.toString(), contains('Unable to reach FarmMate AI'));
+    }
   });
 
   test(
@@ -360,6 +382,44 @@ void main() {
     },
   );
 
+  test(
+    'getCropRecommendations sends the planned sowing date when provided',
+    () async {
+      RequestOptions? captured;
+
+      final repository = buildRepository(
+        (_) => jsonResponse({
+          'success': true,
+          'data': {
+            'farm_id': 'farm-1',
+            'recommended_sowing_date': '2026-08-20',
+            'recommended_crops': [
+              {
+                'crop_name': 'Rice',
+                'confidence': 90,
+                'reason': 'Suitable crop.',
+              },
+            ],
+          },
+        }),
+        onRequest: (options) {
+          captured = options;
+        },
+      );
+
+      await repository.getCropRecommendations(
+        'farm-1',
+        sowingDate: DateTime(2026, 12, 20),
+      );
+
+      final requestBody = captured!.data is String
+          ? jsonDecode(captured!.data as String)
+          : captured!.data;
+
+      expect(requestBody, {'farm_id': 'farm-1', 'sowing_date': '2026-12-20'});
+    },
+  );
+
   test('getCropRecommendations keeps an invalid sowing date hidden', () async {
     final repository = buildRepository(
       (_) => jsonResponse({
@@ -392,10 +452,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('   '),
-      throwsExceptionWith('Select a farm'),
-    );
+    try {
+      await repository.getCropRecommendations('   ');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Select a farm'));
+    }
   });
 
   test('getCropRecommendations rejects an empty recommendation list', () async {
@@ -410,10 +472,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('No crop recommendations'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('No crop recommendations'));
+    }
   });
 
   test('getCropRecommendations rejects invalid confidence scores', () async {
@@ -433,10 +497,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('invalid confidence'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('invalid confidence'));
+    }
   });
 
   test('getCropRecommendations rejects a mismatched farm', () async {
@@ -452,10 +518,12 @@ void main() {
       }),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('do not match the selected farm'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('do not match the selected farm'));
+    }
   });
 
   test('getCropRecommendations maps rate limiting', () async {
@@ -463,10 +531,12 @@ void main() {
       (_) => jsonResponse({'detail': 'Rate limit exceeded'}, statusCode: 429),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('Too many recommendation requests'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Too many recommendation requests'));
+    }
   });
 
   test('getCropRecommendations maps AI service failures', () async {
@@ -474,10 +544,12 @@ void main() {
       (_) => jsonResponse({'detail': 'AI unavailable'}, statusCode: 503),
     );
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('FarmMate AI is temporarily unavailable'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('FarmMate AI is temporarily unavailable'));
+    }
   });
 
   test('getCropRecommendations maps receive timeouts', () async {
@@ -488,10 +560,12 @@ void main() {
       );
     });
 
-    await expectLater(
-      repository.getCropRecommendations('farm-1'),
-      throwsExceptionWith('Unable to reach FarmMate AI'),
-    );
+    try {
+      await repository.getCropRecommendations('farm-1');
+      fail('Expected an exception');
+    } on Exception catch (e) {
+      expect(e.toString(), contains('Unable to reach FarmMate AI'));
+    }
   });
 
   test('generateCropPlan uses the extended AI receive timeout', () async {
@@ -660,6 +734,54 @@ void main() {
     expect(captured!.path, '/crop-stages/stage-1/complete');
     expect(captured!.method, 'PATCH');
     expect(stage.status, CropStageStatus.completed);
+  });
+
+  test(
+    'farm timezone failures surface as CropFarmLocationRequiredException',
+    () async {
+      final repository = buildRepository(
+        (_) => jsonResponse({
+          'success': false,
+          'message':
+              'The farm timezone is not resolved, so the stage date '
+              'cannot be recorded. Update the farm location and try again.',
+          'code': 'farm_timezone_unresolved',
+          'errors': [],
+        }, statusCode: 400),
+      );
+
+      expect(
+        () => repository.completeCropStage('stage-1'),
+        throwsA(
+          isA<CropFarmLocationRequiredException>().having(
+            (error) => error.message,
+            'message',
+            contains('farm timezone'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('ordinary validation failures stay generic', () async {
+    final repository = buildRepository(
+      (_) => jsonResponse({
+        'success': false,
+        'message': 'Crop stage is invalid.',
+      }, statusCode: 400),
+    );
+
+    expect(
+      () => repository.completeCropStage('stage-1'),
+      throwsA(
+        predicate(
+          (error) =>
+              error is Exception &&
+              error is! CropFarmLocationRequiredException &&
+              error.toString().contains('Crop stage is invalid'),
+        ),
+      ),
+    );
   });
 
   test('activity actions use their lifecycle endpoints', () async {

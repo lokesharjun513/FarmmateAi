@@ -1,18 +1,121 @@
+import asyncio
+import logging
+import time
+from email.utils import parsedate_to_datetime
+
 import httpx
 
 from app.core.config import settings
 from app.modules.ai_engine.providers.base import BaseAIProvider
 
 
-class AIProviderError(RuntimeError):
-    """
-    Raised when the AI provider cannot return a usable response.
-    """
-
-
-import logging
-
 logger = logging.getLogger(__name__)
+
+# Only retry rejected or unsubmitted requests. Lost responses can be billable.
+MAX_ATTEMPTS = 3
+RETRYABLE_STATUS_CODES = frozenset({429})
+BACKOFF_BASE_SECONDS = 0.5
+MAX_RETRY_DELAY_SECONDS = 5.0
+
+
+class AIProviderError(RuntimeError):
+    """Raised when the AI provider cannot return a usable response."""
+
+    category = "provider"
+    status_code: int | None = None
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class AIProviderRateLimitError(AIProviderError):
+    category = "rate_limit"
+
+
+class AIProviderAuthenticationError(AIProviderError):
+    category = "authentication"
+
+
+class AIProviderPaymentRequiredError(AIProviderError):
+    category = "payment_required"
+
+
+class AIProviderInvalidRequestError(AIProviderError):
+    category = "invalid_request"
+
+
+class AIProviderServerError(AIProviderError):
+    category = "server"
+
+
+class AIProviderTimeoutError(AIProviderError):
+    category = "timeout"
+
+
+class AIProviderConnectionError(AIProviderError):
+    category = "connection"
+
+
+def _error_for_status(status_code: int) -> AIProviderError:
+    if status_code == 402:
+        return AIProviderPaymentRequiredError(
+            "AI provider returned HTTP 402 (payment or credits required).",
+            status_code=status_code,
+        )
+
+    if status_code in (401, 403):
+        return AIProviderAuthenticationError(
+            f"AI provider returned HTTP {status_code}.",
+            status_code=status_code,
+        )
+
+    if status_code in (400, 404, 422):
+        return AIProviderInvalidRequestError(
+            f"AI provider returned HTTP {status_code}.",
+            status_code=status_code,
+        )
+
+    if status_code == 429:
+        return AIProviderRateLimitError(
+            "AI provider rate limited (HTTP 429).",
+            status_code=status_code,
+        )
+
+    if status_code >= 500:
+        return AIProviderServerError(
+            f"AI provider returned HTTP {status_code}.",
+            status_code=status_code,
+        )
+
+    return AIProviderError(
+        f"AI provider returned HTTP {status_code}.",
+        status_code=status_code,
+    )
+
+
+def _retry_delay(attempt: int, retry_after: str | None = None) -> float:
+    if retry_after:
+        try:
+            seconds = float(retry_after)
+        except ValueError:
+            try:
+                seconds = parsedate_to_datetime(retry_after).timestamp() - time.time()
+            except (ValueError, TypeError, OverflowError, OSError):
+                seconds = 0.0
+        if seconds > 0:
+            return seconds
+
+    return min(
+        BACKOFF_BASE_SECONDS * (2**attempt),
+        MAX_RETRY_DELAY_SECONDS,
+    )
+
 
 class AIProvider(BaseAIProvider):
 
@@ -24,6 +127,10 @@ class AIProvider(BaseAIProvider):
         temperature: float | None = None,
         max_tokens: int | None = None,
     ) -> str:
+
+        # Last upstream HTTP status (None when no response was received).
+        # Exposed for diagnostics/smoke tests only; never includes a body.
+        self.last_status_code: int | None = None
 
         api_url, api_key, model = self._get_configuration()
 
@@ -51,9 +158,15 @@ class AIProvider(BaseAIProvider):
                     "content": user_prompt,
                 },
             ],
-            "temperature": temperature,
-            "max_tokens": max_tokens,
         }
+
+        if settings.AI_TEMPERATURE_ENABLED:
+            payload["temperature"] = temperature
+
+        max_tokens_field = settings.AI_MAX_TOKENS_FIELD
+
+        if max_tokens_field != "none":
+            payload[max_tokens_field] = max_tokens
 
         headers = {
             "Authorization": f"Bearer {api_key}",
@@ -66,90 +179,201 @@ class AIProvider(BaseAIProvider):
             max_keepalive_connections=5,
         )
 
-        try:
+        t_provider = time.perf_counter()
 
-            async with httpx.AsyncClient(
-                timeout=settings.AI_REQUEST_TIMEOUT,
-                limits=limits,
-            ) as client:
+        deadline = time.monotonic() + settings.AI_TOTAL_TIMEOUT
 
-                response = await client.post(
-                    api_url,
-                    headers=headers,
-                    json=payload,
+        for attempt in range(MAX_ATTEMPTS):
+
+            remaining = deadline - time.monotonic()
+
+            if remaining <= 0:
+                logger.error(
+                    "AI provider total deadline exceeded before attempt %d",
+                    attempt + 1,
+                )
+                raise AIProviderTimeoutError(
+                    "AI request timed out."
                 )
 
-                response.raise_for_status()
-
-                data = response.json()
-
-        except httpx.TimeoutException as exc:
-
-            raise AIProviderError(
-                "AI request timed out."
-            ) from exc
-
-        except httpx.HTTPStatusError as exc:
-            logger.error(
-                "AI provider returned HTTP %s",
-                exc.response.status_code,
-            )
-            raise AIProviderError(
-                f"AI provider returned HTTP "
-                f"{exc.response.status_code}."
-            ) from exc
-
-        except httpx.RequestError as exc:
-
-            raise AIProviderError(
-                "Unable to connect to AI provider."
-            ) from exc
-
-        except ValueError as exc:
-
-            raise AIProviderError(
-                "AI provider returned invalid JSON."
-            ) from exc
-
-        if not isinstance(data, dict):
-
-            raise AIProviderError(
-                "AI provider returned an invalid response."
+            attempt_timeout = min(
+                settings.AI_REQUEST_TIMEOUT,
+                remaining,
             )
 
-        choices = data.get("choices")
+            try:
 
-        if not isinstance(choices, list) or not choices:
+                async with asyncio.timeout(remaining):
 
-            raise AIProviderError(
-                "No AI response received."
-            )
+                    async with httpx.AsyncClient(
+                        timeout=attempt_timeout,
+                        limits=limits,
+                    ) as client:
 
-        first_choice = choices[0]
+                        response = await client.post(
+                            api_url,
+                            headers=headers,
+                            json=payload,
+                        )
 
-        if not isinstance(first_choice, dict):
+                        self.last_status_code = response.status_code
 
-            raise AIProviderError(
-                "AI provider returned an invalid response."
-            )
+                        response.raise_for_status()
 
-        message = first_choice.get("message")
+                        data = response.json()
 
-        if not isinstance(message, dict):
+            except (httpx.TimeoutException, TimeoutError) as exc:
 
-            raise AIProviderError(
-                "AI provider returned an invalid response."
-            )
+                delay = _retry_delay(attempt)
+
+                if (
+                    isinstance(exc, (httpx.ConnectTimeout, httpx.PoolTimeout))
+                    and attempt < MAX_ATTEMPTS - 1
+                    and time.monotonic() + delay < deadline
+                ):
+                    await asyncio.sleep(delay)
+                    continue
+
+                logger.error(
+                    "AI provider timeout after %d attempt(s)",
+                    attempt + 1,
+                )
+
+                raise AIProviderTimeoutError(
+                    "AI request timed out."
+                ) from exc
+
+            except httpx.HTTPStatusError as exc:
+
+                status_code = exc.response.status_code
+
+                logger.error(
+                    "AI provider returned HTTP %s (attempt %d/%d)",
+                    status_code,
+                    attempt + 1,
+                    MAX_ATTEMPTS,
+                )
+
+                if (
+                    status_code in RETRYABLE_STATUS_CODES
+                    and attempt < MAX_ATTEMPTS - 1
+                ):
+                    delay = _retry_delay(
+                        attempt,
+                        exc.response.headers.get("Retry-After"),
+                    )
+
+                    if time.monotonic() + delay < deadline:
+                        await asyncio.sleep(delay)
+                        continue
+
+                raise _error_for_status(status_code) from exc
+
+            except httpx.RequestError as exc:
+
+                delay = _retry_delay(attempt)
+
+                if (
+                    isinstance(exc, httpx.ConnectError)
+                    and attempt < MAX_ATTEMPTS - 1
+                    and time.monotonic() + delay < deadline
+                ):
+                    await asyncio.sleep(delay)
+                    continue
+
+                logger.error(
+                    "AI provider connection failed after %d attempt(s)",
+                    attempt + 1,
+                )
+
+                raise AIProviderConnectionError(
+                    "Unable to connect to AI provider."
+                ) from exc
+
+            except ValueError as exc:
+
+                raise AIProviderError(
+                    "AI provider returned invalid JSON."
+                ) from exc
+
+            if not isinstance(data, dict):
+
+                raise AIProviderError(
+                    "AI provider returned an invalid response."
+                )
+
+            choices = data.get("choices")
+
+            if not isinstance(choices, list) or not choices:
+
+                raise AIProviderError(
+                    "No AI response received."
+                )
+
+            first_choice = choices[0]
+
+            if not isinstance(first_choice, dict):
+
+                raise AIProviderError(
+                    "AI provider returned an invalid response."
+                )
+
+            message = first_choice.get("message")
+
+            if not isinstance(message, dict):
+
+                raise AIProviderError(
+                    "AI provider returned an invalid response."
+                )
+
+            content = self._extract_content(message)
+
+            if isinstance(content, str) and content.strip():
+
+                t_provider_ms = round(
+                    (time.perf_counter() - t_provider) * 1000,
+                    1,
+                )
+                logger.info(
+                    "ai_provider performance: provider=%.1fms attempts=%d "
+                    "model=%s",
+                    t_provider_ms,
+                    attempt + 1,
+                    model,
+                )
+                return content.strip()
+
+            # A completed generation may have consumed the entire token budget.
+            break
+
+        raise AIProviderError(
+            "AI returned an empty response."
+        )
+
+    @staticmethod
+    def _extract_content(message: dict) -> str:
+        """Extract text from OpenAI-compatible string or parts content."""
 
         content = message.get("content")
 
-        if not isinstance(content, str) or not content.strip():
+        if isinstance(content, str):
+            return content.strip()
 
-            raise AIProviderError(
-                "AI returned an empty response."
-            )
+        if isinstance(content, list):
+            parts: list[str] = []
 
-        return content.strip()
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+
+                text = part.get("text")
+
+                if isinstance(text, str):
+                    parts.append(text)
+
+            return "".join(parts).strip()
+
+        return ""
 
     @staticmethod
     def _get_configuration() -> tuple[str, str, str]:

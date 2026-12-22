@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}{{ user.full_name }}{% endblock %}
+{% block page_title %}User details{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a class="link" href="{{ base_path }}/users">Users</a>
+      <span aria-hidden="true">/</span>
+      <span>{{ user.full_name }}</span>
+    </nav>
+    <h1>{{ user.full_name }}</h1>
+    <p class="muted mono small">{{ user.id }}</p>
+  </div>
+  <div class="page-actions">
+    {% if 'users.update' in permissions %}
+    <a class="btn btn-secondary" href="{{ base_path }}/users/{{ user.id }}/edit">Edit user</a>
+    {% endif %}
+    {% if 'users.delete' in permissions %}
+    <a class="btn btn-danger" href="{{ base_path }}/users/{{ user.id }}/delete">Delete</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if user.is_suspended %}
+<div class="notice notice-danger" role="status">
+  <strong>Account suspended{% if user.suspended_at %} on {{ user.suspended_at | dt }}{% endif %}.</strong>
+  <span>{{ user.suspension_reason or 'No reason recorded.' }}</span>
+</div>
+{% endif %}
+
+<div class="badge-row">
+  <span class="badge badge-{{ 'success' if user.is_email_verified is true else ('warning' if user.is_email_verified is false else 'muted') }}">
+    Email: {{ verification_label(user) }}
+  </span>
+  <span class="badge badge-{{ 'danger' if user.is_suspended else ('success' if user.is_active else 'muted') }}">
+    Account: {{ account_status_label(user) }}
+  </span>
+  <span class="badge badge-muted">Onboarding: {{ onboarding_label(farmer) }}</span>
+</div>
+
+<div class="two-column two-column-wide">
+  <section class="card">
+    <div class="card-head"><h2>Account overview</h2></div>
+    <dl class="definition-grid">
+      <div><dt>Full name</dt><dd>{{ user.full_name }}</dd></div>
+      <div><dt>User ID</dt><dd class="mono small break-all">{{ user.id }}</dd></div>
+      <div><dt>Email</dt><dd class="break-all">{{ user.email }}</dd></div>
+      <div><dt>Mobile</dt><dd>{{ user.mobile }}</dd></div>
+      <div><dt>Registered</dt><dd>{{ user.created_at | dt }} ({{ reporting_tz }})</dd></div>
+      <div><dt>Last updated</dt><dd>{{ user.updated_at | dt }}</dd></div>
+      <div><dt>Email verified at</dt><dd>{{ user.email_verified_at | dt }}</dd></div>
+      <div><dt>Administrative status</dt><dd>{{ account_status_label(user) }}</dd></div>
+      <div><dt>Lifecycle active</dt><dd>{{ 'Yes' if user.is_active else 'No' }}</dd></div>
+      <div><dt>Last login</dt><dd class="muted">Not tracked</dd></div>
+    </dl>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Farmer profile</h2>
+      {% if farmer %}<span class="badge badge-info">{{ farmer.preferred_language }}</span>{% endif %}
+    </div>
+    {% if farmer %}
+    <dl class="definition-grid">
+      <div><dt>Preferred language</dt><dd>{{ farmer.preferred_language }}</dd></div>
+      <div><dt>Experience</dt><dd>{{ farmer.experience_years if farmer.experience_years is not none else 'Not provided' }}{% if farmer.experience_years is not none %} years{% endif %}</dd></div>
+      <div><dt>Profile completion</dt><dd>{{ farmer.profile_completion }}%</dd></div>
+      <div><dt>Onboarding completed</dt><dd>{{ 'Yes' if farmer.onboarding_completed else 'No' }}</dd></div>
+      <div><dt>Profile created</dt><dd>{{ farmer.created_at | dt }}</dd></div>
+    </dl>
+    {% else %}
+    <div class="empty-state empty-state-compact">
+      <strong>No farmer profile</strong>
+      <p>This user has not completed the farmer onboarding profile yet.</p>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Associated records</h2>
+    <span class="muted small">Counts only · private content is never shown</span>
+  </div>
+  <div class="count-grid">
+    {% set count_labels = {
+      'farms': 'Farms',
+      'crop_seasons': 'Crop seasons',
+      'crop_stages': 'Crop stages',
+      'activities': 'Activities',
+      'notifications': 'Notifications',
+      'ai_conversations': 'AI conversations',
+      'ai_messages': 'AI messages',
+      'registered_devices': 'Registered devices',
+      'scheduled_jobs': 'Scheduled jobs',
+      'scheduled_job_executions': 'Job executions',
+      'notification_outbox': 'Queued notifications',
+      'email_verification_challenges': 'Verification challenges',
+      'password_reset_challenges': 'Reset challenges'
+    } %}
+    {% for key, label in count_labels.items() %}
+    <div class="count-card">
+      <span class="count-value">{{ counts.get(key, 0) }}</span>
+      <span class="count-label">{{ label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Account actions</h2></div>
+  <div class="action-grid">
+    {% if 'users.disable' in permissions and not user.is_suspended %}
+    <a class="btn btn-secondary" href="{{ base_path }}/users/{{ user.id }}/suspend">Suspend account</a>
+    {% endif %}
+    {% if 'users.enable' in permissions and user.is_suspended %}
+    <a class="btn btn-secondary" href="{{ base_path }}/users/{{ user.id }}/enable">Lift suspension</a>
+    {% endif %}
+
+    {% if 'users.reset_password' in permissions %}
+    <form method="post" action="{{ base_path }}/users/{{ user.id }}/reset-password" class="inline-form"
+          data-confirm="Queue a password-recovery email to the user's registered address?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">Initiate password recovery</button>
+    </form>
+    {% endif %}
+
+    {% if 'users.resend_verification' in permissions and user.is_email_verified is not true %}
+    <form method="post" action="{{ base_path }}/users/{{ user.id }}/resend-verification" class="inline-form"
+          data-confirm="Resend the email verification code?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">Resend verification</button>
+    </form>
+    {% endif %}
+
+    {% if 'users.revoke_sessions' in permissions %}
+    <form method="post" action="{{ base_path }}/users/{{ user.id }}/revoke-sessions" class="inline-form"
+          data-confirm="Revoke every existing authentication token for this user?">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">Revoke sessions</button>
+    </form>
+    {% endif %}
+  </div>
+  <p class="muted small">
+    Email actions only queue a message. Provider acceptance is never assumed,
+    and OTP values are never displayed.
+  </p>
+</section>
+
+{% if 'audit.view' in permissions %}
+<section class="card">
+  <div class="card-head">
+    <h2>Recent administrative activity</h2>
+    <a class="link small" href="{{ base_path }}/audit?q={{ user.id }}">Open audit log</a>
+  </div>
+  {% if recent_activity %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>When</th><th>Administrator</th><th>Action</th><th>Outcome</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for entry in recent_activity %}
+        <tr>
+          <td class="nowrap small">{{ entry.created_at | dt }}</td>
+          <td class="small">{{ entry.admin_email or 'System' }}</td>
+          <td>{{ action_label(entry.action) }}</td>
+          <td><span class="badge badge-{{ 'success' if entry.outcome == 'SUCCESS' else ('danger' if entry.outcome == 'DENIED' else 'warning') }}">{{ entry.outcome }}</span></td>
+          <td class="small muted">{{ entry.reason or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state empty-state-compact"><p>No administrative activity recorded for this user yet.</p></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

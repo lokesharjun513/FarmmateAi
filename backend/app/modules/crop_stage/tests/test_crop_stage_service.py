@@ -1,7 +1,11 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
+
+import app.core.timezone_utils as timezone_utils
+
+import app.modules.crop_stage.service as crop_stage_service
 
 from app.modules.crop_season.models import (
     CropSeason,
@@ -38,6 +42,10 @@ from app.modules.crop_stage.service import (
     get_pending_stages,
     skip_stage,
     update_stage,
+)
+
+from app.modules.farm.models import (
+    Farm,
 )
 
 from app.shared.exceptions import (
@@ -440,11 +448,13 @@ def test_activate_first_stage_requires_order_one(
 # ============================================================
 
 
-def test_activate_stage(db):
+def test_activate_stage(db, frozen_clock):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -461,7 +471,8 @@ def test_activate_stage(db):
     )
 
     assert result.status == CropStageStatus.ACTIVE
-    assert result.started_at == date.today()
+    # Farm-local date (Dec 7), never the server date (Dec 6).
+    assert result.started_at == date(2026, 12, 7)
     assert result.completed_at is None
 
 
@@ -611,11 +622,13 @@ def test_only_one_stage_can_be_active(db):
 # ============================================================
 
 
-def test_complete_stage(db):
+def test_complete_stage(db, frozen_clock):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -639,16 +652,20 @@ def test_complete_stage(db):
     )
 
     assert result.status == CropStageStatus.COMPLETED
-    assert result.completed_at == date.today()
+    # Farm-local date (Dec 7), never the server date (Dec 6).
+    assert result.completed_at == date(2026, 12, 7)
 
 
 def test_complete_stage_automatically_activates_next(
     db,
+    frozen_clock,
 ):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -674,10 +691,10 @@ def test_complete_stage_automatically_activates_next(
     db.refresh(stage2)
 
     assert stage1.status == CropStageStatus.COMPLETED
-    assert stage1.completed_at == date.today()
+    assert stage1.completed_at == date(2026, 12, 7)
 
     assert stage2.status == CropStageStatus.ACTIVE
-    assert stage2.started_at == date.today()
+    assert stage2.started_at == date(2026, 12, 7)
 
 
 def test_pending_stage_cannot_complete(db):
@@ -738,11 +755,13 @@ def test_completed_stage_cannot_complete_again(
 # ============================================================
 
 
-def test_skip_stage(db):
+def test_skip_stage(db, frozen_clock):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -760,16 +779,20 @@ def test_skip_stage(db):
     )
 
     assert result.status == CropStageStatus.SKIPPED
-    assert result.completed_at == date.today()
+    # Farm-local date (Dec 7), never the server date (Dec 6).
+    assert result.completed_at == date(2026, 12, 7)
 
 
 def test_skip_stage_automatically_activates_next(
     db,
+    frozen_clock,
 ):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -795,9 +818,10 @@ def test_skip_stage_automatically_activates_next(
     db.refresh(stage2)
 
     assert stage1.status == CropStageStatus.SKIPPED
-    assert stage1.completed_at == date.today()
+    assert stage1.completed_at == date(2026, 12, 7)
 
     assert stage2.status == CropStageStatus.ACTIVE
+    assert stage2.started_at == date(2026, 12, 7)
 
 
 def test_pending_stage_cannot_skip(db):
@@ -880,11 +904,13 @@ def test_skip_stage_is_idempotent(db):
 # ============================================================
 
 
-def test_activate_next_stage(db):
+def test_activate_next_stage(db, frozen_clock):
 
-    crop_season = create_test_crop_season(
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
         db,
-        status=CropSeasonStatus.ACTIVE,
+        farm,
     )
 
     repository = CropStageRepository(db)
@@ -910,6 +936,7 @@ def test_activate_next_stage(db):
     assert result is not None
     assert result.id == stage2.id
     assert result.status == CropStageStatus.ACTIVE
+    assert result.started_at == date(2026, 12, 7)
 
 
 def test_activate_next_requires_finished_current_stage(
@@ -1361,3 +1388,428 @@ def test_get_next_stage(db):
 
     assert result is not None
     assert result.id == stage2.id
+
+
+# ============================================================
+# FROZEN-CLOCK REGRESSION TESTS (Phase 03)
+# ============================================================
+#
+# These prove the stage service prefers the farm-local date over
+# the server date.today(). The reference instant (2026-12-06
+# 20:00 UTC) is already the next day (Dec 7) in Asia/Kolkata,
+# while the fake server date.today() still reads Dec 6. If a
+# future change reverts to date.today(), these tests fail.
+
+
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """Freeze utc_now() and the server fallback date for the module."""
+
+    # 2026-12-06 20:00 UTC → 2026-12-07 01:30 IST (Asia/Kolkata).
+    ref = datetime(2026, 12, 6, 20, 0, tzinfo=UTC)
+    monkeypatch.setattr(timezone_utils, "utc_now", lambda: ref)
+
+    # Fake server calendar date: Dec 6. farm_today must beat this.
+    class _FakeDate(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 6)
+
+    monkeypatch.setattr(
+        crop_stage_service, "date", _FakeDate
+    )
+
+
+def create_test_farm_with_timezone(
+    db,
+):
+    """Create a real Farm row with a resolved Asia/Kolkata timezone."""
+
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+
+    return farm
+
+
+def create_test_crop_season_with_farm(
+    db,
+    farm,
+    *,
+    status=CropSeasonStatus.ACTIVE,
+):
+
+    crop_season = CropSeason(
+        farm_id=farm.id,
+        crop_name="Rice",
+        crop_variety="BPT",
+        land_area=1.0,
+        land_unit="Acres",
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 1),
+        expected_harvest_date=date(2026, 10, 1),
+        harvested_date=None,
+        status=status,
+        is_active=(
+            status == CropSeasonStatus.ACTIVE
+        ),
+        notes=None,
+    )
+
+    db.add(crop_season)
+    db.commit()
+    db.refresh(crop_season)
+
+    return crop_season
+
+
+def test_activate_stage_records_farm_local_date(
+    db,
+    frozen_clock,
+):
+
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+    )
+
+    result = activate_stage(
+        repository,
+        stage,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.started_at == date(2026, 12, 7)
+
+
+def test_complete_stage_records_farm_local_date(
+    db,
+    frozen_clock,
+):
+
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    result = complete_stage(
+        repository,
+        stage,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.completed_at == date(2026, 12, 7)
+
+
+def test_skip_stage_records_farm_local_date(
+    db,
+    frozen_clock,
+):
+
+    farm = create_test_farm_with_timezone(db)
+
+    crop_season = create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    result = skip_stage(
+        repository,
+        stage,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.completed_at == date(2026, 12, 7)
+
+
+# ============================================================
+# UNRESOLVED FARM TIMEZONE (NO SERVER-DATE FALLBACK)
+# ============================================================
+
+
+def create_unresolved_crop_season(db):
+
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="No Timezone Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=None,
+        longitude=None,
+        timezone=None,
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+
+    return create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+
+def test_activate_stage_rejects_unresolved_farm_timezone(db):
+
+    crop_season = create_unresolved_crop_season(db)
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        activate_stage(
+            repository,
+            stage,
+        )
+
+    db.refresh(stage)
+
+    assert stage.status == CropStageStatus.PENDING
+    assert stage.started_at is None
+    assert stage.completed_at is None
+
+
+def test_complete_stage_rejects_unresolved_farm_timezone_without_mutation(
+    db,
+):
+
+    crop_season = create_unresolved_crop_season(db)
+
+    repository = CropStageRepository(db)
+
+    stage1 = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    stage2 = create_stage_direct(
+        db,
+        crop_season,
+        order=2,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        complete_stage(
+            repository,
+            stage1,
+        )
+
+    db.refresh(stage1)
+    db.refresh(stage2)
+
+    assert stage1.status == CropStageStatus.ACTIVE
+    assert stage1.completed_at is None
+
+    assert stage2.status == CropStageStatus.PENDING
+    assert stage2.started_at is None
+
+
+def test_complete_final_stage_rejects_unresolved_farm_timezone(db):
+
+    crop_season = create_unresolved_crop_season(db)
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        complete_stage(
+            repository,
+            stage,
+        )
+
+    db.refresh(stage)
+
+    assert stage.status == CropStageStatus.ACTIVE
+    assert stage.completed_at is None
+
+
+def test_skip_stage_rejects_unresolved_farm_timezone_without_mutation(db):
+
+    crop_season = create_unresolved_crop_season(db)
+
+    repository = CropStageRepository(db)
+
+    stage1 = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    stage2 = create_stage_direct(
+        db,
+        crop_season,
+        order=2,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        skip_stage(
+            repository,
+            stage1,
+        )
+
+    db.refresh(stage1)
+    db.refresh(stage2)
+
+    assert stage1.status == CropStageStatus.ACTIVE
+    assert stage1.completed_at is None
+
+    assert stage2.status == CropStageStatus.PENDING
+    assert stage2.started_at is None
+
+
+def test_activate_next_stage_rejects_unresolved_farm_timezone(db):
+
+    crop_season = create_unresolved_crop_season(db)
+
+    repository = CropStageRepository(db)
+
+    stage1 = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.COMPLETED,
+    )
+
+    stage2 = create_stage_direct(
+        db,
+        crop_season,
+        order=2,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        activate_next_stage(
+            repository,
+            stage1,
+        )
+
+    db.refresh(stage2)
+
+    assert stage2.status == CropStageStatus.PENDING
+    assert stage2.started_at is None
+
+
+def test_complete_stage_uses_westward_farm_local_date(
+    db,
+    monkeypatch,
+):
+
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Pacific Farm",
+        state="California",
+        district="Fresno",
+        mandal="Fresno",
+        village="Test Village",
+        latitude=36.7378,
+        longitude=-119.7871,
+        timezone="America/Los_Angeles",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+
+    crop_season = create_test_crop_season_with_farm(
+        db,
+        farm,
+    )
+
+    # 2026-12-07 01:00 UTC is still 2026-12-06 in Los Angeles.
+    ref = datetime(2026, 12, 7, 1, 0, tzinfo=UTC)
+    monkeypatch.setattr(timezone_utils, "utc_now", lambda: ref)
+
+    repository = CropStageRepository(db)
+
+    stage = create_stage_direct(
+        db,
+        crop_season,
+        order=1,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    result = complete_stage(
+        repository,
+        stage,
+    )
+
+    assert result.completed_at == date(2026, 12, 6)

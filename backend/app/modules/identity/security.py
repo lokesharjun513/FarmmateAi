@@ -1,6 +1,24 @@
 import bcrypt
 
 
+# bcrypt only considers the first 72 bytes of a password. Longer inputs
+# are rejected explicitly instead of being silently truncated (bcrypt 5
+# raises ValueError) or producing misleading authentication failures.
+MAX_PASSWORD_BYTES = 72
+
+
+def password_size_error(password: str) -> str | None:
+    """Return an error message when the password exceeds bcrypt's limit."""
+    if password is None:
+        return "Password cannot be empty."
+    if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        return (
+            "Password must be at most "
+            f"{MAX_PASSWORD_BYTES} bytes when UTF-8 encoded."
+        )
+    return None
+
+
 # ============================================================
 # PASSWORD HASHING
 # ============================================================
@@ -15,6 +33,10 @@ def hash_password(password: str) -> str:
 
     if not password:
         raise ValueError("Password cannot be empty.")
+
+    size_error = password_size_error(password)
+    if size_error:
+        raise ValueError(size_error)
 
     password_bytes = password.encode("utf-8")
 

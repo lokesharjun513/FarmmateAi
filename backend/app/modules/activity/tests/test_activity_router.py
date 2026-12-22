@@ -550,7 +550,7 @@ def test_list_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_crop_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -596,7 +596,7 @@ def test_today_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_today_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -636,7 +636,7 @@ def test_today_pending_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_today_pending_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -673,7 +673,7 @@ def test_today_in_progress_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_today_in_progress_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -710,7 +710,7 @@ def test_today_completed_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_today_completed_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -747,7 +747,7 @@ def test_pending_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_pending_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -783,7 +783,7 @@ def test_upcoming_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_upcoming_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -819,7 +819,7 @@ def test_overdue_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_overdue_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -855,7 +855,7 @@ def test_in_progress_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_in_progress_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -892,7 +892,7 @@ def test_completed_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_completed_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 
@@ -929,7 +929,7 @@ def test_skipped_activities(
 
     monkeypatch.setattr(
         "app.modules.activity.router.get_skipped_activities",
-        lambda repository, crop_season_id:
+        lambda repository, crop_season_id, farm=None:
             [mock_activity],
     )
 

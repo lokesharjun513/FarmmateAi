@@ -16,7 +16,7 @@ class FakeFarmRepository extends FarmRepository {
   int listCalls = 0;
 
   @override
-  Future<List<FarmModel>> getFarms() async {
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
     listCalls++;
 
     if (error != null) {
@@ -51,7 +51,10 @@ class FakeCropRepository extends CropRepository {
   final List<String> requestedFarmIds = [];
 
   @override
-  Future<List<CropSeasonModel>> getCropSeasons(String farmId) async {
+  Future<List<CropSeasonModel>> getCropSeasons(
+    String farmId, {
+    bool forceRefresh = false,
+  }) async {
     requestedFarmIds.add(farmId);
 
     if (gate != null) {
@@ -72,7 +75,10 @@ class FakeCropRepository extends CropRepository {
   }
 
   @override
-  Future<List<CropStageModel>> getCropStages(String cropSeasonId) async {
+  Future<List<CropStageModel>> getCropStages(
+    String cropSeasonId, {
+    bool forceRefresh = false,
+  }) async {
     final planGate = planGates[cropSeasonId];
 
     if (planGate != null) {
@@ -449,29 +455,33 @@ void main() {
     expect(provider.hasPlanError, isFalse);
   });
 
-  test('loadCropPlan clears old stages before a failed refresh', () async {
-    final cropRepository = FakeCropRepository(
-      planStages: [testStage()],
-      planActivities: [testActivity()],
-    );
-    final provider = buildProvider(
-      farmRepository: FakeFarmRepository(farms: [testFarm()]),
-      cropRepository: cropRepository,
-    );
+  test(
+    'loadCropPlan keeps the last good plan after a failed refresh',
+    () async {
+      final cropRepository = FakeCropRepository(
+        planStages: [testStage()],
+        planActivities: [testActivity()],
+      );
+      final provider = buildProvider(
+        farmRepository: FakeFarmRepository(farms: [testFarm()]),
+        cropRepository: cropRepository,
+      );
 
-    await provider.loadCropPlan('crop-1');
+      await provider.loadCropPlan('crop-1');
 
-    expect(provider.planStages, hasLength(1));
-    expect(provider.planActivities, hasLength(1));
+      expect(provider.planStages, hasLength(1));
+      expect(provider.planActivities, hasLength(1));
 
-    cropRepository.planError = Exception('Plan refresh failed.');
+      cropRepository.planError = Exception('Plan refresh failed.');
 
-    await expectLater(provider.loadCropPlan('crop-1'), throwsException);
+      await expectLater(provider.loadCropPlan('crop-1'), throwsException);
 
-    expect(provider.planStages, isEmpty);
-    expect(provider.planActivities, isEmpty);
-    expect(provider.planErrorMessage, 'Plan refresh failed.');
-  });
+      expect(provider.planStages, hasLength(1));
+      expect(provider.planActivities, hasLength(1));
+      expect(provider.planErrorMessage, 'Plan refresh failed.');
+      expect(provider.isUsingCachedPlan, isTrue);
+    },
+  );
 
   test(
     'partial farm failure preserves successes and retries only failures',

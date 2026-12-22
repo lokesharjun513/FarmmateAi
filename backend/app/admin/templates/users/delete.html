@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Delete user{% endblock %}
+{% block page_title %}Delete user{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <a class="link" href="{{ base_path }}/users">Users</a>
+      <span aria-hidden="true">/</span>
+      <a class="link" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a>
+      <span aria-hidden="true">/</span>
+      <span>Delete</span>
+    </nav>
+    <h1>Permanently delete user</h1>
+    <p class="muted">{{ user.full_name }} · {{ user.email }} · <span class="mono">{{ user.id }}</span></p>
+  </div>
+</div>
+
+{% if errors %}
+<div class="notice notice-danger" role="alert">
+  <ul class="notice-list">
+    {% for error in errors %}<li>{{ error }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if blockers %}
+<div class="notice notice-danger" role="alert">
+  <strong>Deletion is temporarily blocked:</strong>
+  <ul class="notice-list">
+    {% for blocker in blockers %}<li>{{ blocker }}</li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<section class="card">
+  <div class="card-head"><h2>Records that will be destroyed</h2></div>
+  <p class="muted">
+    Counts are queried live from the database. Shared reference data (PIN codes,
+    master data) and administrator audit history are never deleted.
+  </p>
+  {% set count_labels = {
+    'farmer_profiles': 'Farmer profile',
+    'farms': 'Farms',
+    'crop_seasons': 'Crop seasons',
+    'crop_stages': 'Crop stages',
+    'activities': 'Activities',
+    'notifications': 'Notifications',
+    'notification_outbox': 'Queued notifications',
+    'ai_conversations': 'AI conversations',
+    'ai_messages': 'AI messages',
+    'registered_devices': 'Registered devices',
+    'scheduled_jobs': 'Scheduled jobs',
+    'scheduled_job_executions': 'Job executions',
+    'email_verification_challenges': 'Verification challenges',
+    'password_reset_challenges': 'Reset challenges'
+  } %}
+  <div class="count-grid">
+    {% for key, label in count_labels.items() %}
+    <div class="count-card">
+      <span class="count-value">{{ counts.get(key, 0) }}</span>
+      <span class="count-label">{{ label }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card card-narrow">
+  <div class="notice notice-danger">
+    <strong>This action is irreversible.</strong>
+    <span>The user account and all owned farming records will be permanently removed.</span>
+  </div>
+
+  <form method="post" action="{{ base_path }}/users/{{ user.id }}/delete" class="form-stack"
+        {% if blockers %}aria-disabled="true"{% endif %}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+    <label class="field">
+      <span class="field-label">Administrative reason</span>
+      <textarea class="input" name="reason" rows="3" maxlength="255" required
+                placeholder="Why is this account being deleted?">{{ reason or '' }}</textarea>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Type the user's email to confirm</span>
+      <input class="input" type="text" name="confirmation" required maxlength="255"
+             autocomplete="off" placeholder="{{ user.email }}" value="{{ confirmation or '' }}">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Your administrator password</span>
+      <input class="input" type="password" name="password" required maxlength="128"
+             autocomplete="current-password">
+      <span class="field-hint">Required to re-authenticate this destructive action.</span>
+    </label>
+
+    <div class="form-actions">
+      <button class="btn btn-danger" type="submit" {% if blockers %}disabled{% endif %}>
+        Permanently delete user
+      </button>
+      <a class="btn btn-ghost" href="{{ base_path }}/users/{{ user.id }}">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

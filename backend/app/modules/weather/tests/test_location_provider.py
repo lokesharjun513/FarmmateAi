@@ -460,7 +460,8 @@ async def test_get_location_name_sends_correct_request(
     }
 
     assert client.headers == {
-        "User-Agent": "FarmMateAI/1.0",
+        "User-Agent": "FarmMateAI/1.0 (+farmmate.in)",
+        "Accept": "application/json",
     }
 
 

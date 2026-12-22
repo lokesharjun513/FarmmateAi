@@ -1,16 +1,22 @@
-﻿import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart';
 
+import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_scoped_notifier.dart';
 import '../data/crop_repository.dart';
 import '../data/models/crop_recommendation_model.dart';
 
-class CropRecommendationProvider extends ChangeNotifier {
+class CropRecommendationProvider extends ChangeNotifier
+    with SessionScopedChangeNotifier {
   CropRecommendationProvider({CropRepository? repository})
-    : _repository = repository ?? CropRepository();
+    : _repository = repository ?? CropRepository() {
+    initSessionScope();
+  }
 
   final CropRepository _repository;
 
   int _requestId = 0;
   String? _farmId;
+  DateTime? _plannedSowingDate;
   CropRecommendationModel? _recommendation;
   bool _isLoading = false;
   bool _hasLoaded = false;
@@ -18,6 +24,8 @@ class CropRecommendationProvider extends ChangeNotifier {
   String? _errorMessage;
 
   String? get farmId => _farmId;
+
+  DateTime? get plannedSowingDate => _plannedSowingDate;
 
   CropRecommendationModel? get recommendation => _recommendation;
 
@@ -41,6 +49,7 @@ class CropRecommendationProvider extends ChangeNotifier {
 
   Future<void> loadRecommendations(
     String farmId, {
+    DateTime? plannedSowingDate,
     bool forceRefresh = false,
   }) async {
     final normalizedFarmId = farmId.trim();
@@ -48,6 +57,7 @@ class CropRecommendationProvider extends ChangeNotifier {
     if (normalizedFarmId.isEmpty) {
       _requestId += 1;
       _farmId = null;
+      _plannedSowingDate = null;
       _recommendation = null;
       _isLoading = false;
       _hasLoaded = false;
@@ -56,43 +66,63 @@ class CropRecommendationProvider extends ChangeNotifier {
       return;
     }
 
-    if (!forceRefresh &&
+    final sameContext =
         normalizedFarmId == _farmId &&
-        (_isLoading || _hasLoaded)) {
+        _sameDate(plannedSowingDate, _plannedSowingDate);
+
+    if (!forceRefresh && sameContext && (_isLoading || _hasLoaded)) {
       return;
     }
 
+    final generation = AuthSession.currentGeneration;
     final requestId = ++_requestId;
+    final hadRecommendations = sameContext && _recommendation != null;
 
     _farmId = normalizedFarmId;
-    _recommendation = null;
+    _plannedSowingDate = plannedSowingDate;
+
+    if (!hadRecommendations) {
+      _recommendation = null;
+      _hasLoaded = false;
+    }
+
     _isLoading = true;
-    _hasLoaded = false;
     _errorMessage = null;
     _notifyListeners();
 
     try {
       final recommendation = await _repository.getCropRecommendations(
         normalizedFarmId,
+        sowingDate: plannedSowingDate,
       );
 
-      if (!_isCurrent(requestId, normalizedFarmId)) {
+      if (!_isCurrent(generation, requestId, normalizedFarmId)) {
         return;
       }
 
-      _recommendation = recommendation;
-      _hasLoaded = true;
-      _errorMessage = null;
+      // An empty response must not wipe recommendations the farmer is
+      // already looking at: keep the previous list and surface the empty
+      // result as a recoverable error instead.
+      if (hadRecommendations && recommendation.recommendedCrops.isEmpty) {
+        _errorMessage = 'No new recommendations were returned for your farm.';
+      } else {
+        _recommendation = recommendation;
+        _hasLoaded = true;
+        _errorMessage = null;
+      }
     } catch (error) {
-      if (!_isCurrent(requestId, normalizedFarmId)) {
+      if (!_isCurrent(generation, requestId, normalizedFarmId)) {
         return;
       }
 
-      _recommendation = null;
-      _hasLoaded = false;
+      if (!hadRecommendations) {
+        _recommendation = null;
+        _hasLoaded = false;
+      }
+
       _errorMessage = _cleanError(error);
     } finally {
-      if (_isCurrent(requestId, normalizedFarmId)) {
+      if (_isCurrent(generation, requestId, normalizedFarmId)) {
         _isLoading = false;
         _notifyListeners();
       }
@@ -106,17 +136,32 @@ class CropRecommendationProvider extends ChangeNotifier {
       return;
     }
 
-    await loadRecommendations(farmId, forceRefresh: true);
+    await loadRecommendations(
+      farmId,
+      plannedSowingDate: _plannedSowingDate,
+      forceRefresh: true,
+    );
   }
 
   void clear() {
     _requestId += 1;
+    _clearState();
+    _notifyListeners();
+  }
+
+  void _clearState() {
     _farmId = null;
+    _plannedSowingDate = null;
     _recommendation = null;
     _isLoading = false;
     _hasLoaded = false;
     _errorMessage = null;
-    _notifyListeners();
+  }
+
+  @override
+  void resetForSessionChange() {
+    _requestId += 1;
+    _clearState();
   }
 
   @override
@@ -126,8 +171,19 @@ class CropRecommendationProvider extends ChangeNotifier {
     super.dispose();
   }
 
-  bool _isCurrent(int requestId, String farmId) {
-    return !_isDisposed && requestId == _requestId && _farmId == farmId;
+  bool _isCurrent(int generation, int requestId, String farmId) {
+    return !_isDisposed &&
+        isSessionActive(generation) &&
+        requestId == _requestId &&
+        _farmId == farmId;
+  }
+
+  bool _sameDate(DateTime? a, DateTime? b) {
+    if (a == null || b == null) {
+      return a == b;
+    }
+
+    return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
   void _notifyListeners() {

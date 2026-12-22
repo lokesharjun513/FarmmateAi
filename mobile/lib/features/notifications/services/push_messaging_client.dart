@@ -36,9 +36,12 @@ abstract interface class PushMessagingClient {
 
 class FirebasePushMessagingClient implements PushMessagingClient {
   FirebasePushMessagingClient({FirebaseMessaging? messaging})
-    : _messaging = messaging ?? FirebaseMessaging.instance;
+    : _injected = messaging;
 
-  final FirebaseMessaging _messaging;
+  // The service is constructed before the default Firebase app is ready.
+  final FirebaseMessaging? _injected;
+  late final FirebaseMessaging _messaging =
+      _injected ?? FirebaseMessaging.instance;
 
   @override
   Future<bool> requestPermission() async {

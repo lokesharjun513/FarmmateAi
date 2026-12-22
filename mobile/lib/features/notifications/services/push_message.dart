@@ -11,7 +11,8 @@ class PushMessage {
   final Map<String, String> data;
   final String? messageId;
 
-  String get type => (data['type'] ?? '').trim().toUpperCase();
+  String get type =>
+      (data['type'] ?? data['notification_type'] ?? '').trim().toUpperCase();
 
   String? get requestedRoute {
     final route = data['route'];

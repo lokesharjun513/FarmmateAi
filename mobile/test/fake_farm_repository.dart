@@ -1,8 +1,15 @@
 import 'package:mobile/features/farm/data/farm_repository.dart';
-import 'package:mobile/features/farm/data/models/farm_model.dart';
+import 'package:mobile/features/farm/data/models/farm_model.dart' show
+  FarmModel,
+  FarmCreateInput,
+  FarmDeletionPreview,
+  FarmUpdateInput;
 
 class FakeFarmRepository implements FarmRepository {
   final List<FarmModel> _farms;
+
+  Object? error;
+  int getFarmsCalls = 0;
 
   FakeFarmRepository({List<FarmModel>? farms})
       : _farms = farms ?? [
@@ -27,7 +34,18 @@ class FakeFarmRepository implements FarmRepository {
         ];
 
   @override
-  Future<List<FarmModel>> getFarms() async {
+  Future<FarmModel> updateFarm(String farmId, FarmUpdateInput input) async {
+    return _farms.firstWhere((f) => f.id == farmId);
+  }
+
+  @override
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
+    getFarmsCalls++;
+
+    if (error != null) {
+      throw error!;
+    }
+
     return _farms;
   }
 
@@ -38,6 +56,16 @@ class FakeFarmRepository implements FarmRepository {
 
   @override
   Future<FarmModel> setPrimary(String farmId) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<FarmDeletionPreview> getDeletionPreview(String farmId) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> deleteFarm(String farmId) async {
     throw UnimplementedError();
   }
 }

@@ -31,11 +31,13 @@ def upgrade() -> None:
         ),
     )
 
-    op.alter_column(
-        "activities",
-        "priority",
-        server_default=None,
-    )
+    from alembic import context
+    if context.get_context().dialect.name != 'sqlite':
+        op.alter_column(
+            "activities",
+            "priority",
+            server_default=None,
+        )
     op.add_column('activities', sa.Column('estimated_duration_minutes', sa.Integer(), nullable=True))
     # ### end Alembic commands ###
 

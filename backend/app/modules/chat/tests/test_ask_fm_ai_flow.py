@@ -116,7 +116,7 @@ class FakeContextBuilder:
 
         pass
 
-    async def build(self, farmer):
+    async def build(self, farmer, *, farm_id=None):
 
         return AIContext(
             crop_name="Rice",
@@ -207,6 +207,12 @@ def app_client(monkeypatch):
         self.session_service = FakeSessionService()
         self.message_repository = FakeMessageRepository()
         self.planner = ChatPlanner()
+        self.farm_repository = SimpleNamespace(
+            get_by_id_and_farmer=lambda *, farm_id, farmer_id: SimpleNamespace(
+                id=farm_id,
+                farmer_id=farmer_id,
+            )
+        )
 
         captured["service"] = self
 

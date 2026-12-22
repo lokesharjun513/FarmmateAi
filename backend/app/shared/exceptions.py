@@ -132,6 +132,15 @@ class FarmAccessDeniedError(FarmError):
     pass
 
 
+class FarmDeletionConflictError(FarmError):
+    """
+    Raised when a farm cannot be deleted safely because background
+    work is still running or delivering for it.
+    """
+
+    pass
+
+
 # ============================================================
 # CROP SEASON
 # ============================================================
@@ -153,10 +162,34 @@ class CropSeasonNotFoundError(CropSeasonError):
     pass
 
 
+class CropSeasonDeletionConflictError(CropSeasonError):
+    """
+    Raised when a crop season cannot be deleted safely because background
+    work is still running or delivering for it.
+    """
+
+    pass
+
+
+# ============================================================
+# SCHEDULE
+# ============================================================
+
+
+class ScheduleConflictError(FarmMateError):
+    """
+    Raised when a schedule mutation is based on a stale revision
+    or reuses an idempotency key with a different payload.
+
+    The client must reload the latest schedule and retry.
+    """
+
+    pass
+
+
 # ============================================================
 # ACTIVITY
 # ============================================================
-
 
 class ActivityError(FarmMateError):
     """
@@ -182,6 +215,18 @@ class ActivityNotFoundError(ActivityError):
 class ValidationError(FarmMateError):
     """
     Raised for business validation failures.
+    """
+
+    pass
+
+
+class FarmTimezoneUnresolvedError(ValidationError):
+    """
+    Raised when an agricultural date cannot be determined because the
+    farm has no resolvable IANA timezone.
+
+    Never falls back to the server, device or UTC calendar date. The
+    client is expected to offer a farm-location correction action.
     """
 
     pass

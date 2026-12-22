@@ -229,6 +229,27 @@ class CropStage(Base, TimestampMixin):
     )
 
     # ========================================================
+    # PLANNED DATE OVERRIDES
+    #
+    # Optional farm-local calendar dates for the planned stage
+    # window. When NULL the planned dates derive from the crop
+    # sowing date plus start_day/end_day.
+    #
+    # Rescheduling a planned stage sets these; the relative
+    # biological timeline fields are preserved.
+    # ========================================================
+
+    planned_start_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    planned_end_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    # ========================================================
     # STATUS
     #
     # Lifecycle:

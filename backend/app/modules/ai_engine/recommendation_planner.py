@@ -1,3 +1,5 @@
+from datetime import date
+
 from app.modules.ai_engine.orchestrator import AIOrchestrator
 from app.modules.ai_engine.recommendation_context import RecommendationContext
 
@@ -35,13 +37,19 @@ class RecommendationPlanner:
             humidity=context.weather.humidity or 0,
             rain_probability=context.weather.rain_probability or 0,
             weather_condition=context.weather.weather_condition,
+            current_date=context.today,
+            planned_sowing_date=context.planned_sowing_date,
         )
 
         response = await self.orchestrator.generate(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=0.2,
-            max_tokens=700,
+            # 700 was too tight for this reasoning model: it frequently spent
+            # the whole budget on encrypted reasoning and returned content=null
+            # (HTTP 200, empty body) -> AIProviderError -> 502. 1200 gives it
+            # headroom; verified 5/5 non-empty responses vs 2/6 at 700.
+            max_tokens=1200,
         )
 
         return response.strip()

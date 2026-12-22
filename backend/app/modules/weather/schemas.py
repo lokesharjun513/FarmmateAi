@@ -3,6 +3,30 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 
+class HourlyForecast(BaseModel):
+    """One provider hour, already in the location's local timezone."""
+
+    time: datetime
+    temperature: float
+    weather_code: int
+    weather_condition: str
+    rain_probability: int | None = None
+
+
+class ForecastDay(BaseModel):
+    date: datetime
+    min_temperature: float
+    max_temperature: float
+    weather_condition: str
+    rain_probability: int | None = None
+    weather_code: int | None = None
+    rainfall_mm: float | None = None
+
+
+class ForecastResponse(BaseModel):
+    days: list[ForecastDay]
+
+
 class CurrentWeatherResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -18,8 +42,19 @@ class CurrentWeatherResponse(BaseModel):
     # actual location the provider served weather for.
     provider_location: str | None = None
 
+    # IANA timezone of the weather observation point (e.g.
+    # "Asia/Kolkata"). Clients use it to render sunrise/sunset and
+    # last-updated in the location's own wall-clock time, even when
+    # the device is in another timezone.
+    timezone: str | None = None
+
     # When the provider last observed the conditions (ISO 8601).
     last_updated: datetime | None = None
+
+    # When this payload was fetched from the upstream provider (UTC).
+    # Distinct from last_updated: the provider's observation may be
+    # minutes older than the fetch itself.
+    fetched_at: datetime | None = None
 
     temperature: float
     feels_like: float | None = None
@@ -27,6 +62,9 @@ class CurrentWeatherResponse(BaseModel):
     humidity: int | None = None
 
     wind_speed: float
+
+    # Compass direction reported by the provider (e.g. "NE").
+    wind_direction: str | None = None
 
     pressure: float | None = None
 
@@ -42,21 +80,17 @@ class CurrentWeatherResponse(BaseModel):
 
     rain_probability: int | None = None
 
+    # Today's provider min/max, when reported.
+    daily_high: float | None = None
+    daily_low: float | None = None
+
     sunrise: datetime | None = None
 
     sunset: datetime | None = None
 
-
-class ForecastDay(BaseModel):
-    date: datetime
-    min_temperature: float
-    max_temperature: float
-    weather_condition: str
-    rain_probability: int | None = None
-
-
-class ForecastResponse(BaseModel):
-    days: list[ForecastDay]
+    # Empty lists when the provider/plan does not return forecasts.
+    hourly_forecast: list[HourlyForecast] = []
+    daily_forecast: list[ForecastDay] = []
 
 
 class WeatherRecommendationResponse(BaseModel):

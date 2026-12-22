@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app/theme/app_theme.dart';
+import 'package:mobile/core/utils/timezone_utils.dart';
 import 'package:mobile/features/crops/data/crop_repository.dart';
 import 'package:mobile/features/crops/data/models/crop_plan_models.dart';
 import 'package:mobile/features/crops/data/models/crop_season_create_input.dart';
@@ -18,7 +19,8 @@ class FakeFarmRepository extends FarmRepository {
   final List<FarmModel> farms;
 
   @override
-  Future<List<FarmModel>> getFarms() async => List<FarmModel>.of(farms);
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async =>
+      List<FarmModel>.of(farms);
 }
 
 class FakeCropRepository extends CropRepository {
@@ -37,7 +39,10 @@ class FakeCropRepository extends CropRepository {
   CropSeasonModel? createdCrop;
 
   @override
-  Future<List<CropSeasonModel>> getCropSeasons(String farmId) async => const [];
+  Future<List<CropSeasonModel>> getCropSeasons(
+    String farmId, {
+    bool forceRefresh = false,
+  }) async => const [];
 
   @override
   Future<CropSeasonModel> createCropSeason({
@@ -103,7 +108,10 @@ class FakeCropRepository extends CropRepository {
   }
 
   @override
-  Future<List<CropStageModel>> getCropStages(String cropSeasonId) async {
+  Future<List<CropStageModel>> getCropStages(
+    String cropSeasonId, {
+    bool forceRefresh = false,
+  }) async {
     stageCalls += 1;
 
     if (stagesError != null) {
@@ -138,8 +146,8 @@ class FakeCropRepository extends CropRepository {
   }
 }
 
-FarmModel testFarm() {
-  return const FarmModel(
+FarmModel testFarm({String? timezone}) {
+  return FarmModel(
     id: 'farm-1',
     farmerId: 'farmer-1',
     farmName: 'North Field',
@@ -156,6 +164,7 @@ FarmModel testFarm() {
     waterAvailability: 'HIGH',
     irrigationMethod: 'Drip',
     isPrimary: true,
+    timezone: timezone,
   );
 }
 
@@ -174,15 +183,18 @@ Widget buildScreen(
   CropProvider provider, {
   String initialCropName = 'Rice',
   DateTime? initialSowingDate,
+  FarmingSeason? initialSeason,
+  FarmModel? farm,
 }) {
   return ChangeNotifierProvider<CropProvider>.value(
     value: provider,
     child: MaterialApp(
       theme: AppTheme.lightTheme,
       home: CropCreateScreen(
-        farm: testFarm(),
+        farm: farm ?? testFarm(),
         initialCropName: initialCropName,
         initialSowingDate: initialSowingDate,
+        initialSeason: initialSeason,
       ),
     ),
   );
@@ -251,7 +263,44 @@ Future<void> tapCreate(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+String _formatLikeScreen(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
+
 void main() {
+  testWidgets('defaults the sowing date to farm-local today with a timezone', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final timezone = 'Asia/Kolkata';
+    final repository = FakeCropRepository();
+    final provider = buildProvider(repository);
+
+    await tester.pumpWidget(
+      buildScreen(provider, farm: testFarm(timezone: timezone)),
+    );
+
+    final farmToday = farmLocalToday(timezone)?.toDateTime();
+    expect(farmToday, isNotNull);
+    expect(find.text(_formatLikeScreen(farmToday!)), findsOneWidget);
+  });
+
   testWidgets('create failure does not generate a plan and allows retry', (
     tester,
   ) async {
@@ -293,13 +342,9 @@ void main() {
     expect(repository.lastFarmId, 'farm-1');
     expect(repository.lastInput?.cropName, 'Rice');
     expect(repository.lastInput?.sowingDate, sowingDate);
-    expect(find.byKey(const Key('crop_plan_review')), findsOneWidget);
-    expect(
-      find.byKey(const Key('crop_plan_view_details_button')),
-      findsOneWidget,
-    );
-    expect(find.text('View Crop Details'), findsOneWidget);
-    expect(find.text('Go to Crops'), findsOneWidget);
+    // Screen 06: plan generation runs and completes.
+    expect(find.byKey(const Key('crop_plan_scroll')), findsOneWidget);
+    expect(find.byKey(const Key('crop_plan_continue_button')), findsOneWidget);
   });
 
   testWidgets(
@@ -317,22 +362,20 @@ void main() {
 
       await tapCreate(tester);
 
-      expect(find.byKey(const Key('crop_plan_error')), findsOneWidget);
-      expect(find.text('Plan generation failed.'), findsOneWidget);
-      expect(
-        find.text('Groundnut is saved as a planned crop.'),
-        findsOneWidget,
-      );
+      // Crop was saved, plan generation failed → failed state on Screen 06.
+      expect(find.byKey(const Key('crop_plan_scroll')), findsOneWidget);
+      expect(find.byKey(const Key('crop_plan_regenerate_button')), findsOneWidget);
       expect(repository.createCalls, 1);
       expect(repository.planCalls, 1);
       expect(repository.lastInput?.cropName, 'Groundnut');
 
       repository.planError = null;
 
-      await tester.tap(find.byKey(const Key('crop_plan_retry_button')));
+      await tester.tap(find.byKey(const Key('crop_plan_regenerate_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('crop_plan_review')), findsOneWidget);
+      // Retry uses the same crop ID: no new create, one more plan call.
+      expect(find.byKey(const Key('crop_plan_continue_button')), findsOneWidget);
       expect(repository.createCalls, 1);
       expect(repository.planCalls, 2);
     },
@@ -350,19 +393,18 @@ void main() {
       await tester.pumpWidget(buildScreen(provider));
       await tapCreate(tester);
 
-      expect(find.byKey(const Key('crop_plan_error')), findsOneWidget);
-      expect(find.text('Plan created, review unavailable'), findsOneWidget);
-      expect(find.text('Retry loading review'), findsOneWidget);
+      expect(find.byKey(const Key('crop_plan_scroll')), findsOneWidget);
+      expect(find.byKey(const Key('crop_plan_regenerate_button')), findsOneWidget);
       expect(repository.createCalls, 1);
       expect(repository.planCalls, 1);
       expect(repository.stageCalls, 1);
 
       repository.stagesError = null;
 
-      await tester.tap(find.byKey(const Key('crop_plan_retry_button')));
+      await tester.tap(find.byKey(const Key('crop_plan_regenerate_button')));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('crop_plan_review')), findsOneWidget);
+      expect(find.byKey(const Key('crop_plan_continue_button')), findsOneWidget);
       expect(repository.createCalls, 1);
       expect(repository.planCalls, 1);
       expect(repository.stageCalls, 2);
@@ -419,7 +461,8 @@ void main() {
     await tester.pumpAndSettle();
     await tapCreate(tester);
 
-    expect(find.byKey(const Key('crop_plan_review')), findsOneWidget);
+    // Screen 06 is showing and generation completes → ready.
+    expect(find.byKey(const Key('crop_plan_scroll')), findsOneWidget);
 
     await systemBack(tester);
 
@@ -451,11 +494,197 @@ void main() {
     await tester.pumpAndSettle();
     await tapCreate(tester);
 
-    expect(find.byKey(const Key('crop_plan_error')), findsOneWidget);
+    // Screen 06 failed state.
+    expect(find.byKey(const Key('crop_plan_scroll')), findsOneWidget);
 
     await systemBack(tester);
 
     expect(outcome, CropCreationOutcome.planFailed);
     expect(repository.createCalls, 1);
+  });
+
+  group('season regression', () {
+    // How the season dropdown value is read: the DropdownButtonFormField's
+    // displayed selection label inside the form.
+    String? selectedSeasonLabel(WidgetTester tester) {
+      final dropdown = tester.widget<DropdownButtonFormField<FarmingSeason>>(
+        find.byKey(const Key('crop_season_field')),
+      );
+      return dropdown.initialValue?.label;
+    }
+
+    testWidgets('Chickpea with Rabi recommendation on 6 Dec 2026 keeps Rabi', (
+      tester,
+    ) async {
+      setPhoneSize(tester);
+
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
+
+      await tester.pumpWidget(
+        buildScreen(
+          provider,
+          initialCropName: 'Chickpea',
+          initialSowingDate: DateTime(2026, 12, 6),
+          initialSeason: FarmingSeason.rabi,
+        ),
+      );
+
+      expect(selectedSeasonLabel(tester), 'Rabi');
+      expect(find.text('20 Aug 2026'), findsNothing);
+      expect(find.text('6 Dec 2026'), findsOneWidget);
+      // Season matches the date, so no mismatch warning.
+      expect(find.byKey(const Key('crop_season_mismatch_warning')), findsNothing);
+      expect(repository.lastInput, isNull);
+    });
+
+    testWidgets(
+      'manual crop creation without recommendedSeason derives from date',
+      (tester) async {
+        setPhoneSize(tester);
+
+        final repository = FakeCropRepository();
+        final provider = buildProvider(repository);
+
+        await tester.pumpWidget(
+          buildScreen(
+            provider,
+            initialCropName: 'Wheat',
+            initialSowingDate: DateTime(2026, 12, 6),
+          ),
+        );
+
+        // No AI recommendation — December still maps to Rabi, never Zaid.
+        expect(selectedSeasonLabel(tester), 'Rabi');
+        expect(
+          find.byKey(const Key('crop_season_mismatch_warning')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('unknown season name falls back to date-derived season', (
+      tester,
+    ) async {
+      expect(FarmingSeason.tryFromName('Sharad'), isNull);
+      expect(FarmingSeason.tryFromName(''), isNull);
+      expect(FarmingSeason.tryFromName(null), isNull);
+      expect(FarmingSeason.tryFromName('  Rabi '), FarmingSeason.rabi);
+      expect(FarmingSeason.tryFromName('rabi crop'), FarmingSeason.rabi);
+      expect(FarmingSeason.tryFromName('ZAID'), FarmingSeason.zaid);
+    });
+
+    testWidgets('changing the sowing date updates the mismatch warning', (
+      tester,
+    ) async {
+      setPhoneSize(tester);
+
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
+
+      await tester.pumpWidget(
+        buildScreen(
+          provider,
+          initialCropName: 'Chickpea',
+          initialSowingDate: DateTime(2026, 12, 6),
+          initialSeason: FarmingSeason.rabi,
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('crop_season_mismatch_warning')),
+        findsNothing,
+      );
+
+      // Date change is driven through the picker callback by rebuilding with
+      // a Kharif date; season stays Rabi so the warning must appear.
+      await tester.pumpWidget(
+        ChangeNotifierProvider<CropProvider>.value(
+          value: provider,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: CropCreateScreen(
+              key: UniqueKey(),
+              farm: testFarm(),
+              initialCropName: 'Chickpea',
+              initialSowingDate: DateTime(2026, 8, 20),
+              initialSeason: FarmingSeason.rabi,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const Key('crop_season_mismatch_warning')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Kharif is typical for this date'), findsOneWidget);
+    });
+
+    testWidgets('explicit season override keeps the user choice but warns', (
+      tester,
+    ) async {
+      setPhoneSize(tester);
+
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
+
+      await tester.pumpWidget(
+        buildScreen(
+          provider,
+          initialCropName: 'Chickpea',
+          initialSowingDate: DateTime(2026, 12, 6),
+        ),
+      );
+
+      // Open the season dropdown and explicitly pick Zaid.
+      await tester.tap(find.byKey(const Key('crop_season_field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Zaid').last);
+      await tester.pumpAndSettle();
+
+      // The override is kept and a non-blocking warning explains the conflict.
+      expect(selectedSeasonLabel(tester), 'Zaid');
+      expect(
+        find.byKey(const Key('crop_season_mismatch_warning')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Rabi is typical for this date'), findsOneWidget);
+
+      await tapCreate(tester);
+
+      expect(repository.lastInput?.season, FarmingSeason.zaid);
+    });
+
+    testWidgets('seasons spanning two calendar years keep the sowing year', (
+      tester,
+    ) async {
+      setPhoneSize(tester);
+
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
+
+      // Rabi sown Nov 2026 is harvested Mar 2027 — year must stay 2026.
+      await tester.pumpWidget(
+        buildScreen(
+          provider,
+          initialCropName: 'Chickpea',
+          initialSowingDate: DateTime(2026, 11, 15),
+          initialSeason: FarmingSeason.rabi,
+        ),
+      );
+
+      final yearField = tester.widget<TextFormField>(
+        find.byKey(const Key('crop_year_field')),
+      );
+
+      expect(yearField.controller?.text, '2026');
+      expect(selectedSeasonLabel(tester), 'Rabi');
+      expect(
+        find.byKey(const Key('crop_season_mismatch_warning')),
+        findsNothing,
+      );
+    });
   });
 }

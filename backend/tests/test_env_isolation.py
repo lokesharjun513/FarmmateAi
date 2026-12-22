@@ -10,7 +10,7 @@ import pytest
 from app.core.config import Settings
 
 _REQUIRED = {
-    "JWT_SECRET_KEY": "jwt-secret",
+    "JWT_SECRET_KEY": "pytest-only-jwt-secret-0123456789abcdef",
     "AI_API_URL": "https://ai.example.test/v1",
     "AI_API_KEY": "test-api-key",
     "AI_MODEL": "test-model",
@@ -20,6 +20,9 @@ _REQUIRED = {
     "SMTP_PASS": "test",
     "SMTP_FROM": "test@localhost.local",
     "EMAIL_PROVIDER": "smtp",
+    "NOMINATIM_BASE_URL": "https://nominatim.example.test",
+    "NOMINATIM_USER_AGENT": "FarmMateAI-tests (https://farmmate.ai)",
+    "NOMINATIM_MIN_INTERVAL_SECONDS": "1.0",
 }
 
 
@@ -35,7 +38,7 @@ def _settings(env: str, db_url: str, **overrides) -> Settings:
 def test_test_env_rejects_production_database_url():
     production_db = (
         "postgresql+psycopg://user:pass@aws-1-ap-southeast-1."
-        "pooler.supabase.com:5432/postgres"
+        "pooler.supabase.com:5432/postgres?sslmode=require"
     )
 
     with pytest.raises(ValueError, match="production Supabase host"):
@@ -53,7 +56,7 @@ def test_test_env_accepts_local_database_url():
 def test_production_env_allows_production_database_url():
     production_db = (
         "postgresql+psycopg://user:pass@aws-1-ap-southeast-1."
-        "pooler.supabase.com:5432/postgres"
+        "pooler.supabase.com:5432/postgres?sslmode=require"
     )
 
     settings = _settings("production", production_db)
@@ -95,7 +98,7 @@ def test_production_brevo_requires_api_key_and_sender(monkeypatch):
 
     production_db = (
         "postgresql+psycopg://user:pass@aws-1-ap-southeast-1."
-        "pooler.supabase.com:5432/postgres"
+        "pooler.supabase.com:5432/postgres?sslmode=require"
     )
 
     with pytest.raises(ValueError, match="BREVO_API_KEY"):
@@ -117,7 +120,7 @@ def test_production_brevo_requires_api_key_and_sender(monkeypatch):
 def test_production_brevo_accepts_complete_config():
     production_db = (
         "postgresql+psycopg://user:pass@aws-1-ap-southeast-1."
-        "pooler.supabase.com:5432/postgres"
+        "pooler.supabase.com:5432/postgres?sslmode=require"
     )
 
     settings = _settings(

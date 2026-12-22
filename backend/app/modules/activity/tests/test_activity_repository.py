@@ -19,6 +19,8 @@ from app.modules.activity.schemas import (
     ActivityUpdateRequest,
 )
 
+from app.modules.farm.models import Farm
+
 from app.modules.activity.service import (
     complete_activity,
     delete_activity,
@@ -58,8 +60,24 @@ def create_test_crop_season(
     season to be ACTIVE.
     """
 
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+        land_area=2.0,
+        land_unit="Acres",
+    )
+    db.add(farm)
+    db.flush()
+
     crop_season = CropSeason(
-        farm_id=uuid4(),
+        farm_id=farm.id,
         crop_name="Rice",
         crop_variety="BPT",
         land_area=1.0,

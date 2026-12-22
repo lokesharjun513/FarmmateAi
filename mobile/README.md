@@ -1,10 +1,23 @@
 # FarmMate AI Mobile
 
-Flutter client for FarmMate AI.
+Flutter client for FarmMate AI. From `mobile/`, use Flutter with Dart `^3.12.2`:
+
+```powershell
+flutter pub get
+flutter analyze --no-pub
+flutter test --no-pub
+flutter run -d chrome --web-port 3000 --dart-define=APP_ENV=test
+```
+
+Start the [test API](../backend/README.md) first. The default host is `127.0.0.1:8000` on web and `10.0.2.2:8000` on the Android emulator. For an authorized device on a local network use `--dart-define=API_BASE_URL=http://HOST:8000` with a reachable host. Production mode ignores overrides.
+
+`lib/main.dart` wires Provider state and localization. The shell keeps **Home | Farms | Crops | Tasks | Ask AI**. Check English, Telugu and Hindi in light, dark and system themes. Preserve online-first gating, protected local state and notification routing. `pubspec.yaml` bundles crop thumbnails and Meteocons; selection and fallbacks are dynamic.
+
+Release signing is pending: the Android release configuration currently selects debug signing. Do not distribute this build.
 
 ## Push notifications (Firebase Cloud Messaging)
 
-The app uses Firebase Installation ID (FID) registration through
+The app uses Firebase messaging token registration through
 `firebase_messaging`. Platform configuration is intentionally not committed.
 
 ### Android
@@ -41,7 +54,7 @@ The mobile app registers its FID with:
 - `DELETE /api/v1/notifications/devices/{fid}`
 
 The backend must be configured with Firebase Admin credentials as described in
-`backend/README.md`.
+[the backend guide](../backend/README.md).
 
 ### Runtime behavior
 

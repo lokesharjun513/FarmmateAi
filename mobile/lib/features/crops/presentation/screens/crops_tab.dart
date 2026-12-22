@@ -1,7 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../core/utils/timezone_utils.dart';
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/ios/ios_layout.dart';
+import '../../../../shared/widgets/ios/ios_states.dart';
+import '../../../../shared/widgets/selection/farmmate_select.dart';
+import '../../../../widgets/seedling_illustration.dart';
 import '../../../farm/data/models/farm_model.dart';
 import '../../data/models/crop_season_model.dart';
 import '../../providers/crop_provider.dart';
@@ -9,10 +18,43 @@ import '../../providers/crop_recommendation_provider.dart';
 import 'add_crop_screen.dart';
 import 'crop_detail_screen.dart';
 
-class CropsTab extends StatelessWidget {
+class CropsTab extends StatefulWidget {
   const CropsTab({super.key});
 
   static const double _horizontalPadding = 20;
+
+  @override
+  State<CropsTab> createState() => _CropsTabState();
+}
+
+enum _CropFilter { all, active, planning, history }
+
+class _CropsTabState extends State<CropsTab> {
+  _CropFilter _filter = _CropFilter.all;
+  String? _farmFilter;
+
+  bool _matchesFilter(CropSeasonModel crop, _CropFilter filter) {
+    return switch (filter) {
+      _CropFilter.all => true,
+      _CropFilter.active => crop.status == CropSeasonStatus.active,
+      _CropFilter.planning => crop.status == CropSeasonStatus.planned,
+      _CropFilter.history =>
+        crop.status == CropSeasonStatus.harvested ||
+            crop.status == CropSeasonStatus.cancelled,
+    };
+  }
+
+  bool _matches(CropSeasonModel crop) {
+    if (!_matchesFilter(crop, _filter)) {
+      return false;
+    }
+
+    if (_farmFilter != null && crop.farmId != _farmFilter) {
+      return false;
+    }
+
+    return true;
+  }
 
   Future<void> _openCreateCrop(BuildContext context) async {
     final provider = context.read<CropProvider>();
@@ -21,7 +63,7 @@ class CropsTab extends StatelessWidget {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('Add a farm before creating a crop.')),
+          SnackBar(content: Text(context.l10n.t('addFarmBeforeCrop'))),
         );
       return;
     }
@@ -73,6 +115,7 @@ class CropsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CropProvider>();
+    final colors = context.colors;
 
     if (provider.isInitialLoading) {
       return const _CropsLoadingView();
@@ -82,8 +125,25 @@ class CropsTab extends StatelessWidget {
       return _CropsErrorView(provider: provider);
     }
 
+    final isUnfiltered = _filter == _CropFilter.all && _farmFilter == null;
+
+    final filteredGroups = isUnfiltered
+        ? provider.groups
+        : [
+            for (final group in provider.groups)
+              CropFarmGroup(
+                farm: group.farm,
+                crops: group.crops.where(_matches).toList(growable: false),
+              ),
+          ].where((group) => group.crops.isNotEmpty).toList(growable: false);
+    final rows = [
+      for (final group in filteredGroups)
+        for (var i = -1; i < group.crops.length; i++) (group, i),
+    ];
+    final crops = provider.crops;
+
     return RefreshIndicator(
-      color: AppColors.primary,
+      color: colors.primaryAction,
       onRefresh: provider.refreshCrops,
       child: CustomScrollView(
         key: const Key('crops_scroll'),
@@ -93,39 +153,81 @@ class CropsTab extends StatelessWidget {
         slivers: [
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(
-              _horizontalPadding,
+              CropsTab._horizontalPadding,
               20,
-              _horizontalPadding,
+              CropsTab._horizontalPadding,
               32,
             ),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                _CropsHeader(
-                  provider: provider,
-                  onCreate: () => _openCreateCrop(context),
-                ),
-
-                if (provider.isShowingStaleData) ...[
-                  const SizedBox(height: 16),
-                  _StaleDataBanner(provider: provider),
-                ],
-
-                if (provider.isEmpty)
-                  _CropsEmptyView(onCreate: () => _openCreateCrop(context))
-                else ...[
-                  const SizedBox(height: 20),
-                  _CropSummary(provider: provider),
-                  const SizedBox(height: 24),
-                  for (final group in provider.groups) ...[
-                    _FarmCropSection(
-                      group: group,
-                      onOpenCrop: (crop) =>
-                          _openCropDetails(context, group.farm, crop),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList(
+                  delegate: SliverChildListDelegate([
+                    _CropsHeader(
+                      provider: provider,
+                      onCreate: () => _openCreateCrop(context),
                     ),
-                    const SizedBox(height: 24),
-                  ],
-                ],
-              ]),
+
+                    if (provider.isShowingStaleData ||
+                        provider.isUsingCachedData) ...[
+                      const SizedBox(height: 16),
+                      _StaleDataBanner(provider: provider),
+                    ],
+
+                    if (provider.isEmpty)
+                      _CropsEmptyView(onCreate: () => _openCreateCrop(context))
+                    else ...[
+                      const SizedBox(height: 16),
+                      _CropFilterBar(
+                        filter: _filter,
+                        onFilterChanged: (value) {
+                          setState(() => _filter = value);
+                        },
+                        counts: {
+                          for (final value in _CropFilter.values)
+                            value: crops
+                                .where((crop) => _matchesFilter(crop, value))
+                                .length,
+                        },
+                        farms: provider.farms,
+                        farmFilter: _farmFilter,
+                        onFarmChanged: (value) {
+                          setState(() => _farmFilter = value);
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      if (filteredGroups.isEmpty)
+                        _CropsFilterEmptyView(
+                          onClear: () {
+                            setState(() {
+                              _filter = _CropFilter.all;
+                              _farmFilter = null;
+                            });
+                          },
+                        ),
+                    ],
+                  ]),
+                ),
+                if (!provider.isEmpty)
+                  SliverList.builder(
+                    itemCount: rows.length,
+                    itemBuilder: (context, index) {
+                      final (group, i) = rows[index];
+                      if (i < 0) return _FarmCropHeader(group: group);
+                      final crop = group.crops[i];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: i == group.crops.length - 1 ? 24 : 11,
+                        ),
+                        child: _CropSeasonCard(
+                          crop: crop,
+                          farm: group.farm,
+                          onTap: () =>
+                              _openCropDetails(context, group.farm, crop),
+                        ),
+                      );
+                    },
+                  ),
+              ],
             ),
           ),
         ],
@@ -133,6 +235,208 @@ class CropsTab extends StatelessWidget {
     );
   }
 }
+
+// ============================================================
+// FILTER BAR
+// ============================================================
+
+class _CropFilterBar extends StatelessWidget {
+  const _CropFilterBar({
+    required this.filter,
+    required this.onFilterChanged,
+    required this.counts,
+    required this.farms,
+    required this.farmFilter,
+    required this.onFarmChanged,
+  });
+
+  final _CropFilter filter;
+  final ValueChanged<_CropFilter> onFilterChanged;
+  final Map<_CropFilter, int> counts;
+  final List<FarmModel> farms;
+  final String? farmFilter;
+  final ValueChanged<String?> onFarmChanged;
+
+  String _label(BuildContext context, _CropFilter value) {
+    return switch (value) {
+      _CropFilter.all => context.l10n.t('filterAll'),
+      _CropFilter.active => context.l10n.t('filterActive'),
+      _CropFilter.planning => context.l10n.t('filterPlanning'),
+      _CropFilter.history => context.l10n.t('history'),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final value in _CropFilter.values)
+              _FilterChip(
+                key: Key('crop_filter_${value.name}'),
+                label: _label(context, value),
+                count: counts[value] ?? 0,
+                selected: filter == value,
+                onTap: () => onFilterChanged(value),
+              ),
+          ],
+        ),
+        if (farms.length > 1) ...[
+          const SizedBox(height: 12),
+          FarmMateSelectField<String>(
+            fieldKey: const Key('crops_farm_filter'),
+            value: farmFilter ?? '__all__',
+            label: context.l10n.t('farmFilter'),
+            leadingIcon: Icons.agriculture_outlined,
+            options: [
+              FarmMateSelectOption(
+                value: '__all__',
+                label: context.l10n.t('allFarms'),
+              ),
+              for (final farm in farms)
+                FarmMateSelectOption(value: farm.id, label: farm.farmName),
+            ],
+            onChanged: (value) {
+              onFarmChanged(value == null || value == '__all__' ? null : value);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Material(
+      color: selected ? colors.primaryAction : colors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? colors.primaryAction : colors.separator,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: selected ? colors.onAccent : colors.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? colors.onAccent.withValues(alpha: 0.18)
+                      : colors.fillSubtle,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '$count',
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: selected ? colors.onAccent : colors.textTertiary,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CropsFilterEmptyView extends StatelessWidget {
+  const _CropsFilterEmptyView({required this.onClear});
+
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Container(
+      key: const Key('crops_filter_empty'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.filter_alt_off_outlined,
+            color: colors.textTertiary,
+            size: 30,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            context.l10n.t('noCropsMatchFilters'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.l10n.t('tryAnotherStatusOrFarm'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            key: const Key('crops_filter_clear'),
+            onPressed: onClear,
+            child: Text(context.l10n.t('clearFilters')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================
+// HEADER
+// ============================================================
 
 class _CropsHeader extends StatelessWidget {
   const _CropsHeader({required this.provider, required this.onCreate});
@@ -142,55 +446,59 @@ class _CropsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = provider.hasMultipleFarms
-        ? 'Your crop seasons across ${provider.farmCount} farms'
-        : 'Plan and manage your crop seasons';
+    final colors = context.colors;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Expanded(
+            Expanded(
               child: Text(
-                'Crops',
+                context.l10n.t('cropsTitle'),
                 style: TextStyle(
-                  color: AppColors.primaryDark,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.6,
+                  color: colors.textPrimary,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.8,
+                  height: 1.1,
                 ),
               ),
             ),
-            TextButton.icon(
+            const SizedBox(width: 12),
+            FilledButton.icon(
               key: const Key('crops_create_button'),
               onPressed: onCreate,
               icon: const Icon(Icons.add_rounded, size: 18),
-              label: const Text('New crop'),
-              style: TextButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+              label: Text(context.l10n.t('newCrop')),
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.primaryAction,
+                foregroundColor: colors.onAccent,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
+                  horizontal: 14,
                   vertical: 10,
                 ),
+                minimumSize: const Size(0, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 textStyle: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
-          subtitle,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 13,
+          context.l10n.t('cropsSubtitle'),
+          style: TextStyle(
+            color: colors.textSecondary,
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
             height: 1.4,
           ),
         ),
@@ -199,164 +507,57 @@ class _CropsHeader extends StatelessWidget {
   }
 }
 
-class _CropSummary extends StatelessWidget {
-  const _CropSummary({required this.provider});
+// ============================================================
+// EMPTY STATE
+// ============================================================
 
-  final CropProvider provider;
+class _CropsEmptyView extends StatelessWidget {
+  const _CropsEmptyView({required this.onCreate});
+
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      decoration: BoxDecoration(
-        color: AppColors.primarySurface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.10)),
-      ),
-      child: Row(
+    final colors = context.colors;
+
+    return Padding(
+      key: const Key('crops_empty_view'),
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
         children: [
-          Expanded(
-            child: _SummaryMetric(
-              key: const Key('summary_metric_total'),
-              value: provider.totalCrops,
-              label: 'Total',
-              color: AppColors.primaryDark,
+          const SizedBox(height: 48),
+          const SeedlingIllustration(),
+          const SizedBox(height: 28),
+          Text(
+            context.l10n.t('noCropSeasonsYet'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              height: 1.2,
+              letterSpacing: -0.3,
             ),
           ),
-          const _SummaryDivider(),
-          Expanded(
-            child: _SummaryMetric(
-              value: provider.activeCropCount,
-              label: 'Active',
-              color: AppColors.primary,
-            ),
-          ),
-          const _SummaryDivider(),
-          Expanded(
-            child: _SummaryMetric(
-              value: provider.plannedCropCount,
-              label: 'Planned',
-              color: AppColors.warning,
-            ),
-          ),
-          const _SummaryDivider(),
-          Expanded(
-            child: _SummaryMetric(
-              value: provider.harvestedCropCount,
-              label: 'Harvested',
-              color: AppColors.info,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryMetric extends StatelessWidget {
-  const _SummaryMetric({
-    super.key,
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  final int value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          '$value',
-          style: TextStyle(
-            color: color,
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            height: 1,
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SummaryDivider extends StatelessWidget {
-  const _SummaryDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 1,
-      height: 34,
-      color: AppColors.primary.withValues(alpha: 0.12),
-    );
-  }
-}
-
-class _StaleDataBanner extends StatelessWidget {
-  const _StaleDataBanner({required this.provider});
-
-  final CropProvider provider;
-
-  @override
-  Widget build(BuildContext context) {
-    final failedFarms = provider.failedFarmNames;
-    final shouldNameFarms =
-        provider.isShowingStaleData &&
-        failedFarms.isNotEmpty &&
-        (provider.hasPartialFailure || provider.farmCount > 1);
-    final message = shouldNameFarms
-        ? 'Could not refresh ${failedFarms.join(', ')}. Showing the latest available data.'
-        : provider.errorMessage ?? 'Showing saved crops. Refresh to try again.';
-
-    return Container(
-      key: const Key('crops_stale_banner'),
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.warning.withValues(alpha: 0.20)),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.cloud_off_rounded,
-            color: AppColors.warning,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              message,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12,
-                height: 1.35,
+              context.l10n.t('startFirstCropSeason'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 14,
+                height: 1.5,
               ),
             ),
           ),
-          TextButton(
-            onPressed: provider.isRefreshing ? null : provider.retry,
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.warning,
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            child: const Text('Retry'),
+          const SizedBox(height: 28),
+          IOSPrimaryButton(
+            key: const Key('crops_empty_plan_button'),
+            label: context.l10n.t('planACrop'),
+            icon: Icons.auto_awesome_rounded,
+            onPressed: onCreate,
           ),
         ],
       ),
@@ -364,14 +565,18 @@ class _StaleDataBanner extends StatelessWidget {
   }
 }
 
-class _FarmCropSection extends StatelessWidget {
-  const _FarmCropSection({required this.group, required this.onOpenCrop});
+// ============================================================
+// FARM CROP SECTION
+// ============================================================
+
+class _FarmCropHeader extends StatelessWidget {
+  const _FarmCropHeader({required this.group});
 
   final CropFarmGroup group;
-  final ValueChanged<CropSeasonModel> onOpenCrop;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final farm = group.farm;
     final location = farm.locationLabel;
     final cropCount = group.crops.length;
@@ -385,12 +590,12 @@ class _FarmCropSection extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.primarySurface,
+                color: colors.fillSubtle,
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.agriculture_rounded,
-                color: AppColors.primary,
+                color: colors.primaryAction,
                 size: 21,
               ),
             ),
@@ -406,16 +611,20 @@ class _FarmCropSection extends StatelessWidget {
                           farm.farmName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                           ),
                         ),
                       ),
                       if (farm.isPrimary) ...[
                         const SizedBox(width: 7),
-                        const _PrimaryBadge(),
+                        IOSBadge(
+                          label: context.l10n.t('primaryBadge'),
+                          color: colors.primaryAction,
+                        ),
                       ],
                     ],
                   ),
@@ -425,8 +634,8 @@ class _FarmCropSection extends StatelessWidget {
                       location,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textHint,
+                      style: TextStyle(
+                        color: colors.textSecondary,
                         fontSize: 11.5,
                       ),
                     ),
@@ -436,9 +645,11 @@ class _FarmCropSection extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              '$cropCount ${cropCount == 1 ? 'crop' : 'crops'}',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
+              cropCount == 1
+                  ? context.l10n.t('cropCountOne')
+                  : context.l10n.t('cropCountMany', {'count': cropCount}),
+              style: TextStyle(
+                color: colors.textSecondary,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -446,200 +657,431 @@ class _FarmCropSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        if (!group.hasCrops)
-          const _FarmCropsEmptyView()
-        else
-          for (var index = 0; index < group.crops.length; index++) ...[
-            _CropSeasonCard(
-              crop: group.crops[index],
-              onTap: () => onOpenCrop(group.crops[index]),
-            ),
-            if (index != group.crops.length - 1) const SizedBox(height: 11),
-          ],
+        if (!group.hasCrops) ...[
+          const _FarmCropsEmptyView(),
+          const SizedBox(height: 24),
+        ],
       ],
     );
   }
 }
 
-class _PrimaryBadge extends StatelessWidget {
-  const _PrimaryBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(7),
-      ),
-      child: const Text(
-        'Primary',
-        style: TextStyle(
-          color: AppColors.primary,
-          fontSize: 9.5,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.2,
-        ),
-      ),
-    );
-  }
-}
+// ============================================================
+// CROP SEASON CARD
+// ============================================================
 
 class _CropSeasonCard extends StatelessWidget {
-  const _CropSeasonCard({required this.crop, required this.onTap});
+  const _CropSeasonCard({
+    required this.crop,
+    required this.farm,
+    required this.onTap,
+  });
 
   final CropSeasonModel crop;
+  final FarmModel farm;
   final VoidCallback onTap;
+
+  ({int elapsed, int? total})? _seasonDays() {
+    final today = farmLocalToday(farm.timezone);
+
+    if (today == null) {
+      return null;
+    }
+
+    final sowing = DateTime(
+      crop.sowingDate.year,
+      crop.sowingDate.month,
+      crop.sowingDate.day,
+    );
+
+    final elapsed = today.toDateTime().difference(sowing).inDays;
+
+    if (elapsed < 0) {
+      return null;
+    }
+
+    final expected = crop.expectedHarvestDate;
+    final total = expected?.difference(sowing).inDays;
+
+    return (elapsed: elapsed, total: total != null && total > 0 ? total : null);
+  }
+
+  /// Honest elapsed-duration estimate from persisted dates. This is NOT a
+  /// biological stage observation and is always labelled as estimated.
+  String? _durationEstimate(BuildContext context) {
+    if (crop.status != CropSeasonStatus.active) {
+      return null;
+    }
+
+    final days = _seasonDays();
+
+    if (days == null) {
+      return null;
+    }
+
+    final total = days.total;
+
+    if (total != null) {
+      return context.l10n.t('dayOfTotal', {
+        'day': days.elapsed.clamp(0, total),
+        'total': total,
+      });
+    }
+
+    return context.l10n.t('daySinceSowing', {'day': days.elapsed});
+  }
+
+  _GrowthProgress? _growthProgress(BuildContext context) {
+    final colors = context.colors;
+    final days = _seasonDays();
+
+    switch (crop.status) {
+      case CropSeasonStatus.planned:
+        return _GrowthProgress(
+          fraction: 0,
+          color: colors.orange,
+          icon: Icons.event_rounded,
+          caption: context.l10n.t('notStarted'),
+        );
+      case CropSeasonStatus.harvested:
+        return _GrowthProgress(
+          fraction: 1,
+          color: colors.green,
+          icon: Icons.agriculture_rounded,
+          caption: context.l10n.t('seasonClosed'),
+        );
+      case CropSeasonStatus.cancelled:
+        final total = days?.total;
+        final fraction = days == null || total == null
+            ? 0.0
+            : (days.elapsed / total).clamp(0.0, 1.0).toDouble();
+
+        return _GrowthProgress(
+          fraction: fraction,
+          color: colors.critical,
+          icon: Icons.close_rounded,
+          caption: context.l10n.t('seasonStopped'),
+        );
+      case CropSeasonStatus.active:
+        final total = days?.total;
+
+        if (days == null || total == null) {
+          return null;
+        }
+
+        return _GrowthProgress(
+          fraction: (days.elapsed / total).clamp(0.0, 1.0).toDouble(),
+          color: colors.green,
+          icon: Icons.spa_rounded,
+          caption: context.l10n.t('dayOfTotal', {
+            'day': days.elapsed.clamp(0, total),
+            'total': total,
+          }),
+        );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = _statusColor(crop.status);
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final statusColor = _statusColor(colors, crop.status);
     final variety = crop.cropVariety;
     final expectedHarvestDate = crop.expectedHarvestDate;
     final harvestedDate = crop.harvestedDate;
     final cancellationReason = crop.cancellationReason;
+    final progress = _growthProgress(context);
+    final durationEstimate = progress == null
+        ? _durationEstimate(context)
+        : null;
 
-    return Material(
+    return IOSCard(
       key: Key('crop_card_${crop.id}'),
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(19),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(19),
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceLight,
-            borderRadius: BorderRadius.circular(19),
-            border: Border.all(color: AppColors.borderLight),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primaryDark.withValues(alpha: 0.04),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Column(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          crop.cropName,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                            height: 1.2,
-                          ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      crop.cropName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        height: 1.2,
+                      ),
+                    ),
+                    if (variety != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        variety,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
                         ),
-                        if (variety != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            variety,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  _StatusChip(status: crop.status, color: statusColor),
-                ],
-              ),
-
-              const SizedBox(height: 14),
-
-              Wrap(
-                spacing: 7,
-                runSpacing: 7,
-                children: [
-                  _MetaPill(
-                    icon: Icons.eco_outlined,
-                    label: '${crop.season.label} ${crop.year}',
-                  ),
-                  if (crop.landArea > 0)
-                    _MetaPill(
-                      icon: Icons.straighten_rounded,
-                      label: '${_formatNumber(crop.landArea)} ${crop.landUnit}',
-                    ),
-                ],
-              ),
-
-              const SizedBox(height: 14),
-              const Divider(height: 1, color: AppColors.borderLight),
-              const SizedBox(height: 12),
-
-              _DateLine(
-                icon: Icons.spa_outlined,
-                label: 'Sown',
-                value: _formatDate(crop.sowingDate),
-              ),
-
-              if (expectedHarvestDate != null) ...[
-                const SizedBox(height: 8),
-                _DateLine(
-                  icon: Icons.event_outlined,
-                  label: 'Expected harvest',
-                  value: _formatDate(expectedHarvestDate),
-                  color: statusColor,
+                      ),
+                    ],
+                  ],
                 ),
-              ],
-
-              if (harvestedDate != null) ...[
-                const SizedBox(height: 8),
-                _DateLine(
-                  icon: Icons.task_alt_rounded,
-                  label: 'Harvested',
-                  value: _formatDate(harvestedDate),
-                  color: statusColor,
-                ),
-              ],
-
-              if (crop.isCancelled && cancellationReason != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.06),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Text(
-                    cancellationReason,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 11.5,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
-              ],
+              ),
+              const SizedBox(width: 10),
+              _StatusChip(status: crop.status, color: statusColor),
             ],
           ),
-        ),
+
+          if (progress != null) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _SeasonRing(
+                  fraction: progress.fraction,
+                  color: progress.color,
+                  icon: progress.icon,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.t('seasonProgress').toUpperCase(),
+                        style: TextStyle(
+                          color: colors.textTertiary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        progress.caption,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 14),
+
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: [
+              _MetaPill(
+                icon: Icons.eco_outlined,
+                label: '${_seasonLabel(context, crop.season)} ${crop.year}',
+              ),
+              if (crop.landArea > 0)
+                _MetaPill(
+                  icon: Icons.straighten_rounded,
+                  label: '${_formatNumber(crop.landArea)} ${crop.landUnit}',
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 14),
+          Divider(height: 0.6, color: colors.separator),
+          const SizedBox(height: 12),
+
+          _DateLine(
+            icon: Icons.spa_outlined,
+            label: l10n.t('sown'),
+            value: _formatDate(crop.sowingDate),
+          ),
+
+          if (expectedHarvestDate != null) ...[
+            const SizedBox(height: 8),
+            _DateLine(
+              icon: Icons.event_outlined,
+              label: l10n.t('expectedHarvest'),
+              value: _formatDate(expectedHarvestDate),
+              color: statusColor,
+            ),
+          ],
+
+          if (harvestedDate != null) ...[
+            const SizedBox(height: 8),
+            _DateLine(
+              icon: Icons.task_alt_rounded,
+              label: l10n.t('statusHarvested'),
+              value: _formatDate(harvestedDate),
+              color: statusColor,
+            ),
+          ],
+
+          if (durationEstimate != null) ...[
+            const SizedBox(height: 8),
+            _DateLine(
+              icon: Icons.timeline_rounded,
+              label: l10n.t('seasonProgress'),
+              value: durationEstimate,
+            ),
+          ],
+
+          if (crop.isCancelled && cancellationReason != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+              decoration: BoxDecoration(
+                color: colors.critical.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Text(
+                cancellationReason,
+                style: TextStyle(
+                  color: colors.textSecondary,
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
+
+// ============================================================
+// SEASON PROGRESS RING (Apple Fitness-inspired, biological growth)
+// ============================================================
+
+class _GrowthProgress {
+  const _GrowthProgress({
+    required this.fraction,
+    required this.color,
+    required this.icon,
+    required this.caption,
+  });
+
+  final double fraction;
+  final Color color;
+  final IconData icon;
+  final String caption;
+}
+
+class _SeasonRing extends StatelessWidget {
+  const _SeasonRing({
+    required this.fraction,
+    required this.color,
+    required this.icon,
+  });
+
+  final double fraction;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+
+    return SizedBox(
+      width: 46,
+      height: 46,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(
+          begin: 0,
+          end: fraction.clamp(0.0, 1.0).toDouble(),
+        ),
+        duration: reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 650),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, _) {
+          return CustomPaint(
+            painter: _SeasonRingPainter(
+              fraction: value,
+              color: color,
+              trackColor: colors.separator,
+            ),
+            child: Center(child: Icon(icon, size: 16, color: color)),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SeasonRingPainter extends CustomPainter {
+  _SeasonRingPainter({
+    required this.fraction,
+    required this.color,
+    required this.trackColor,
+  });
+
+  final double fraction;
+  final Color color;
+  final Color trackColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 4.5;
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (math.min(size.width, size.height) - stroke) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final track = Paint()
+      ..color = trackColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+
+    canvas.drawCircle(center, radius, track);
+
+    if (fraction <= 0) {
+      return;
+    }
+
+    final progress = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      2 * math.pi * fraction.clamp(0.0, 1.0).toDouble(),
+      false,
+      progress,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SeasonRingPainter oldDelegate) {
+    return oldDelegate.fraction != fraction ||
+        oldDelegate.color != color ||
+        oldDelegate.trackColor != trackColor;
+  }
+}
+
+// ============================================================
+// STATUS CHIP
+// ============================================================
 
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.status, required this.color});
@@ -666,7 +1108,7 @@ class _StatusChip extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            status.label,
+            _statusLabel(context, status),
             style: TextStyle(
               color: color,
               fontSize: 10.5,
@@ -679,6 +1121,10 @@ class _StatusChip extends StatelessWidget {
   }
 }
 
+// ============================================================
+// META PILL
+// ============================================================
+
 class _MetaPill extends StatelessWidget {
   const _MetaPill({required this.icon, required this.label});
 
@@ -687,21 +1133,23 @@ class _MetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: colors.fillSubtle,
         borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: AppColors.textSecondary, size: 13),
+          Icon(icon, color: colors.textSecondary, size: 13),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: colors.textSecondary,
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
             ),
@@ -712,40 +1160,49 @@ class _MetaPill extends StatelessWidget {
   }
 }
 
+// ============================================================
+// DATE LINE
+// ============================================================
+
 class _DateLine extends StatelessWidget {
   const _DateLine({
     required this.icon,
     required this.label,
     required this.value,
-    this.color = AppColors.textHint,
+    this.color,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Row(
       children: [
-        Icon(icon, color: color, size: 15),
+        Icon(icon, color: color ?? colors.textTertiary, size: 15),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 11.5,
-            ),
+            style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
           ),
         ),
-        Text(
-          value,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 2,
+            textAlign: TextAlign.right,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
@@ -753,107 +1210,88 @@ class _DateLine extends StatelessWidget {
   }
 }
 
+// ============================================================
+// FARM CROPS EMPTY VIEW
+// ============================================================
+
 class _FarmCropsEmptyView extends StatelessWidget {
   const _FarmCropsEmptyView();
 
   @override
   Widget build(BuildContext context) {
+    return IOSNotice(
+      text: context.l10n.t('noCropSeasonsForFarm'),
+      icon: Icons.grass_outlined,
+      color: context.colors.textTertiary,
+    );
+  }
+}
+
+// ============================================================
+// STALE DATA BANNER
+// ============================================================
+
+class _StaleDataBanner extends StatelessWidget {
+  const _StaleDataBanner({required this.provider});
+
+  final CropProvider provider;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final failedFarms = provider.failedFarmNames;
+    final shouldNameFarms =
+        provider.isShowingStaleData &&
+        failedFarms.isNotEmpty &&
+        (provider.hasPartialFailure || provider.farmCount > 1);
+    final message = shouldNameFarms
+        ? context.l10n.t('staleRefreshFailed', {
+            'farms': failedFarms.join(', '),
+          })
+        : provider.errorMessage ?? context.l10n.t('showingSavedCrops');
+
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      key: const Key('crops_stale_banner'),
+      padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(15),
+        color: colors.warning.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.22)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.grass_outlined, color: AppColors.textHint, size: 18),
-          SizedBox(width: 9),
+          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 20),
+          const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'No crop seasons recorded for this farm.',
+              message,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 12,
                 height: 1.35,
               ),
             ),
           ),
+          TextButton(
+            onPressed: provider.isRefreshing ? null : provider.retry,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.warning,
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            child: Text(context.l10n.t('retry')),
+          ),
         ],
       ),
     );
   }
 }
 
-class _CropsEmptyView extends StatelessWidget {
-  const _CropsEmptyView({required this.onCreate});
-
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      key: const Key('crops_empty_view'),
-      padding: const EdgeInsets.only(top: 58, left: 12, right: 12),
-      child: Column(
-        children: [
-          Container(
-            width: 82,
-            height: 82,
-            decoration: BoxDecoration(
-              color: AppColors.primarySurface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.12),
-              ),
-            ),
-            child: const Icon(
-              Icons.grass_rounded,
-              color: AppColors.primary,
-              size: 36,
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'No crop seasons yet',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.primaryDark,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Add a crop to start planning seasons for your farms.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 13,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton.icon(
-            key: const Key('crops_empty_add_button'),
-            onPressed: onCreate,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Add Crop'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(13),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+// ============================================================
+// LOADING VIEW
+// ============================================================
 
 class _CropsLoadingView extends StatelessWidget {
   const _CropsLoadingView();
@@ -866,79 +1304,30 @@ class _CropsLoadingView extends StatelessWidget {
         parent: BouncingScrollPhysics(),
       ),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Expanded(child: _SkeletonBox(width: 110, height: 30, radius: 9)),
+              Expanded(child: _SkeletonBox(width: 100, height: 28, radius: 8)),
               SizedBox(width: 24),
-              _SkeletonBox(width: 96, height: 38, radius: 13),
+              _SkeletonBox(width: 102, height: 38, radius: 10),
             ],
           ),
-          const SizedBox(height: 12),
-          const _SkeletonBox(width: 220, height: 14, radius: 7),
-          const SizedBox(height: 26),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
-            decoration: BoxDecoration(
-              color: AppColors.primarySurface,
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: const Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          SizedBox(height: 12),
+          _SkeletonBox(width: 240, height: 14, radius: 7),
+          SizedBox(height: 40),
+          Center(
+            child: Column(
               children: [
-                _SkeletonBox(width: 44, height: 38, radius: 9),
-                _SkeletonBox(width: 44, height: 38, radius: 9),
-                _SkeletonBox(width: 44, height: 38, radius: 9),
-                _SkeletonBox(width: 44, height: 38, radius: 9),
+                _SkeletonBox(width: 160, height: 140, radius: 16),
+                SizedBox(height: 20),
+                _SkeletonBox(width: 180, height: 22, radius: 8),
+                SizedBox(height: 10),
+                _SkeletonBox(width: 260, height: 14, radius: 7),
+                SizedBox(height: 20),
+                _SkeletonBox(width: double.infinity, height: 52, radius: 12),
               ],
-            ),
-          ),
-          const SizedBox(height: 28),
-          const _SkeletonBox(width: 170, height: 18, radius: 8),
-          const SizedBox(height: 13),
-          for (var index = 0; index < 2; index++) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(19),
-                border: Border.all(color: AppColors.borderLight),
-              ),
-              child: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _SkeletonBox(
-                          width: double.infinity,
-                          height: 20,
-                          radius: 7,
-                        ),
-                      ),
-                      SizedBox(width: 32),
-                      _SkeletonBox(width: 72, height: 22, radius: 9),
-                    ],
-                  ),
-                  SizedBox(height: 16),
-                  _SkeletonBox(width: 160, height: 13, radius: 6),
-                  SizedBox(height: 18),
-                  _SkeletonBox(width: double.infinity, height: 12, radius: 6),
-                  SizedBox(height: 10),
-                  _SkeletonBox(width: double.infinity, height: 12, radius: 6),
-                ],
-              ),
-            ),
-            if (index == 0) const SizedBox(height: 12),
-          ],
-          const SizedBox(height: 18),
-          const Center(
-            child: Text(
-              'Loading your crops...',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
             ),
           ),
         ],
@@ -947,29 +1336,9 @@ class _CropsLoadingView extends StatelessWidget {
   }
 }
 
-class _SkeletonBox extends StatelessWidget {
-  const _SkeletonBox({
-    required this.width,
-    required this.height,
-    required this.radius,
-  });
-
-  final double width;
-  final double height;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(radius),
-      ),
-    );
-  }
-}
+// ============================================================
+// ERROR VIEW
+// ============================================================
 
 class _CropsErrorView extends StatelessWidget {
   const _CropsErrorView({required this.provider});
@@ -990,62 +1359,13 @@ class _CropsErrorView extends StatelessWidget {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.07),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.cloud_off_rounded,
-                        color: AppColors.error,
-                        size: 32,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Crops unavailable',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.primaryDark,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
+                child: IOSErrorState(
+                  title: context.l10n.t('cropsUnavailable'),
+                  message:
                       provider.errorMessage ??
-                          'Unable to load your crops. Please try again.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    ElevatedButton.icon(
-                      onPressed: provider.retry,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Retry'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 22,
-                          vertical: 13,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
-                    ),
-                  ],
+                      context.l10n.t('unableLoadCrops'),
+                  onRetry: provider.retry,
+                  retryLabel: context.l10n.t('retry'),
                 ),
               ),
             ),
@@ -1056,12 +1376,61 @@ class _CropsErrorView extends StatelessWidget {
   }
 }
 
-Color _statusColor(CropSeasonStatus status) {
+// ============================================================
+// SKELETON BOX
+// ============================================================
+
+class _SkeletonBox extends StatelessWidget {
+  const _SkeletonBox({
+    required this.width,
+    required this.height,
+    required this.radius,
+  });
+
+  final double width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: context.colors.fillSubtle,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+Color _statusColor(FarmMateColors colors, CropSeasonStatus status) {
   return switch (status) {
-    CropSeasonStatus.planned => AppColors.warning,
-    CropSeasonStatus.active => AppColors.primary,
-    CropSeasonStatus.harvested => AppColors.info,
-    CropSeasonStatus.cancelled => AppColors.error,
+    CropSeasonStatus.planned => colors.orange,
+    CropSeasonStatus.active => colors.green,
+    CropSeasonStatus.harvested => colors.blue,
+    CropSeasonStatus.cancelled => colors.critical,
+  };
+}
+
+String _statusLabel(BuildContext context, CropSeasonStatus status) {
+  return switch (status) {
+    CropSeasonStatus.planned => context.l10n.t('statusPlanned'),
+    CropSeasonStatus.active => context.l10n.t('statusActive'),
+    CropSeasonStatus.harvested => context.l10n.t('statusHarvested'),
+    CropSeasonStatus.cancelled => context.l10n.t('statusCancelled'),
+  };
+}
+
+String _seasonLabel(BuildContext context, FarmingSeason season) {
+  return switch (season) {
+    FarmingSeason.kharif => context.l10n.t('seasonKharif'),
+    FarmingSeason.rabi => context.l10n.t('seasonRabi'),
+    FarmingSeason.zaid => context.l10n.t('seasonZaid'),
   };
 }
 

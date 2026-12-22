@@ -784,6 +784,7 @@ def today_activities_endpoint(
     activities = get_today_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -843,6 +844,7 @@ def today_incomplete_activities_endpoint(
     activities = get_today_incomplete_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -903,6 +905,7 @@ def today_pending_activities_endpoint(
     activities = get_today_pending_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -963,6 +966,7 @@ def today_in_progress_activities_endpoint(
     activities = get_today_in_progress_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -1023,6 +1027,7 @@ def today_completed_activities_endpoint(
     activities = get_today_completed_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -1317,6 +1322,7 @@ def upcoming_activities_endpoint(
     activities = get_upcoming_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(
@@ -1378,6 +1384,7 @@ def overdue_activities_endpoint(
     activities = get_overdue_activities(
         repository=repository,
         crop_season_id=crop.id,
+        farm=crop.farm,
     )
 
     return ApiResponse(

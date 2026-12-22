@@ -30,6 +30,8 @@ from app.modules.notifications.repository_device import (
 from app.modules.notifications.schemas import (
     DeviceTokenRegisterRequest,
     NotificationCreateRequest,
+    NotificationPreferenceResponse,
+    NotificationPreferenceUpdate,
     NotificationResponse,
     NotificationUnreadCountResponse,
 )
@@ -46,6 +48,10 @@ from app.modules.notifications.service import (
 from app.modules.notifications.service_device import (
     deactivate_device_token,
     register_device_token,
+)
+from app.modules.notifications.service_preferences import (
+    read_preferences,
+    update_preferences,
 )
 from app.shared.exceptions import (
     NotificationNotFoundError,
@@ -378,6 +384,57 @@ def mark_all_read_endpoint(
         success=True,
         message="All notifications marked as read.",
         data=None,
+    )
+
+
+# ============================================================
+# NOTIFICATION PREFERENCES
+#
+# GET   /api/v1/notifications/preferences
+# PATCH /api/v1/notifications/preferences
+#
+# IMPORTANT: registered before /{notification_id}.
+# ============================================================
+
+
+@router.get(
+    "/preferences",
+    response_model=ApiResponse[NotificationPreferenceResponse],
+)
+def get_notification_preferences_endpoint(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+
+    farmer = _get_current_farmer(db, current_user)
+
+    preference = read_preferences(db, farmer.id)
+
+    return ApiResponse(
+        success=True,
+        message="Notification preferences retrieved successfully.",
+        data=NotificationPreferenceResponse.model_validate(preference),
+    )
+
+
+@router.patch(
+    "/preferences",
+    response_model=ApiResponse[NotificationPreferenceResponse],
+)
+def update_notification_preferences_endpoint(
+    payload: NotificationPreferenceUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+
+    farmer = _get_current_farmer(db, current_user)
+
+    preference = update_preferences(db, farmer.id, payload)
+
+    return ApiResponse(
+        success=True,
+        message="Notification preferences updated successfully.",
+        data=NotificationPreferenceResponse.model_validate(preference),
     )
 
 

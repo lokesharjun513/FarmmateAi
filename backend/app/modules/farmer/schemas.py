@@ -27,6 +27,14 @@ class FarmerCreateRequest(BaseModel):
         le=80,
     )
 
+    # Explicit onboarding-completion intent.
+    #
+    # The mobile onboarding flow sets this after the farmer has supplied
+    # the required profile information. The backend persists the
+    # authoritative ``farmers.onboarding_completed`` flag; the client
+    # never writes the flag directly.
+    complete_onboarding: bool = False
+
     @field_validator("preferred_language")
     @classmethod
     def validate_preferred_language(
@@ -62,6 +70,11 @@ class FarmerUpdateRequest(BaseModel):
         ge=0,
         le=80,
     )
+
+    # When true, the backend marks the farmer profile as onboarded
+    # (and profile completion as 100). Idempotent: sending it again for
+    # an already-completed profile is a no-op with the same response.
+    complete_onboarding: bool = False
 
     @field_validator("preferred_language")
     @classmethod

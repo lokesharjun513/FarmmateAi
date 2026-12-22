@@ -67,14 +67,14 @@ class PushNotificationService {
       _available = true;
     } catch (error) {
       _available = false;
-      debugPrint('Firebase initialization failed: $error');
+      debugPrint('Firebase initialization failed: ${error.runtimeType}');
       return false;
     }
 
     try {
       await _messaging.configureForegroundPresentation();
     } catch (error) {
-      debugPrint('Unable to configure foreground notification display: $error');
+      debugPrint('Foreground notification setup failed: ${error.runtimeType}');
     }
 
     _attachListeners();
@@ -145,7 +145,7 @@ class PushNotificationService {
 
       _registeredFid = fid;
     } catch (error) {
-      debugPrint('FCM registration failed: $error');
+      debugPrint('FCM registration failed: ${error.runtimeType}');
     } finally {
       _registering = false;
     }
@@ -161,14 +161,14 @@ class PushNotificationService {
       try {
         await deviceRepository.deactivateDevice(fid);
       } catch (error) {
-        debugPrint('FCM device deactivation failed: $error');
+        debugPrint('FCM device deactivation failed: ${error.runtimeType}');
       }
     }
 
     try {
       await _messaging.unregister();
     } catch (error) {
-      debugPrint('FCM local unregistration failed: $error');
+      debugPrint('FCM local unregistration failed: ${error.runtimeType}');
     }
   }
 
@@ -186,7 +186,9 @@ class PushNotificationService {
         _openedMessages.add(message);
       }
     } catch (error) {
-      debugPrint('Unable to read the initial FCM message: $error');
+      debugPrint(
+        'Unable to read the initial FCM message: ${error.runtimeType}',
+      );
     }
   }
 
@@ -220,8 +222,16 @@ class PushNotificationService {
       return;
     }
 
+    final wasAuthenticated = _lastAuthenticated;
     _lastAuthenticated = false;
     _registeredFid = null;
+
+    // Account isolation: if the session ended without the explicit
+    // logout callback (expired token, account switch), stop this device
+    // from receiving the previous account's pushes.
+    if (wasAuthenticated) {
+      unawaited(unregisterCurrentDevice());
+    }
   }
 
   void _handleRegistration(String fid) {
@@ -255,7 +265,7 @@ class PushNotificationService {
 
       _registeredFid = fid;
     } catch (error) {
-      debugPrint('FCM registration refresh failed: $error');
+      debugPrint('FCM registration refresh failed: ${error.runtimeType}');
     } finally {
       _registering = false;
     }

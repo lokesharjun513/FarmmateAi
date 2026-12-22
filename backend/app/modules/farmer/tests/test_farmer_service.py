@@ -13,7 +13,7 @@ from app.modules.farmer.service import (
     get_farmer_profile,
     update_farmer_profile,
 )
-from app.shared.constants import PROFILE_INITIAL
+from app.shared.constants import PROFILE_COMPLETE, PROFILE_INITIAL
 from app.shared.exceptions import (
     FarmerProfileAlreadyExistsError,
     FarmerProfileNotFoundError,
@@ -409,3 +409,204 @@ def test_create_profile_initial_state(db):
 
     assert result.profile_completion == PROFILE_INITIAL
     assert result.onboarding_completed is False
+
+
+# ============================================================
+# ONBOARDING COMPLETION
+# ============================================================
+
+
+def test_create_profile_with_onboarding_completion(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    result = create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            preferred_language="Telugu",
+            experience_years=5,
+            complete_onboarding=True,
+        ),
+    )
+
+    assert result.onboarding_completed is True
+    assert result.profile_completion == PROFILE_COMPLETE
+
+    persisted = repository.get_by_user_id(user_id)
+
+    assert persisted is not None
+    assert persisted.onboarding_completed is True
+    assert persisted.profile_completion == PROFILE_COMPLETE
+
+
+def test_update_profile_completes_onboarding(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            preferred_language="English",
+            experience_years=3,
+        ),
+    )
+
+    result = update_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerUpdateRequest(
+            preferred_language="Hindi",
+            complete_onboarding=True,
+        ),
+    )
+
+    assert result.preferred_language == "Hindi"
+    assert result.onboarding_completed is True
+    assert result.profile_completion == PROFILE_COMPLETE
+
+
+def test_update_without_completion_keeps_onboarding_pending(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            preferred_language="English",
+            experience_years=3,
+        ),
+    )
+
+    result = update_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerUpdateRequest(
+            preferred_language="Telugu",
+        ),
+    )
+
+    assert result.onboarding_completed is False
+    assert result.profile_completion == PROFILE_INITIAL
+
+
+def test_onboarding_completion_is_idempotent(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            preferred_language="English",
+            complete_onboarding=True,
+        ),
+    )
+
+    for _ in range(2):
+        result = update_farmer_profile(
+            repository=repository,
+            user_id=user_id,
+            request=FarmerUpdateRequest(
+                complete_onboarding=True,
+            ),
+        )
+
+        assert result.onboarding_completed is True
+        assert result.profile_completion == PROFILE_COMPLETE
+
+
+def test_update_completion_does_not_require_farm(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            preferred_language="English",
+        ),
+    )
+
+    result = update_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerUpdateRequest(
+            complete_onboarding=True,
+        ),
+    )
+
+    assert result.onboarding_completed is True
+
+
+def test_create_duplicate_with_completion_still_fails(db):
+
+    repository = FarmerRepository(db)
+
+    user_id = uuid4()
+
+    create_farmer_profile(
+        repository=repository,
+        user_id=user_id,
+        request=FarmerCreateRequest(
+            complete_onboarding=True,
+        ),
+    )
+
+    with pytest.raises(FarmerProfileAlreadyExistsError):
+        create_farmer_profile(
+            repository=repository,
+            user_id=user_id,
+            request=FarmerCreateRequest(
+                complete_onboarding=True,
+            ),
+        )
+
+    farmers = db.query(Farmer).filter(Farmer.user_id == user_id).all()
+
+    assert len(farmers) == 1
+
+
+def test_concurrent_create_integrity_error_is_mapped(db, monkeypatch):
+
+    repository = FarmerRepository(db)
+
+    monkeypatch.setattr(
+        repository,
+        "get_by_user_id",
+        lambda user_id: None,
+    )
+
+    def raise_integrity_error(farmer):
+        from sqlalchemy.exc import IntegrityError
+
+        raise IntegrityError(
+            "INSERT INTO farmers",
+            {},
+            Exception("duplicate key value violates unique constraint"),
+        )
+
+    monkeypatch.setattr(
+        repository,
+        "create",
+        raise_integrity_error,
+    )
+
+    with pytest.raises(FarmerProfileAlreadyExistsError):
+        create_farmer_profile(
+            repository=repository,
+            user_id=uuid4(),
+            request=FarmerCreateRequest(),
+        )

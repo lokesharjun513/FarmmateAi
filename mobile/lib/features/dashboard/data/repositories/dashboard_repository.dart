@@ -5,39 +5,115 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/config/api_config.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/network/request_dedup.dart';
+import '../../../../core/offline/offline_cache_store.dart';
+import '../../../../core/utils/secure_logging.dart';
 import '../models/dashboard_model.dart';
 
 class DashboardRepository {
   final ApiClient _apiClient;
+  final RequestDedup _dedup;
 
-  DashboardRepository({ApiClient? apiClient})
-    : _apiClient = apiClient ?? ApiClient();
+  DashboardRepository({
+    ApiClient? apiClient,
+    RequestDedup? dedup,
+    OfflineCacheStore? cache,
+  }) : _apiClient = apiClient ?? ApiClient(),
+       _dedup = dedup ?? RequestDedup.shared,
+       _cache = cache ?? OfflineCacheStore.shared;
+
+  final OfflineCacheStore _cache;
+  bool _servedFromCache = false;
+  DateTime? _cachedAt;
+
+  /// True when the latest dashboard came from the persistent cache.
+  bool get servedFromCache => _servedFromCache;
+
+  /// Synchronization timestamp of the served cache record, if any.
+  DateTime? get cachedAt => _cachedAt;
 
   // ============================================================
   // GET DASHBOARD
+  //
+  // Optional GPS coordinates let the backend resolve the user's
+  // geographical timezone for the greeting/date (falls back to the
+  // primary farm's timezone server-side when omitted).
   // ============================================================
 
-  Future<DashboardModel> getDashboard() async {
+  Future<DashboardModel> getDashboard({
+    double? latitude,
+    double? longitude,
+    bool forceRefresh = false,
+  }) {
+    final key = 'dashboard_repository:get_dashboard:$latitude:$longitude';
+
+    return _dedup.execute(
+      key,
+      () => _getDashboardImpl(latitude, longitude),
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  Future<DashboardModel> _getDashboardImpl(
+    double? latitude,
+    double? longitude,
+  ) async {
     try {
       if (kDebugMode) {
-        debugPrint('[dashboard-repo] GET ${ApiConfig.dashboard} '
-            'baseUrl=${_apiClient.dio.options.baseUrl}');
+        debugPrint(
+          '[dashboard-repo] GET ${ApiConfig.dashboard} '
+          'baseUrl=${_apiClient.dio.options.baseUrl}',
+        );
       }
 
-      final response = await _apiClient.dio.get(ApiConfig.dashboard);
+      final queryParameters = <String, dynamic>{};
+
+      if (latitude != null && longitude != null) {
+        queryParameters['latitude'] = latitude;
+        queryParameters['longitude'] = longitude;
+      }
+
+      final response = await _apiClient.dio.get(
+        ApiConfig.dashboard,
+        queryParameters: queryParameters.isEmpty ? null : queryParameters,
+      );
 
       final result = _parseDashboardResponse(response.data);
 
+      _servedFromCache = false;
+      _cachedAt = null;
+      await _saveCache(response.data);
+
       if (kDebugMode) {
-        debugPrint('[dashboard-repo] status=${response.statusCode} '
-            'weatherAvailable=${result.weather.isAvailable}');
+        debugPrint(
+          '[dashboard-repo] status=${response.statusCode} '
+          'weatherAvailable=${result.weather.isAvailable}',
+        );
       }
 
       return result;
     } on DioException catch (e) {
+      // Network failure (or server outage): serve the last validated
+      // dashboard. A confirmed 401/403/404 is authoritative and is never
+      // masked by cached data.
+      final status = e.response?.statusCode;
+
+      if (status == null || status >= 500) {
+        final cached = await _readCache();
+
+        if (cached != null) {
+          _servedFromCache = true;
+          return _parseDashboardResponse({'success': true, 'data': cached});
+        }
+      }
+
+      _servedFromCache = false;
+
       if (kDebugMode) {
-        debugPrint('[dashboard-repo] request failed: '
-            '${_handleDioException(e)}');
+        debugPrint(
+          '[dashboard-repo] request failed: '
+          '${_handleDioException(e)}',
+        );
       }
 
       throw Exception(_handleDioException(e));
@@ -49,7 +125,7 @@ class DashboardRepository {
       throw Exception(e.message);
     } catch (e) {
       if (kDebugMode) {
-        debugPrint('[dashboard-repo] unexpected error: $e');
+        secureDebugPrint('[dashboard-repo] unexpected error: $e');
       }
 
       if (e is Exception) {
@@ -57,6 +133,53 @@ class DashboardRepository {
       }
 
       throw Exception(e.toString());
+    }
+  }
+
+  Map<String, dynamic>? _dashboardData(dynamic responseData) {
+    if (responseData is! Map) return null;
+
+    final data = responseData['data'];
+
+    return data is Map ? Map<String, dynamic>.from(data) : null;
+  }
+
+  Future<void> _saveCache(dynamic responseData) async {
+    final accountId = _cache.currentAccountId;
+    final data = _dashboardData(responseData);
+
+    if (accountId == null || data == null) return;
+
+    try {
+      await _cache.write(
+        accountId: accountId,
+        resourceType: 'dashboard',
+        resourceId: 'latest',
+        data: data,
+      );
+    } catch (_) {
+      // Caching must never fail the dashboard request.
+    }
+  }
+
+  Future<Map<String, dynamic>?> _readCache() async {
+    final accountId = _cache.currentAccountId;
+
+    if (accountId == null) return null;
+
+    try {
+      final record = await _cache.read(
+        accountId: accountId,
+        resourceType: 'dashboard',
+        resourceId: 'latest',
+      );
+
+      if (record == null) return null;
+
+      _cachedAt = record.syncedAt;
+      return record.data;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_scoped_notifier.dart';
 import '../../weather/data/models/weather_model.dart';
 import '../../weather/data/models/weather_repository.dart';
 import '../location_service.dart';
@@ -42,7 +44,7 @@ class WeatherFarmLocation {
   });
 }
 
-class WeatherProvider extends ChangeNotifier {
+class WeatherProvider extends ChangeNotifier with SessionScopedChangeNotifier {
   final WeatherRepository _weatherRepository;
   final LocationService _locationService;
   final Future<WeatherFarmLocation?> Function()? _farmLocationResolver;
@@ -69,7 +71,9 @@ class WeatherProvider extends ChangeNotifier {
     LocationService? locationService,
     this._farmLocationResolver,
   }) : _weatherRepository = weatherRepository ?? WeatherRepository(),
-       _locationService = locationService ?? const LocationService();
+       _locationService = locationService ?? const LocationService() {
+    initSessionScope();
+  }
 
   CurrentWeatherModel? get weather => _weather;
 
@@ -90,7 +94,7 @@ class WeatherProvider extends ChangeNotifier {
   /// 1. Selected farm's saved coordinates (when available).
   /// 2. Device GPS (when permission granted).
   /// 3. Manually selected location (when GPS unavailable).
-  Future<void> loadCurrentWeather() async {
+  Future<void> loadCurrentWeather({bool preferDevice = false}) async {
     if (_isLoading) {
       // Dedup: an identical request is already in flight and will
       // serve this call. Only reloadForFarmSwitch schedules a fresh
@@ -101,6 +105,7 @@ class WeatherProvider extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
 
+    final generation = AuthSession.currentGeneration;
     final requestId = ++_requestId;
 
     notifyListeners();
@@ -113,9 +118,14 @@ class WeatherProvider extends ChangeNotifier {
       WeatherFarmLocation? target;
       WeatherSource? targetSource;
 
-      // 1a. Farm coordinates.
-      if (_farmLocationResolver != null) {
+      // 1a. Farm coordinates (skipped when the caller explicitly wants the
+      // device context, e.g. the dashboard's current-location card).
+      if (!preferDevice && _farmLocationResolver != null) {
         final farmLocation = await _farmLocationResolver();
+
+        if (!_isCurrent(generation, requestId)) {
+          return;
+        }
 
         if (farmLocation != null) {
           target = farmLocation;
@@ -126,6 +136,10 @@ class WeatherProvider extends ChangeNotifier {
       // 1b. Device GPS.
       if (target == null) {
         final location = await _locationService.getCurrentLocation();
+
+        if (!_isCurrent(generation, requestId)) {
+          return;
+        }
 
         if (location != null) {
           target = WeatherFarmLocation(
@@ -144,7 +158,7 @@ class WeatherProvider extends ChangeNotifier {
       }
 
       if (target == null) {
-        if (requestId != _requestId) {
+        if (!_isCurrent(generation, requestId)) {
           return;
         }
 
@@ -163,8 +177,8 @@ class WeatherProvider extends ChangeNotifier {
       );
 
       // Stale-response guard: this fetch is no longer the latest one
-      // (e.g. the farm changed mid-request); discard it.
-      if (requestId != _requestId) {
+      // (e.g. the farm or account changed mid-request); discard it.
+      if (!_isCurrent(generation, requestId)) {
         return;
       }
 
@@ -173,12 +187,14 @@ class WeatherProvider extends ChangeNotifier {
       _errorMessage = null;
 
       if (kDebugMode) {
-        debugPrint('[weather-provider] weather loaded '
-            '(${targetSource?.label}): ${weather.weatherCondition} '
-            '${weather.temperature}°C');
+        debugPrint(
+          '[weather-provider] weather loaded '
+          '(${targetSource?.label}): ${weather.weatherCondition} '
+          '${weather.temperature}°C',
+        );
       }
     } catch (e) {
-      if (requestId != _requestId) {
+      if (!_isCurrent(generation, requestId)) {
         return;
       }
 
@@ -188,7 +204,7 @@ class WeatherProvider extends ChangeNotifier {
         debugPrint('[weather-provider] load failed: $_errorMessage');
       }
     } finally {
-      if (requestId == _requestId) {
+      if (_isCurrent(generation, requestId)) {
         _isLoading = false;
         notifyListeners();
 
@@ -200,6 +216,27 @@ class WeatherProvider extends ChangeNotifier {
         }
       }
     }
+  }
+
+  bool _isCurrent(int generation, int requestId) {
+    return requestId == _requestId && isSessionActive(generation);
+  }
+
+  @override
+  void resetForSessionChange() {
+    _requestId++;
+    _weather = null;
+    _source = null;
+    _manualLocation = null;
+    _isLoading = false;
+    _pendingReload = false;
+    _errorMessage = null;
+  }
+
+  @override
+  void dispose() {
+    _requestId++;
+    super.dispose();
   }
 
   /// Normalizes the location label sent to the backend.
@@ -253,7 +290,21 @@ class WeatherProvider extends ChangeNotifier {
     await loadCurrentWeather();
   }
 
+  /// Loads weather for the device's current location, ignoring farm
+  /// coordinates (used by the dashboard's current-location context).
+  Future<void> loadDeviceWeather() => loadCurrentWeather(preferDevice: true);
+
+  /// Applies a weather snapshot returned by the details screen so the
+  /// dashboard reflects a refresh without a second network request.
+  void applyUpdatedWeather(CurrentWeatherModel weather) {
+    _weather = weather;
+    notifyListeners();
+  }
+
   void clearWeather() {
+    _requestId++;
+    _isLoading = false;
+    _pendingReload = false;
     _weather = null;
     _source = null;
     _errorMessage = null;

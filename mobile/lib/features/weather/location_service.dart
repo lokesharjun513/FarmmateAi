@@ -31,17 +31,7 @@ class LocationData {
 
   @override
   String toString() {
-    return '''
-LocationData(
-  latitude: $latitude,
-  longitude: $longitude,
-  locationName: $locationName,
-  state: $state,
-  district: $district,
-  mandal: $mandal,
-  village: $village,
-)
-''';
+    return 'LocationData([REDACTED])';
   }
 }
 
@@ -58,6 +48,21 @@ extension LocationDataToFarmLocationData on LocationData {
       village: village,
     );
   }
+}
+
+/// ============================================================
+/// DEVICE LOCATION ACCESS
+/// ============================================================
+///
+/// Outcome of the permission/service check, used by screens that need
+/// to decide between "ask again", "open settings" and "continue
+/// without location". It never carries coordinates.
+enum DeviceLocationAccess {
+  granted,
+  denied,
+  deniedForever,
+  serviceDisabled,
+  unknown,
 }
 
 /// ============================================================
@@ -128,6 +133,48 @@ class LocationService {
   }
 
   // ============================================================
+  // ACCESS STATUS
+  // ============================================================
+
+  /// Checks the current permission/service state without prompting.
+  ///
+  /// Used after [getCurrentLocation] fails so the UI can offer the
+  /// correct action: retry, open settings, or continue without
+  /// location. It never triggers a permission dialog.
+  Future<DeviceLocationAccess> checkAccess() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+
+    if (!serviceEnabled) {
+      return DeviceLocationAccess.serviceDisabled;
+    }
+
+    final permission = await Geolocator.checkPermission();
+
+    switch (permission) {
+      case LocationPermission.always:
+      case LocationPermission.whileInUse:
+        return DeviceLocationAccess.granted;
+      case LocationPermission.denied:
+        return DeviceLocationAccess.denied;
+      case LocationPermission.deniedForever:
+        return DeviceLocationAccess.deniedForever;
+      case LocationPermission.unableToDetermine:
+        return DeviceLocationAccess.unknown;
+    }
+  }
+
+  /// Opens the application settings page (permission is denied
+  /// permanently, so re-requesting would be a no-op).
+  Future<bool> openAppSettings() {
+    return Geolocator.openAppSettings();
+  }
+
+  /// Opens the system location-services settings page.
+  Future<bool> openLocationSettings() {
+    return Geolocator.openLocationSettings();
+  }
+
+  // ============================================================
   // ADDRESS → LOCATION
   // ============================================================
 
@@ -190,10 +237,7 @@ class LocationService {
     String locationName = 'Current Location';
 
     try {
-      final placemarks = await placemarkFromCoordinates(
-        latitude,
-        longitude,
-      );
+      final placemarks = await placemarkFromCoordinates(latitude, longitude);
 
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
@@ -223,7 +267,7 @@ class LocationService {
         }
       }
     } catch (e) {
-      debugPrint('Reverse geocoding failed: $e');
+      debugPrint('Reverse geocoding failed: ${e.runtimeType}');
     }
 
     return LocationData(

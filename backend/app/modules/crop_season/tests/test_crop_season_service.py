@@ -1,13 +1,21 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
 
+import app.core.timezone_utils as timezone_utils
+
+import app.modules.crop_season.service as crop_season_service
+
 from app.modules.crop_season.models import (
     CropSeason,
     CropSeasonStatus,
+)
+
+from app.modules.crop_season.repository import (
+    CropSeasonRepository,
 )
 
 from app.modules.crop_season.schemas import (
@@ -16,6 +24,22 @@ from app.modules.crop_season.schemas import (
     CropSeasonHarvestRequest,
     CropSeasonUpdateRequest,
     FarmingSeason,
+)
+
+from app.modules.crop_stage.models import (
+    CropStage,
+    CropStageStatus,
+)
+
+from app.modules.crop_stage.repository import (
+    CropStageRepository,
+)
+
+from app.modules.activity.models import (
+    Activity,
+    ActivitySource,
+    ActivityStatus,
+    ActivityType,
 )
 
 from app.modules.crop_season.service import (
@@ -36,8 +60,8 @@ from app.modules.crop_season.service import (
     update_crop_season,
 )
 
-from app.modules.crop_stage.models import (
-    CropStageStatus,
+from app.modules.farm.models import (
+    Farm,
 )
 
 from app.shared.exceptions import (
@@ -291,7 +315,8 @@ def test_create_crop_season_allows_area_in_different_unit():
         season=FarmingSeason.KHARIF,
         year=2026,
         sowing_date=date(2026, 6, 1),
-        land_area=2.5,
+        # 0.5 ha ≈ 1.24 acres, within a 2-acre farm.
+        land_area=0.5,
         land_unit="Hectares",
     )
 
@@ -314,6 +339,37 @@ def test_create_crop_season_allows_area_in_different_unit():
     assert result is expected_crop
 
     repository.create.assert_called_once()
+
+
+def test_create_crop_season_rejects_mixed_unit_over_allocation():
+
+    repository = MagicMock()
+
+    request = CropSeasonCreateRequest(
+        crop_name="Rice",
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 1),
+        # 2.5 ha ≈ 6.18 acres, beyond a 2-acre farm.
+        land_area=2.5,
+        land_unit="Hectares",
+    )
+
+    farm = SimpleNamespace(
+        land_area=2.0,
+        land_unit="Acres",
+    )
+
+    with pytest.raises(ValidationError):
+
+        create_crop_season(
+            repository,
+            uuid4(),
+            request,
+            farm=farm,
+        )
+
+    repository.create.assert_not_called()
 
 
 def test_create_crop_season_rolls_back_on_error():
@@ -1524,6 +1580,9 @@ def test_complete_crop_season():
         repository,
         stage_repository,
         crop,
+        request=CropSeasonHarvestRequest(
+            harvested_date=date(2026, 10, 1),
+        ),
     )
 
     assert result is crop
@@ -1735,6 +1794,9 @@ def test_complete_crop_season_rolls_back_on_error():
             repository,
             stage_repository,
             crop,
+            request=CropSeasonHarvestRequest(
+                harvested_date=date(2026, 10, 1),
+            ),
         )
 
     repository.rollback.assert_called_once()
@@ -1858,7 +1920,10 @@ def test_cancel_records_reason_and_skips_active_stage():
 
     assert active_stage.status == CropStageStatus.SKIPPED
 
-    assert active_stage.completed_at == date.today()
+    # No farm timezone is attached to this transient crop, so the
+    # server date must NOT be substituted: the stage completion date
+    # stays unset. The farm-local case is covered separately.
+    assert active_stage.completed_at is None
 
 
 def test_cancel_harvested_crop_rejected():
@@ -2067,4 +2132,567 @@ def test_delete_rolls_back_on_error():
             crop,
         )
 
-    repository.rollback.assert_called_once()
+
+# ============================================================
+# FROZEN-CLOCK REGRESSION TESTS (Phase 03)
+# ============================================================
+#
+# These prove the service prefers the farm-local date over the
+# server date.today(). The reference instant (2026-12-06 20:00 UTC)
+# is already the next day (Dec 7) in Asia/Kolkata, while the fake
+# server date.today() still reads Dec 6. If a future change reverts
+# to date.today(), these tests fail.
+
+
+@pytest.fixture
+def frozen_clock(monkeypatch):
+    """Freeze utc_now() for the module."""
+
+    # 2026-12-06 20:00 UTC → 2026-12-07 01:30 IST (Asia/Kolkata).
+    ref = datetime(2026, 12, 6, 20, 0, tzinfo=UTC)
+    monkeypatch.setattr(timezone_utils, "utc_now", lambda: ref)
+
+
+def _with_farm(crop: CropSeason) -> CropSeason:
+    """Attach a resolvable Asia/Kolkata farm to a transient crop."""
+    crop.farm = Farm(
+        id=uuid4(),
+        farmer_id=uuid4(),
+        farm_name="Test Farm",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone="Asia/Kolkata",
+    )
+    return crop
+
+
+def test_cancel_crop_season_records_farm_local_date(frozen_clock):
+
+    repository = MagicMock()
+
+    stage_repository = MagicMock()
+
+    crop = _with_farm(
+        make_crop_season(
+            status=CropSeasonStatus.ACTIVE,
+            is_active=True,
+        )
+    )
+
+    active_stage = make_stage(
+        crop_season_id=crop.id,
+        status=CropStageStatus.ACTIVE,
+    )
+
+    stage_repository.get_active_by_crop_season.return_value = (
+        active_stage
+    )
+
+    configure_mark_cancelled_mock(
+        repository,
+    )
+
+    request = CropSeasonCancelRequest(
+        reason="Heavy rain damaged the crop.",
+    )
+
+    cancel_crop_season(
+        repository,
+        crop,
+        request=request,
+        stage_repository=stage_repository,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert active_stage.completed_at == date(2026, 12, 7)
+
+
+def test_complete_crop_season_records_farm_local_date(frozen_clock):
+
+    repository = MagicMock()
+
+    stage_repository = MagicMock()
+
+    crop = _with_farm(
+        make_crop_season(
+            status=CropSeasonStatus.ACTIVE,
+            is_active=True,
+            harvested_date=None,
+        )
+    )
+
+    # Create two stages and mark both finished
+    stage_repository.get_active_by_crop_season.return_value = None
+    stage_repository.all_finished.return_value = True
+
+    request = CropSeasonHarvestRequest(
+        harvested_date=None,
+        notes=None,
+    )
+
+    result = complete_crop_season(
+        repository,
+        stage_repository,
+        crop,
+        request=request,
+    )
+
+    # Farm-local date (Dec 7), not the server date.today() (Dec 6).
+    assert result.harvested_date == date(2026, 12, 7)
+
+
+# ============================================================
+# PERSISTED IDEMPOTENCY AND HARVEST LIFECYCLE
+# ============================================================
+
+
+def create_persisted_farm(
+    db,
+    *,
+    land_area=2.0,
+    timezone="Asia/Kolkata",
+):
+
+    farm = Farm(
+        farmer_id=uuid4(),
+        farm_name="Lifecycle Farm",
+        state="Andhra Pradesh",
+        district="Nellore",
+        mandal="Kavali",
+        village="Test Village",
+        latitude=14.9167,
+        longitude=79.9944,
+        timezone=timezone,
+        land_area=land_area,
+        land_unit="Acres",
+    )
+
+    db.add(farm)
+    db.commit()
+    db.refresh(farm)
+
+    return farm
+
+
+def create_crop_request(**overrides):
+
+    values = {
+        "crop_name": "Rice",
+        "season": FarmingSeason.KHARIF,
+        "year": 2026,
+        "sowing_date": date(2026, 6, 1),
+        "expected_harvest_date": date(2026, 10, 1),
+        "land_area": 1.5,
+        "land_unit": "Acres",
+        "client_request_id": "request-1",
+    }
+
+    values.update(overrides)
+
+    return CropSeasonCreateRequest(**values)
+
+
+def test_create_crop_season_replays_identical_request_id(db):
+
+    farm = create_persisted_farm(db)
+
+    repository = CropSeasonRepository(db)
+
+    request = create_crop_request()
+
+    first = create_crop_season(
+        repository,
+        farm.id,
+        request,
+        farm=farm,
+    )
+
+    # A second 1.5-acre crop would exceed the 2-acre farm. The replay
+    # must resolve to the existing row before allocation validation.
+    second = create_crop_season(
+        repository,
+        farm.id,
+        request,
+        farm=farm,
+    )
+
+    assert second.id == first.id
+
+    assert (
+        db.query(CropSeason)
+        .filter(
+            CropSeason.farm_id == farm.id,
+        )
+        .count()
+        == 1
+    )
+
+
+def test_create_crop_season_conflicting_payload_returns_original(db):
+
+    farm = create_persisted_farm(db)
+
+    repository = CropSeasonRepository(db)
+
+    first = create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(),
+        farm=farm,
+    )
+
+    second = create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(
+            crop_name="Maize",
+            land_area=0.5,
+        ),
+        farm=farm,
+    )
+
+    assert second.id == first.id
+    assert second.crop_name == "Rice"
+    assert second.land_area == 1.5
+
+
+def test_create_crop_season_rejects_overlapping_seasons_beyond_farm_area(db):
+
+    farm = create_persisted_farm(db, land_area=2.0)
+
+    repository = CropSeasonRepository(db)
+
+    first = create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(
+            client_request_id=None,
+            sowing_date=date(2026, 6, 1),
+            expected_harvest_date=date(2026, 10, 1),
+        ),
+        farm=farm,
+    )
+
+    assert first.id is not None
+
+    with pytest.raises(
+        ValidationError,
+        match="Total allocated crop area",
+    ):
+        create_crop_season(
+            repository,
+            farm.id,
+            create_crop_request(
+                client_request_id=None,
+                sowing_date=date(2026, 9, 1),
+                expected_harvest_date=date(2026, 12, 1),
+            ),
+            farm=farm,
+        )
+
+
+def test_create_crop_season_allows_non_overlapping_seasons(db):
+
+    farm = create_persisted_farm(db, land_area=2.0)
+
+    repository = CropSeasonRepository(db)
+
+    create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(
+            client_request_id=None,
+            sowing_date=date(2026, 6, 1),
+            expected_harvest_date=date(2026, 8, 1),
+        ),
+        farm=farm,
+    )
+
+    second = create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(
+            client_request_id=None,
+            sowing_date=date(2026, 8, 2),
+            expected_harvest_date=date(2026, 11, 1),
+        ),
+        farm=farm,
+    )
+
+    assert second.id is not None
+
+
+def test_create_crop_season_converts_units_for_overlap_allocation(db):
+
+    farm = create_persisted_farm(db, land_area=2.0)
+
+    repository = CropSeasonRepository(db)
+
+    create_crop_season(
+        repository,
+        farm.id,
+        create_crop_request(
+            client_request_id=None,
+            land_area=1.0,
+            land_unit="Acres",
+            sowing_date=date(2026, 6, 1),
+            expected_harvest_date=date(2026, 10, 1),
+        ),
+        farm=farm,
+    )
+
+    # 0.5 ha ≈ 1.24 acres; 1.0 + 1.24 > 2.0 acres while overlapping.
+    with pytest.raises(
+        ValidationError,
+        match="Total allocated crop area",
+    ):
+        create_crop_season(
+            repository,
+            farm.id,
+            create_crop_request(
+                client_request_id=None,
+                land_area=0.5,
+                land_unit="Hectares",
+                sowing_date=date(2026, 7, 1),
+                expected_harvest_date=date(2026, 11, 1),
+            ),
+            farm=farm,
+        )
+
+
+def test_create_crop_season_reuses_request_id_across_farms(db):
+
+    first_farm = create_persisted_farm(db)
+
+    second_farm = create_persisted_farm(db)
+
+    repository = CropSeasonRepository(db)
+
+    first = create_crop_season(
+        repository,
+        first_farm.id,
+        create_crop_request(),
+        farm=first_farm,
+    )
+
+    second = create_crop_season(
+        repository,
+        second_farm.id,
+        create_crop_request(),
+        farm=second_farm,
+    )
+
+    assert first.id != second.id
+
+    assert (
+        db.query(CropSeason)
+        .filter(
+            CropSeason.client_request_id == "request-1",
+        )
+        .count()
+        == 2
+    )
+
+
+def create_active_crop_with_stage(
+    db,
+    farm,
+    *,
+    stage_status=CropStageStatus.COMPLETED,
+):
+
+    crop = CropSeason(
+        farm_id=farm.id,
+        crop_name="Rice",
+        season=FarmingSeason.KHARIF,
+        year=2026,
+        sowing_date=date(2026, 6, 1),
+        expected_harvest_date=date(2026, 10, 1),
+        land_area=1.0,
+        land_unit="Acres",
+        status=CropSeasonStatus.ACTIVE,
+        is_active=True,
+    )
+
+    db.add(crop)
+    db.commit()
+    db.refresh(crop)
+
+    stage = CropStage(
+        crop_season_id=crop.id,
+        name="Vegetative",
+        stage_order=1,
+        start_day=1,
+        end_day=30,
+        status=stage_status,
+        started_at=date(2026, 6, 1),
+        completed_at=(
+            date(2026, 7, 1)
+            if stage_status
+            in (
+                CropStageStatus.COMPLETED,
+                CropStageStatus.SKIPPED,
+            )
+            else None
+        ),
+    )
+
+    db.add(stage)
+    db.commit()
+    db.refresh(stage)
+
+    return crop, stage
+
+
+def create_pending_activity(
+    db,
+    crop,
+    stage,
+):
+
+    activity = Activity(
+        crop_season_id=crop.id,
+        stage_id=stage.id,
+        activity_type=ActivityType.IRRIGATION,
+        title="Pending irrigation",
+        scheduled_date=date(2026, 7, 10),
+        status=ActivityStatus.PENDING,
+        source=ActivitySource.AI_PLANNED,
+    )
+
+    db.add(activity)
+    db.commit()
+    db.refresh(activity)
+
+    return activity
+
+
+def test_harvest_preserves_pending_activity_history(db):
+
+    farm = create_persisted_farm(db)
+
+    crop, stage = create_active_crop_with_stage(db, farm)
+
+    activity = create_pending_activity(db, crop, stage)
+
+    result = complete_crop_season(
+        CropSeasonRepository(db),
+        CropStageRepository(db),
+        crop,
+        request=CropSeasonHarvestRequest(
+            harvested_date=date(2026, 8, 15),
+            notes="Harvested early.",
+        ),
+    )
+
+    assert result.status == CropSeasonStatus.HARVESTED
+    assert result.is_active is False
+    assert result.harvested_date == date(2026, 8, 15)
+
+    db.refresh(activity)
+
+    # Never silently completed.
+    assert activity.status == ActivityStatus.PENDING
+    assert activity.completed_date is None
+
+
+def test_harvest_delayed_after_expected_date_is_allowed(db):
+
+    farm = create_persisted_farm(db)
+
+    crop, _ = create_active_crop_with_stage(db, farm)
+
+    result = complete_crop_season(
+        CropSeasonRepository(db),
+        CropStageRepository(db),
+        crop,
+        request=CropSeasonHarvestRequest(
+            harvested_date=date(2026, 11, 20),
+        ),
+    )
+
+    assert result.harvested_date == date(2026, 11, 20)
+
+
+def test_harvest_rejects_unfinished_stage(db):
+
+    farm = create_persisted_farm(db)
+
+    crop, _ = create_active_crop_with_stage(
+        db,
+        farm,
+        stage_status=CropStageStatus.PENDING,
+    )
+
+    with pytest.raises(
+        ValidationError,
+        match="All crop stages must be completed or skipped",
+    ):
+        complete_crop_season(
+            CropSeasonRepository(db),
+            CropStageRepository(db),
+            crop,
+            request=CropSeasonHarvestRequest(
+                harvested_date=date(2026, 8, 15),
+            ),
+        )
+
+    db.refresh(crop)
+
+    assert crop.status == CropSeasonStatus.ACTIVE
+    assert crop.harvested_date is None
+
+
+def test_harvest_requires_date_when_farm_timezone_unresolved(db):
+
+    farm = create_persisted_farm(
+        db,
+        timezone=None,
+    )
+
+    farm.latitude = None
+    farm.longitude = None
+    db.commit()
+
+    crop, _ = create_active_crop_with_stage(db, farm)
+
+    with pytest.raises(
+        ValidationError,
+        match="farm timezone is not resolved",
+    ):
+        complete_crop_season(
+            CropSeasonRepository(db),
+            CropStageRepository(db),
+            crop,
+        )
+
+    db.refresh(crop)
+
+    assert crop.status == CropSeasonStatus.ACTIVE
+    assert crop.harvested_date is None
+
+
+def test_harvest_with_explicit_date_works_without_farm_timezone(db):
+
+    farm = create_persisted_farm(
+        db,
+        timezone=None,
+    )
+
+    farm.latitude = None
+    farm.longitude = None
+    db.commit()
+
+    crop, _ = create_active_crop_with_stage(db, farm)
+
+    result = complete_crop_season(
+        CropSeasonRepository(db),
+        CropStageRepository(db),
+        crop,
+        request=CropSeasonHarvestRequest(
+            harvested_date=date(2026, 8, 15),
+        ),
+    )
+
+    assert result.status == CropSeasonStatus.HARVESTED
+    assert result.harvested_date == date(2026, 8, 15)

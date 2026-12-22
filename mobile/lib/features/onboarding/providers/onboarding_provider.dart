@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_scoped_notifier.dart';
 import '../data/onboarding_repository.dart';
 
 enum OnboardingStatus { initial, loading, completed, required, error }
 
-class OnboardingProvider extends ChangeNotifier {
+class OnboardingProvider extends ChangeNotifier
+    with SessionScopedChangeNotifier {
   final OnboardingRepository _repository;
 
   OnboardingStatus _status = OnboardingStatus.initial;
 
   bool _hasProfile = false;
   String? _errorMessage;
+  int _requestId = 0;
 
-  OnboardingProvider({required this._repository});
+  OnboardingProvider({required this._repository}) {
+    initSessionScope();
+  }
 
   // ============================================================
   // GETTERS
@@ -37,13 +43,22 @@ class OnboardingProvider extends ChangeNotifier {
   // ============================================================
 
   Future<bool> checkProfileExists() async {
+    final generation = AuthSession.currentGeneration;
+    final requestId = ++_requestId;
+
     _status = OnboardingStatus.loading;
     _errorMessage = null;
 
     notifyListeners();
 
     try {
-      _hasProfile = await _repository.checkProfileExists();
+      final hasProfile = await _repository.checkProfileExists();
+
+      if (!_isCurrent(generation, requestId)) {
+        return false;
+      }
+
+      _hasProfile = hasProfile;
 
       _status = _hasProfile
           ? OnboardingStatus.completed
@@ -53,6 +68,10 @@ class OnboardingProvider extends ChangeNotifier {
 
       return _hasProfile;
     } catch (e) {
+      if (!_isCurrent(generation, requestId)) {
+        return false;
+      }
+
       _hasProfile = false;
 
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -90,11 +109,30 @@ class OnboardingProvider extends ChangeNotifier {
   // ============================================================
 
   void reset() {
+    _requestId++;
     _hasProfile = false;
     _errorMessage = null;
     _status = OnboardingStatus.initial;
 
     notifyListeners();
+  }
+
+  bool _isCurrent(int generation, int requestId) {
+    return requestId == _requestId && isSessionActive(generation);
+  }
+
+  @override
+  void resetForSessionChange() {
+    _requestId++;
+    _hasProfile = false;
+    _errorMessage = null;
+    _status = OnboardingStatus.initial;
+  }
+
+  @override
+  void dispose() {
+    _requestId++;
+    super.dispose();
   }
 
   // ============================================================

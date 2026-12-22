@@ -18,6 +18,7 @@ class FarmLocationData {
   final String? district;
   final String? mandal;
   final String? village;
+  final String? pinCode;
 
   const FarmLocationData({
     required this.latitude,
@@ -26,21 +27,25 @@ class FarmLocationData {
     this.district,
     this.mandal,
     this.village,
+    this.pinCode,
   });
 
   @override
   String toString() {
-    return '''
-FarmLocationData(
-  latitude: $latitude,
-  longitude: $longitude,
-  state: $state,
-  district: $district,
-  mandal: $mandal,
-  village: $village,
-)
-''';
+    return 'FarmLocationData([REDACTED])';
   }
+}
+
+/// ============================================================
+/// FARM LOCATION ACCESS
+/// ============================================================
+
+enum CoreLocationAccess {
+  granted,
+  denied,
+  deniedForever,
+  serviceDisabled,
+  unknown,
 }
 
 /// ============================================================
@@ -99,14 +104,17 @@ class LocationService {
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
+          // Bounded GPS wait: the UI must never stay on an infinite
+          // loading state. Matches the weather location service.
+          timeLimit: Duration(seconds: 15),
         ),
       );
 
       final latitude = position.latitude;
       final longitude = position.longitude;
 
-      debugPrint('Farmer latitude: $latitude');
-      debugPrint('Farmer longitude: $longitude');
+      debugPrint('Farmer latitude: [REDACTED]');
+      debugPrint('Farmer longitude: [REDACTED]');
 
       // --------------------------------------------------------
       // REVERSE GEOCODING
@@ -133,13 +141,13 @@ class LocationService {
           mandal ??= _clean(place.locality);
 
           debugPrint('Reverse geocoding result:');
-          debugPrint('State: $state');
-          debugPrint('District: $district');
-          debugPrint('Mandal: $mandal');
-          debugPrint('Village: $village');
+          debugPrint('State: [REDACTED]');
+          debugPrint('District: [REDACTED]');
+          debugPrint('Mandal: [REDACTED]');
+          debugPrint('Village: [REDACTED]');
         }
-      } catch (e, stackTrace) {
-        debugPrint('Reverse geocoding failed: $e\n$stackTrace');
+      } catch (e) {
+        debugPrint('Reverse geocoding failed: ${e.runtimeType}');
       }
 
       // --------------------------------------------------------
@@ -155,10 +163,46 @@ class LocationService {
         village: village,
       );
     } catch (e) {
-      debugPrint('Current location failed: $e');
+      debugPrint('Current location failed: ${e.runtimeType}');
 
       rethrow;
     }
+  }
+
+  // ============================================================
+  // ACCESS STATUS
+  // ============================================================
+
+  /// Non-prompting permission/service check used after a GPS failure so
+  /// the UI can offer retry, settings or manual selection.
+  Future<CoreLocationAccess> checkAccess() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+
+    if (!serviceEnabled) {
+      return CoreLocationAccess.serviceDisabled;
+    }
+
+    final permission = await Geolocator.checkPermission();
+
+    switch (permission) {
+      case LocationPermission.always:
+      case LocationPermission.whileInUse:
+        return CoreLocationAccess.granted;
+      case LocationPermission.denied:
+        return CoreLocationAccess.denied;
+      case LocationPermission.deniedForever:
+        return CoreLocationAccess.deniedForever;
+      case LocationPermission.unableToDetermine:
+        return CoreLocationAccess.unknown;
+    }
+  }
+
+  Future<bool> openAppSettings() {
+    return Geolocator.openAppSettings();
+  }
+
+  Future<bool> openLocationSettings() {
+    return Geolocator.openLocationSettings();
   }
 
   // ============================================================
@@ -203,8 +247,6 @@ class LocationService {
       'India',
     ].join(', ');
 
-    debugPrint('Resolving address: $address');
-
     try {
       // --------------------------------------------------------
       // TRY 1
@@ -216,7 +258,7 @@ class LocationService {
       try {
         locations = await locationFromAddress(address);
       } catch (e) {
-        debugPrint('Full address geocoding failed: $e');
+        debugPrint('Full address geocoding failed: ${e.runtimeType}');
       }
 
       // --------------------------------------------------------
@@ -232,12 +274,10 @@ class LocationService {
           cleanState,
         ].join(', ');
 
-        debugPrint('Trying simplified address: $address2');
-
         try {
           locations = await locationFromAddress(address2);
         } catch (e) {
-          debugPrint('Simplified address geocoding failed: $e');
+          debugPrint('Simplified address geocoding failed: ${e.runtimeType}');
         }
       }
 
@@ -254,12 +294,10 @@ class LocationService {
           'India',
         ].join(', ');
 
-        debugPrint('Trying mandal address: $address3');
-
         try {
           locations = await locationFromAddress(address3);
         } catch (e) {
-          debugPrint('Mandal address geocoding failed: $e');
+          debugPrint('Mandal address geocoding failed: ${e.runtimeType}');
         }
       }
 
@@ -283,8 +321,8 @@ class LocationService {
       final longitude = location.longitude;
 
       debugPrint('Address resolved successfully.');
-      debugPrint('Latitude: $latitude');
-      debugPrint('Longitude: $longitude');
+      debugPrint('Latitude: [REDACTED]');
+      debugPrint('Longitude: [REDACTED]');
 
       // --------------------------------------------------------
       // RETURN LOCATION
@@ -299,7 +337,7 @@ class LocationService {
         village: cleanVillage,
       );
     } catch (e) {
-      debugPrint('Address geocoding failed: $e');
+      debugPrint('Address geocoding failed: ${e.runtimeType}');
 
       return null;
     }

@@ -9,7 +9,8 @@ class ApiConfig {
   /// Production Render backend. Pinned by [resolveBaseUrl] whenever
   /// APP_ENV=production so a release APK can never accidentally target
   /// localhost or a test server, even if API_BASE_URL is mis-set.
-  static const String _productionBaseUrl = 'https://farmate-ai-api.onrender.com';
+  static const String _productionBaseUrl =
+      'https://farmate-ai-api.onrender.com';
 
   /// Resolves the API base URL for the compile-time environment.
   ///
@@ -55,10 +56,20 @@ class ApiConfig {
     return trimmed;
   }
 
-
   static const Duration connectTimeout = Duration(seconds: 15);
   static const Duration sendTimeout = Duration(seconds: 15);
   static const Duration receiveTimeout = Duration(seconds: 15);
+
+  /// Lightweight backend liveness endpoint (outside the `/api/v1` prefix).
+  ///
+  /// Derived from the configured base URL so a probe can never target a
+  /// different host than the app itself.
+  static String get healthUrl {
+    final base = baseUrl;
+    final marker = base.toLowerCase().indexOf('/api/v1');
+    final origin = marker == -1 ? base : base.substring(0, marker);
+    return '$origin/health';
+  }
 
   // AI operations may legitimately run up to the backend's 60 second
   // AI_REQUEST_TIMEOUT. Allow a small network/serialization buffer.
@@ -74,11 +85,39 @@ class ApiConfig {
   static const String resendResetOtp = '/auth/resend-reset-otp';
   static const String resetPassword = '/auth/reset-password';
 
+  // Email verification (registration)
+  static const String verifyEmailOtp = '/auth/verify-email-otp';
+  static const String resendEmailOtp = '/auth/resend-email-otp';
+
+  // Locations
+  static const String locations = '/locations';
+  static String pincodeVillages(String pinCode) {
+    return '/locations/pincode/${pinCode.trim()}/villages';
+  }
+
+  static String pincodeDetails(String pinCode) {
+    return '/locations/pincode/${pinCode.trim()}';
+  }
+
+  static String reverseGeocode() => '/locations/reverse';
+
+  static String locationSearch() => '/locations/search';
+
+  static String adminMatch() => '/locations/admin-match';
+
   // Farmer
   static const String farmerProfile = '/farmer/profile';
 
   // Farm
   static const String farms = '/farms';
+
+  static String farmDeletionPreview(String farmId) {
+    return '/farms/${farmId.trim()}/deletion-preview';
+  }
+
+  static String farm(String farmId) {
+    return '/farms/${farmId.trim()}';
+  }
 
   // Crop seasons
   static const String cropSeasons = '/crop-seasons';
@@ -157,4 +196,92 @@ class ApiConfig {
     return '/notifications/devices/${Uri.encodeComponent(fid.trim())}';
   }
 
+  // In-app notification centre
+  static const String notifications = '/notifications';
+  static const String notificationsUnread = '/notifications/unread';
+  static const String notificationsUnreadCount = '/notifications/unread-count';
+  static const String notificationsReadAll = '/notifications/read-all';
+  static const String notificationsPreferences = '/notifications/preferences';
+
+  static String notificationRead(String notificationId) {
+    return '/notifications/${notificationId.trim()}/read';
+  }
+
+  // ============================================================
+  // SCHEDULE / TASKS WORKSPACE
+  // ============================================================
+
+  static const String scheduleTasks = '/schedule/tasks';
+
+  static String farmTaskSummary(String farmId) {
+    return '/schedule/farms/${farmId.trim()}/summary';
+  }
+
+  static String farmTimeline(String farmId) {
+    return '/schedule/farms/${farmId.trim()}/timeline';
+  }
+
+  static String cropSchedule(String cropId) {
+    return '/schedule/crops/${cropId.trim()}';
+  }
+
+  static String schedulePreview(String cropId) {
+    return '/schedule/crops/${cropId.trim()}/preview';
+  }
+
+  static String scheduleApply(String cropId) {
+    return '/schedule/crops/${cropId.trim()}/apply';
+  }
+
+  static String scheduleAiProposal(String cropId) {
+    return '/schedule/crops/${cropId.trim()}/ai-proposal';
+  }
+
+  static String scheduleAiConfirm(String cropId) {
+    return '/schedule/crops/${cropId.trim()}/ai-proposal/confirm';
+  }
+
+  static String activitySchedule(String activityId) {
+    return '/schedule/activities/${activityId.trim()}';
+  }
+
+  static String activityReschedule(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/reschedule';
+  }
+
+  static String activityReminder(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/reminder';
+  }
+
+  static String activityScheduleComplete(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/complete';
+  }
+
+  static String activityScheduleSkip(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/skip';
+  }
+
+  static String activityRestore(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/restore';
+  }
+
+  static String activityReopen(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/reopen';
+  }
+
+  static String activityCorrect(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/correct';
+  }
+
+  static String activityHistory(String activityId) {
+    return '/schedule/activities/${activityId.trim()}/history';
+  }
+
+  static String stageStart(String stageId) {
+    return '/schedule/stages/${stageId.trim()}/start';
+  }
+
+  static String stageReschedule(String stageId) {
+    return '/schedule/stages/${stageId.trim()}/reschedule';
+  }
 }

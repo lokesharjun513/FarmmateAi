@@ -1,7 +1,12 @@
+from datetime import date
+
 from app.modules.crop_recommendation.prompts import (
     crop_recommendation_system_prompt,
     crop_recommendation_user_prompt,
 )
+
+
+TODAY = date(2026, 12, 6)
 
 
 def test_system_prompt_contains_farmmate_identity():
@@ -64,6 +69,7 @@ def test_user_prompt_contains_location():
         humidity=70.0,
         rain_probability=60.0,
         weather_condition="Cloudy",
+        current_date=TODAY,
     )
 
     assert "Andhra Pradesh" in prompt
@@ -88,6 +94,7 @@ def test_user_prompt_contains_farm_conditions():
         humidity=72.0,
         rain_probability=45.0,
         weather_condition="Partly Cloudy",
+        current_date=TODAY,
     )
 
     assert "2.5 Acres" in prompt
@@ -114,6 +121,7 @@ def test_user_prompt_contains_weather():
         humidity=75.0,
         rain_probability=80.0,
         weather_condition="Rain",
+        current_date=TODAY,
     )
 
     assert "32.0" in prompt
@@ -139,6 +147,79 @@ def test_user_prompt_uses_unknown_for_missing_conditions():
         humidity=70.0,
         rain_probability=20.0,
         weather_condition="Clear",
+        current_date=TODAY,
     )
 
     assert prompt.count("Unknown") >= 4
+
+
+def test_user_prompt_contains_today_date():
+
+    prompt = crop_recommendation_user_prompt(
+        state="Andhra Pradesh",
+        district="Nellore",
+        village="Village",
+        season="KHARIF",
+        land_area=1.0,
+        land_unit="Acres",
+        soil_type=None,
+        water_source=None,
+        water_availability=None,
+        irrigation_method=None,
+        temperature=30.0,
+        humidity=70.0,
+        rain_probability=20.0,
+        weather_condition="Clear",
+        current_date=TODAY,
+    )
+
+    assert "2026-12-06" in prompt
+    assert "Today's Date" in prompt
+
+
+def test_user_prompt_contains_planned_sowing_date():
+
+    prompt = crop_recommendation_user_prompt(
+        state="Andhra Pradesh",
+        district="Nellore",
+        village="Village",
+        season="KHARIF",
+        land_area=1.0,
+        land_unit="Acres",
+        soil_type=None,
+        water_source=None,
+        water_availability=None,
+        irrigation_method=None,
+        temperature=30.0,
+        humidity=70.0,
+        rain_probability=20.0,
+        weather_condition="Clear",
+        current_date=TODAY,
+        planned_sowing_date=date(2026, 12, 20),
+    )
+
+    assert "2026-12-20" in prompt
+    assert "Planned Sowing Date" in prompt
+
+
+def test_user_prompt_shows_planned_sowing_not_specified():
+
+    prompt = crop_recommendation_user_prompt(
+        state="Andhra Pradesh",
+        district="Nellore",
+        village="Village",
+        season="KHARIF",
+        land_area=1.0,
+        land_unit="Acres",
+        soil_type=None,
+        water_source=None,
+        water_availability=None,
+        irrigation_method=None,
+        temperature=30.0,
+        humidity=70.0,
+        rain_probability=20.0,
+        weather_condition="Clear",
+        current_date=TODAY,
+    )
+
+    assert "Not specified" in prompt

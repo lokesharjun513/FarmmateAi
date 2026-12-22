@@ -1,6 +1,9 @@
 from datetime import date
 from uuid import UUID
 
+from sqlalchemy.orm import Session
+
+from app.core.timezone_utils import farm_today
 from app.modules.crop_season.models import (
     CropSeason,
     CropSeasonStatus,
@@ -26,6 +29,7 @@ from app.modules.crop_stage.schemas import (
 )
 
 from app.shared.exceptions import (
+    FarmTimezoneUnresolvedError,
     ValidationError,
 )
 
@@ -55,6 +59,79 @@ def _get_crop_season_for_stage(
         )
 
     return crop_season
+
+
+# ============================================================
+# TRANSITION LOCK / FARM-LOCAL DATE
+# ============================================================
+
+
+def _lock_crop_season(
+    repository: CropStageRepository,
+    crop_season: CropSeason,
+) -> None:
+    """Serialize lifecycle transitions for one crop season.
+
+    The crop-season row is locked for the duration of the transition
+    transaction, so two concurrent requests cannot both pass the same
+    status checks and then commit conflicting stage states.
+
+    Unit tests use mock repositories without a real SQLAlchemy
+    session; locking is skipped there.
+    """
+
+    db = getattr(repository, "db", None)
+
+    if not isinstance(db, Session):
+        return
+
+    db.query(CropSeason).filter(
+        CropSeason.id == crop_season.id,
+    ).with_for_update().first()
+
+    # The row may have changed while this request waited.
+    db.refresh(crop_season)
+
+
+def _lock_stage_transition(
+    repository: CropStageRepository,
+    stage: CropStage,
+) -> None:
+    """Lock the crop season and reload the stage before validating."""
+
+    db = getattr(repository, "db", None)
+
+    crop_season = getattr(stage, "crop_season", None)
+
+    if crop_season is not None:
+        _lock_crop_season(repository, crop_season)
+
+    if not isinstance(db, Session):
+        return
+
+    # The stage row may have changed while this request waited.
+    if db.get(
+        CropStage,
+        stage.id,
+    ) is not None:
+        db.refresh(stage)
+
+
+def _require_farm_today(
+    crop_season: CropSeason,
+) -> date:
+    """Authoritative farm-local date, never a server/UTC fallback."""
+
+    today = farm_today(crop_season.farm)
+
+    if today is None:
+
+        raise FarmTimezoneUnresolvedError(
+            "The farm timezone is not resolved, so the stage date "
+            "cannot be recorded. Update the farm location and try again."
+        )
+
+    return today
 
 
 # ============================================================
@@ -206,6 +283,7 @@ def _get_next_pending_stage(
 def _activate_next_stage_if_available(
     repository: CropStageRepository,
     stage: CropStage,
+    today: date,
 ) -> CropStage | None:
 
     next_stage = _get_next_pending_stage(
@@ -276,7 +354,9 @@ def _activate_next_stage_if_available(
 
     next_stage.status = CropStageStatus.ACTIVE
 
-    next_stage.started_at = date.today()
+    # Farm-local calendar date supplied by the caller; never the
+    # server date.
+    next_stage.started_at = today
 
     next_stage.completed_at = None
 
@@ -297,6 +377,11 @@ def create_stage(
     crop_season = _get_crop_season_for_stage(
         repository,
         crop_season_id,
+    )
+
+    _lock_crop_season(
+        repository,
+        crop_season,
     )
 
     # --------------------------------------------------------
@@ -474,6 +559,11 @@ def update_stage(
     request: CropStageUpdateRequest,
 ) -> CropStage:
 
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
+
     # --------------------------------------------------------
     # Crop must be PLANNED.
     # --------------------------------------------------------
@@ -582,6 +672,11 @@ def activate_first_stage(
         crop_season_id,
     )
 
+    _lock_crop_season(
+        repository,
+        crop_season,
+    )
+
     if crop_season.status != CropSeasonStatus.ACTIVE:
 
         raise ValidationError(
@@ -651,6 +746,11 @@ def activate_stage(
     repository: CropStageRepository,
     stage: CropStage,
 ) -> CropStage:
+
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
 
     # --------------------------------------------------------
     # Crop must be ACTIVE.
@@ -748,12 +848,21 @@ def activate_stage(
         )
 
     # --------------------------------------------------------
+    # Resolve the farm-local date before mutating anything.
+    # --------------------------------------------------------
+
+    today = _require_farm_today(
+        stage.crop_season,
+    )
+
+    # --------------------------------------------------------
     # PENDING → ACTIVE
     # --------------------------------------------------------
 
     stage.status = CropStageStatus.ACTIVE
 
-    stage.started_at = date.today()
+    # Farm-local date marks when this stage became active.
+    stage.started_at = today
 
     stage.completed_at = None
 
@@ -785,6 +894,11 @@ def complete_stage(
     repository: CropStageRepository,
     stage: CropStage,
 ) -> CropStage:
+
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
 
     # --------------------------------------------------------
     # Crop must be ACTIVE.
@@ -841,6 +955,15 @@ def complete_stage(
             "before completing the crop stage."
         )
 
+    # --------------------------------------------------------
+    # Resolve the farm-local date before mutating anything.
+    # A rejected request must leave stages untouched.
+    # --------------------------------------------------------
+
+    today = _require_farm_today(
+        stage.crop_season,
+    )
+
     try:
 
         # ----------------------------------------------------
@@ -849,7 +972,8 @@ def complete_stage(
 
         stage.status = CropStageStatus.COMPLETED
 
-        stage.completed_at = date.today()
+        # Farm-local date marks when this stage finished.
+        stage.completed_at = today
 
         # ----------------------------------------------------
         # Automatically activate next stage.
@@ -858,6 +982,7 @@ def complete_stage(
         next_stage = _activate_next_stage_if_available(
             repository,
             stage,
+            today,
         )
 
         # ----------------------------------------------------
@@ -896,6 +1021,11 @@ def skip_stage(
     repository: CropStageRepository,
     stage: CropStage,
 ) -> CropStage:
+
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
 
     # --------------------------------------------------------
     # Crop must be ACTIVE.
@@ -940,6 +1070,14 @@ def skip_stage(
         stage,
     )
 
+    # --------------------------------------------------------
+    # Resolve the farm-local date before mutating anything.
+    # --------------------------------------------------------
+
+    today = _require_farm_today(
+        stage.crop_season,
+    )
+
     try:
 
         # ----------------------------------------------------
@@ -948,7 +1086,8 @@ def skip_stage(
 
         stage.status = CropStageStatus.SKIPPED
 
-        stage.completed_at = date.today()
+        # Farm-local date marks when this stage was skipped.
+        stage.completed_at = today
 
         # ----------------------------------------------------
         # Automatically activate next stage.
@@ -957,6 +1096,7 @@ def skip_stage(
         next_stage = _activate_next_stage_if_available(
             repository,
             stage,
+            today,
         )
 
         # ----------------------------------------------------
@@ -995,6 +1135,11 @@ def activate_next_stage(
     repository: CropStageRepository,
     stage: CropStage,
 ) -> CropStage | None:
+
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
 
     # --------------------------------------------------------
     # Crop must be ACTIVE.
@@ -1036,11 +1181,30 @@ def activate_next_stage(
             "Another crop stage is already active."
         )
 
+    # --------------------------------------------------------
+    # No next stage means crop is ready for harvest; no date
+    # is needed in that case.
+    # --------------------------------------------------------
+
+    pending_stage = _get_next_pending_stage(
+        repository,
+        stage,
+    )
+
+    if pending_stage is None:
+
+        return None
+
+    today = _require_farm_today(
+        stage.crop_season,
+    )
+
     try:
 
         next_stage = _activate_next_stage_if_available(
             repository,
             stage,
+            today,
         )
 
         # ----------------------------------------------------
@@ -1119,6 +1283,11 @@ def delete_stage(
     stage: CropStage,
 ) -> None:
 
+    _lock_stage_transition(
+        repository,
+        stage,
+    )
+
     # --------------------------------------------------------
     # Crop must be PLANNED.
     # --------------------------------------------------------
@@ -1192,6 +1361,11 @@ def delete_all_stages(
     crop_season = _get_crop_season_for_stage(
         repository,
         crop_season_id,
+    )
+
+    _lock_crop_season(
+        repository,
+        crop_season,
     )
 
     # --------------------------------------------------------

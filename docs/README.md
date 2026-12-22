@@ -1,47 +1,23 @@
-# FarmMate AI - Documentation Index
+# FarmMate documentation
 
-This is the central navigation index for all project documentation.
+## Current guides
 
-## Documentation Structure
+Start with [Phase 7 evidence and blockers](reports/P7/P7_COMPLETE_TESTING_AND_READINESS_REPORT.md), [recovery procedures](operations/P7_RECOVERY.md) and the gated [Phase 8 plan](roadmap/PHASE_8.md) for release decisions.
 
-| File | Description |
-|------|-------------|
-| [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) | High-level project summary, purpose, and goals |
-| [COMPLETE_FEATURES.md](COMPLETE_FEATURES.md) | Comprehensive feature documentation with implementation status |
-| [FEATURE_MATRIX.md](FEATURE_MATRIX.md) | Feature matrix table with frontend/backend/database/status |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture with Mermaid diagrams |
-| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Directory tree and component responsibilities |
-| [TECH_STACK.md](TECH_STACK.md) | Technologies, dependencies, and build tools |
-| [FRONTEND.md](FRONTEND.md) | Flutter frontend architecture and UI components |
-| [BACKEND.md](BACKEND.md) | FastAPI backend architecture and services |
-| [DATABASE.md](DATABASE.md) | Database schemas, models, relationships, and ER diagram |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Complete API endpoint documentation |
-| [AUTHENTICATION.md](AUTHENTICATION.md) | Auth flow, tokens, and user sessions |
-| [USER_ROLES_PERMISSIONS.md](USER_ROLES_PERMISSIONS.md) | Roles, permissions, and access control |
-| [USER_FLOWS.md](USER_FLOWS.md) | User workflows and journeys |
-| [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md) | Core business rules and validation logic |
-| [AI_ML_FEATURES.md](AI_ML_FEATURES.md) | AI/ML functionality details |
-| [EXTERNAL_INTEGRATIONS.md](EXTERNAL_INTEGRATIONS.md) | External APIs and integrations |
-| [ENVIRONMENT_CONFIGURATION.md](ENVIRONMENT_CONFIGURATION.md) | Environment variables and config |
-| [INSTALLATION_SETUP.md](INSTALLATION_SETUP.md) | Local development setup |
-| [DEVELOPMENT_GUIDE.md](DEVELOPMENT_GUIDE.md) | Development workflow and commands |
-| [TESTING.md](TESTING.md) | Testing infrastructure and strategies |
-| [SECURITY.md](SECURITY.md) | Security considerations and requirements |
-| [ERROR_HANDLING.md](ERROR_HANDLING.md) | Error handling and logging |
-| [DEPLOYMENT.md](DEPLOYMENT.md) | Deployment configuration and procedures |
-| [PERFORMANCE.md](PERFORMANCE.md) | Performance characteristics and optimization |
-| [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | Known issues and workarounds |
-| [ROADMAP.md](ROADMAP.md) | Future enhancements and planned work |
-| [CHANGELOG.md](CHANGELOG.md) | Verifiable change history |
-| [AI_AGENT_CONTEXT.md](AI_AGENT_CONTEXT.md) | Context for AI coding agents |
+| Goal | Start here |
+|---|---|
+| Set up a workstation | [API and PostgreSQL](../backend/README.md) · [Flutter](../mobile/README.md) · [Scripts](../scripts/README.md) |
+| Understand the system | [Runtime map](architecture/README.md) · [Feature inventory](features/COMPLETE_FEATURES.md) · [Business rules](features/BUSINESS_LOGIC.md) |
+| Change a contract | [API reference](api/API_DOCUMENTATION.md) · [Authentication](api/AUTHENTICATION_API_CONTRACT.md) · [Schema reference](database/DATABASE.md) |
+| Work on the client | [Design guidelines](ui-ux/design_guidelines.md) · [User flows](features/USER_FLOWS.md) |
+| Review security | [Reporting](../SECURITY.md) · [Admin](security/ADMIN_SECURITY.md) · [Admin setup](development/ADMIN_SETUP_GUIDE.md) |
+| Verify a change | [Tests](testing/README.md) · [Contribution guide](../CONTRIBUTING.md) · [Agent instructions](AGENTS.md) |
+| Prepare operations | [Deployment gates](deployment/README.md) · [Scheduler runbook](operations/SCHEDULER_OPERATIONS_RUNBOOK.md) · [Phase 7 plan](roadmap/PHASE_7.md) |
 
-## Quick Links
+Feature, API and schema references are snapshots. Resolve differences against current routers, generated OpenAPI, models, migrations and provider registrations. Follow the setup and deployment guides above for current commands.
 
-- **For new developers**: Start with [PROJECT_OVERVIEW.md] and [ARCHITECTURE.md]
-- **For AI coding agents**: Start with [AI_AGENT_CONTEXT.md]
-- **For feature exploration**: Start with [COMPLETE_FEATURES.md] and [FEATURE_MATRIX.md]
-- **For API work**: Start with [API_DOCUMENTATION.md]
-- **For database work**: Start with [DATABASE.md]
+## Historical evidence
 
----
-*Generated from codebase analysis on 2026-11-21*
+[P0](reports/p0/) · [P1](reports/p1/) · [P2](reports/p2/) · [P3](reports/p3/) · [P4](reports/p4/) · [P5](reports/p5/) · [P6 organization report](reports/P6_REPOSITORY_ORGANIZATION_REPORT.md)
+
+[Earlier material](reports/legacy/), [integration reports](reports/integration/), [screenshots](screenshots/) and [other reports](reports/) preserve prior decisions, evidence and limitations. Historical paths, environment examples and acceptance statements are not operating instructions.

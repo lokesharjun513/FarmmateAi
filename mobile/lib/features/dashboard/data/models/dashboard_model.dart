@@ -3,9 +3,19 @@
 class DashboardModel {
   final String greeting;
 
+  /// IANA timezone the backend used for [greeting] (resolved from
+  /// the user's GPS coordinates, else the primary farm's timezone).
+  final String? timezone;
+
   final FarmerDashboard farmer;
 
   final FarmDashboard? farm;
+
+  final int farmCount;
+
+  final List<LandTotalDashboard> landTotals;
+
+  final int activeCropCount;
 
   final ActiveCrop? activeCrop;
 
@@ -21,8 +31,12 @@ class DashboardModel {
 
   const DashboardModel({
     required this.greeting,
+    this.timezone,
     required this.farmer,
     required this.farm,
+    this.farmCount = 0,
+    this.landTotals = const [],
+    this.activeCropCount = 0,
     required this.activeCrop,
     required this.weather,
     required this.advisor,
@@ -34,12 +48,24 @@ class DashboardModel {
   factory DashboardModel.fromJson(Map<String, dynamic> json) {
     return DashboardModel(
       greeting: json['greeting']?.toString() ?? 'Hello',
+      timezone: _nullableString(json['timezone']),
 
       farmer: FarmerDashboard.fromJson(_asMap(json['farmer'])),
 
       farm: json['farm'] is Map
           ? FarmDashboard.fromJson(_asMap(json['farm']))
           : null,
+
+      farmCount: _nonNegativeInt(json['farm_count']),
+
+      landTotals: json['land_totals'] is List
+          ? [
+              for (final item in json['land_totals'] as List)
+                if (item is Map) LandTotalDashboard.fromJson(_asMap(item)),
+            ]
+          : const [],
+
+      activeCropCount: _nonNegativeInt(json['active_crop_count']),
 
       activeCrop: json['active_crop'] is Map
           ? ActiveCrop.fromJson(_asMap(json['active_crop']))
@@ -55,6 +81,34 @@ class DashboardModel {
 
       askFm: AskFarmateDashboard.fromJson(_asMap(json['ask_fm'])),
     );
+  }
+}
+
+// ============================================================
+// LAND TOTALS
+// ============================================================
+
+class LandTotalDashboard {
+  final String unit;
+  final double totalArea;
+
+  const LandTotalDashboard({required this.unit, required this.totalArea});
+
+  factory LandTotalDashboard.fromJson(Map<String, dynamic> json) {
+    return LandTotalDashboard(
+      unit: json['unit']?.toString().trim().isNotEmpty == true
+          ? json['unit'].toString().trim()
+          : 'Acres',
+      totalArea: _toDouble(json['total_area']) ?? 0,
+    );
+  }
+
+  String get label {
+    final value = totalArea == totalArea.roundToDouble()
+        ? totalArea.toInt().toString()
+        : totalArea.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+
+    return '$value $unit';
   }
 }
 
@@ -112,6 +166,10 @@ class FarmDashboard {
 
   final String state;
 
+  /// IANA timezone identifier (e.g. 'Asia/Kolkata'), when the backend
+  /// resolved one for this farm. Used to render farm-local dates.
+  final String? timezone;
+
   final String? soilType;
 
   final String? waterSource;
@@ -131,6 +189,7 @@ class FarmDashboard {
     required this.mandal,
     required this.district,
     required this.state,
+    this.timezone,
     required this.soilType,
     required this.waterSource,
     required this.waterAvailability,
@@ -154,6 +213,8 @@ class FarmDashboard {
       district: json['district']?.toString().trim() ?? '',
 
       state: json['state']?.toString().trim() ?? '',
+
+      timezone: _nullableString(json['timezone']),
 
       soilType: _nullableString(json['soil_type']),
 
@@ -204,7 +265,15 @@ class FarmDashboard {
         ? landArea.toInt().toString()
         : landArea.toStringAsFixed(1);
 
-    return '$area $landUnit';
+    var unit = landUnit;
+
+    // "Acres" -> "Acre" when the value is exactly 1 (covers common
+    // Indian land units: acres, hectares, guntas, cents ...).
+    if (area == '1' && unit.toLowerCase().endsWith('s')) {
+      unit = unit.substring(0, unit.length - 1);
+    }
+
+    return '$area $unit';
   }
 }
 
@@ -378,11 +447,21 @@ class ActiveCrop {
 class WeatherDashboard {
   final double temperature;
 
-  final int humidity;
+  final int? humidity;
 
   final String condition;
 
   final int? rainProbability;
+
+  final double? windSpeed;
+
+  final String? windDirection;
+
+  final double? feelsLike;
+
+  final double? dailyHigh;
+
+  final double? dailyLow;
 
   final bool isAvailable;
 
@@ -403,6 +482,11 @@ class WeatherDashboard {
     required this.humidity,
     required this.condition,
     required this.rainProbability,
+    this.windSpeed,
+    this.windDirection,
+    this.feelsLike,
+    this.dailyHigh,
+    this.dailyLow,
     required this.isAvailable,
     this.locationLabel,
     this.providerLocation,
@@ -425,11 +509,21 @@ class WeatherDashboard {
     return WeatherDashboard(
       temperature: parsedTemperature ?? 0,
 
-      humidity: _toInt(json['humidity']).clamp(0, 100),
+      humidity: _nullableInt(json['humidity']),
 
       condition: condition,
 
       rainProbability: _nullableInt(json['rain_probability']),
+
+      windSpeed: _toDouble(json['wind_speed']),
+
+      windDirection: _nullableString(json['wind_direction']),
+
+      feelsLike: _toDouble(json['feels_like']),
+
+      dailyHigh: _toDouble(json['daily_high']),
+
+      dailyLow: _toDouble(json['daily_low']),
 
       isAvailable: availability is bool
           ? availability && hasUsableWeather
@@ -466,6 +560,10 @@ class WeatherDashboard {
   }
 
   String get humidityLabel {
+    if (humidity == null) {
+      return '--';
+    }
+
     return '$humidity%';
   }
 
@@ -544,15 +642,30 @@ class DashboardStats {
 
   final int pendingTasks;
 
+  final int inProgressTasks;
+
   final int completedTasks;
 
+  final int skippedTasks;
+
   final int todayTasks;
+
+  final int todayCompletedTasks;
+
+  final int todayPendingTasks;
+
+  final int todayInProgressTasks;
 
   const DashboardStats({
     required this.totalTasks,
     required this.pendingTasks,
+    this.inProgressTasks = 0,
     required this.completedTasks,
+    this.skippedTasks = 0,
     required this.todayTasks,
+    this.todayCompletedTasks = 0,
+    this.todayPendingTasks = 0,
+    this.todayInProgressTasks = 0,
   });
 
   factory DashboardStats.fromJson(Map<String, dynamic> json) {
@@ -561,9 +674,19 @@ class DashboardStats {
 
       pendingTasks: _nonNegativeInt(json['pending_tasks']),
 
+      inProgressTasks: _nonNegativeInt(json['in_progress_tasks']),
+
       completedTasks: _nonNegativeInt(json['completed_tasks']),
 
+      skippedTasks: _nonNegativeInt(json['skipped_tasks']),
+
       todayTasks: _nonNegativeInt(json['today_tasks']),
+
+      todayCompletedTasks: _nonNegativeInt(json['today_completed_tasks']),
+
+      todayPendingTasks: _nonNegativeInt(json['today_pending_tasks']),
+
+      todayInProgressTasks: _nonNegativeInt(json['today_in_progress_tasks']),
     );
   }
 
@@ -588,11 +711,28 @@ class DashboardStats {
       return 0;
     }
 
+    // Skipped tasks are deliberately NOT counted as completed.
     return completedTasks / totalTasks;
   }
 
   int get completionPercentage {
     return (completionRate * 100).round().clamp(0, 100);
+  }
+
+  double get todayCompletionRate {
+    if (todayTasks <= 0) {
+      return 0;
+    }
+
+    return todayCompletedTasks / todayTasks;
+  }
+
+  int get todayCompletionPercentage {
+    return (todayCompletionRate * 100).round().clamp(0, 100);
+  }
+
+  int get todayOpenTasks {
+    return (todayTasks - todayCompletedTasks).clamp(0, todayTasks);
   }
 }
 
@@ -613,6 +753,9 @@ class ActivityDashboard {
 
   final String scheduledDate;
 
+  final String? farmId;
+  final String? farmName;
+
   const ActivityDashboard({
     required this.id,
     required this.title,
@@ -620,6 +763,8 @@ class ActivityDashboard {
     required this.priority,
     required this.status,
     required this.scheduledDate,
+    this.farmId,
+    this.farmName,
   });
 
   factory ActivityDashboard.fromJson(Map<String, dynamic> json) {
@@ -647,6 +792,10 @@ class ActivityDashboard {
       // Backend:
       // scheduled_date
       scheduledDate: json['scheduled_date']?.toString().trim() ?? '',
+
+      farmId: _nullableString(json['farm_id']),
+
+      farmName: _nullableString(json['farm_name']),
     );
   }
 

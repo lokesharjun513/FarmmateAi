@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../shared/widgets/ios/ios_controls.dart';
+import '../../../../shared/widgets/ios/ios_layout.dart';
+import '../../../auth/providers/auth_provider.dart';
 import '../../data/farmer_repository.dart';
 import '../../data/models/farmer_profile_model.dart';
-import '../../../auth/providers/auth_provider.dart';
-import 'package:go_router/go_router.dart';
 
+/// Edit the farmer's language preference and farming experience.
+///
+/// Stored values stay language-independent; the repository and save/rollback
+/// behaviour are unchanged from the original form.
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -25,7 +32,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _isLoading = true;
   bool _isSaving = false;
 
-  final List<String> _languages = [
+  static const List<String> _languages = [
     'English',
     'తెలుగు',
     'தமிழ்',
@@ -55,7 +62,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       if (profile == null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Farmer profile not found.')),
+          SnackBar(content: Text(context.l10n.t('profileNotFound'))),
         );
 
         Navigator.of(context).pop();
@@ -107,8 +114,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully.'),
+        SnackBar(
+          content: Text(context.l10n.t('profileUpdated')),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -135,320 +142,303 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      appBar: AppBar(
-        backgroundColor: AppColors.backgroundLight,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(
-            Icons.arrow_back_rounded,
-            color: AppColors.primaryDark,
-          ),
-        ),
-        title: const Text(
-          'Edit Profile',
-          style: TextStyle(
-            color: AppColors.primaryDark,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            )
-          : _buildContent(),
-    );
-  }
+  Future<void> _pickLanguage() async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final colors = sheetContext.colors;
+        final l10n = sheetContext.l10n;
 
-  Widget _buildContent() {
-    final authProvider = context.read<AuthProvider>();
-    final user = authProvider.user;
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildProfileHeader(),
-
-            const SizedBox(height: 28),
-
-            _buildSectionTitle('Personal Information'),
-
-            const SizedBox(height: 12),
-
-            _buildReadOnlyField(
-              icon: Icons.person_outline_rounded,
-              label: 'Name',
-              value: user?.fullName ?? 'Farmer',
-            ),
-
-            const SizedBox(height: 12),
-
-            _buildReadOnlyField(
-              icon: Icons.phone_outlined,
-              label: 'Mobile Number',
-              value: user?.mobile ?? 'Mobile number',
-            ),
-
-            const SizedBox(height: 28),
-
-            _buildSectionTitle('Farming Profile'),
-
-            const SizedBox(height: 12),
-
-            _buildLanguageSelector(),
-
-            const SizedBox(height: 20),
-
-            _buildExperienceSelector(),
-
-            const SizedBox(height: 32),
-
-            _buildSaveButton(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildProfileHeader() {
-    return Center(
-      child: Column(
-        children: [
-          Container(
-            width: 96,
-            height: 96,
-            decoration: BoxDecoration(
-              color: AppColors.primarySurface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.18),
-                width: 2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primaryDark.withValues(alpha: 0.08),
-                  blurRadius: 18,
-                  offset: const Offset(0, 7),
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.t('preferredLanguage'),
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    children: [
+                      for (final language in _languages)
+                        ListTile(
+                          key: Key('edit_profile_language_$language'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(
+                            language,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 15,
+                            ),
+                          ),
+                          trailing: _selectedLanguage == language
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: colors.primaryAction,
+                                )
+                              : null,
+                          onTap: () => Navigator.of(sheetContext).pop(language),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            child: const Icon(
+          ),
+        );
+      },
+    );
+
+    if (selected == null || !mounted) return;
+
+    setState(() {
+      _selectedLanguage = selected;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return IOSPage(
+      title: context.l10n.t('editProfile'),
+      child: _isLoading
+          ? Center(
+              child: CircularProgressIndicator(color: colors.primaryAction),
+            )
+          : _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
+    final l10n = context.l10n;
+    final user = context.read<AuthProvider>().user;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      physics: const BouncingScrollPhysics(),
+      children: [
+        const _ProfileHeader(),
+        const SizedBox(height: 20),
+        IOSGroupedSection(
+          title: l10n.t('personalInformation'),
+          children: [
+            _ReadOnlyRow(
+              icon: Icons.person_outline_rounded,
+              label: l10n.t('name'),
+              value: user?.fullName ?? l10n.t('farmer'),
+            ),
+            _ReadOnlyRow(
+              icon: Icons.phone_outlined,
+              label: l10n.t('mobileNumber'),
+              value: user?.mobile ?? l10n.t('mobileNumber'),
+            ),
+          ],
+        ),
+        IOSGroupedSection(
+          title: l10n.t('farmingProfile'),
+          children: [
+            IOSSettingsRow(
+              key: const Key('edit_profile_language'),
+              icon: Icons.language_rounded,
+              title: l10n.t('preferredLanguage'),
+              subtitle: _selectedLanguage,
+              onTap: _pickLanguage,
+            ),
+            _ExperienceRow(
+              years: _experienceYears,
+              onDecrease: _experienceYears > 1
+                  ? () {
+                      setState(() {
+                        _experienceYears--;
+                      });
+                    }
+                  : null,
+              onIncrease: _experienceYears < 50
+                  ? () {
+                      setState(() {
+                        _experienceYears++;
+                      });
+                    }
+                  : null,
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        IOSPrimaryButton(
+          label: l10n.t('saveChanges'),
+          icon: Icons.check_rounded,
+          loading: _isSaving,
+          onPressed: _saveProfile,
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return IOSCard(
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: colors.primaryAction.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
               Icons.agriculture_rounded,
-              color: AppColors.primary,
-              size: 42,
+              color: colors.primaryAction,
+              size: 26,
             ),
           ),
-
-          const SizedBox(height: 12),
-
-          const Text(
-            'Update your farming profile',
-            style: TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              context.l10n.t('updateFarmingProfile'),
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildSectionTitle(String title) {
-    return Text(
-      title,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
-        fontSize: 16,
-        fontWeight: FontWeight.w800,
-      ),
-    );
-  }
+class _ReadOnlyRow extends StatelessWidget {
+  const _ReadOnlyRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
-  Widget _buildReadOnlyField({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderLight),
-      ),
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 30,
+            height: 30,
             decoration: BoxDecoration(
-              color: AppColors.primarySurface,
-              borderRadius: BorderRadius.circular(13),
+              color: colors.primaryAction.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, color: AppColors.primary, size: 21),
+            child: Icon(icon, size: 17, color: colors.primaryAction),
           ),
-
-          const SizedBox(width: 13),
-
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: AppColors.textHint,
+                  style: TextStyle(
+                    color: colors.textSecondary,
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   value,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ],
             ),
           ),
-
-          const Icon(
+          Icon(
             Icons.lock_outline_rounded,
-            color: AppColors.textHint,
-            size: 18,
+            color: colors.textTertiary,
+            size: 16,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildLanguageSelector() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderLight),
-      ),
+class _ExperienceRow extends StatelessWidget {
+  const _ExperienceRow({
+    required this.years,
+    required this.onDecrease,
+    required this.onIncrease,
+  });
+
+  final int years;
+  final VoidCallback? onDecrease;
+  final VoidCallback? onIncrease;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.language_rounded, color: AppColors.primary, size: 20),
-              SizedBox(width: 9),
-              Text(
-                'Preferred Language',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-
-          DropdownButtonFormField<String>(
-            initialValue: _languages.contains(_selectedLanguage)
-                ? _selectedLanguage
-                : null,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: AppColors.backgroundLight,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.borderLight),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: const BorderSide(color: AppColors.borderLight),
-              ),
-            ),
-            items: _languages
-                .map(
-                  (language) =>
-                      DropdownMenuItem(value: language, child: Text(language)),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value == null) return;
-
-              setState(() {
-                _selectedLanguage = value;
-              });
-            },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildExperienceSelector() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: Column(
-        children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.agriculture_outlined,
-                color: AppColors.primary,
-                size: 20,
+                color: colors.primaryAction,
+                size: 18,
               ),
-              SizedBox(width: 9),
+              const SizedBox(width: 8),
               Text(
-                'Farming Experience',
+                context.l10n.t('farmingExperience'),
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: colors.textPrimary,
                   fontSize: 14,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 18),
-
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _buildExperienceButton(
-                icon: Icons.remove_rounded,
-                onTap: _experienceYears > 1
-                    ? () {
-                        setState(() {
-                          _experienceYears--;
-                        });
-                      }
-                    : null,
-              ),
-
+              _StepButton(icon: Icons.remove_rounded, onTap: onDecrease),
               const SizedBox(width: 24),
-
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 transitionBuilder: (child, animation) {
@@ -458,62 +448,58 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   );
                 },
                 child: Container(
-                  key: ValueKey(_experienceYears),
-                  width: 100,
-                  height: 82,
+                  key: ValueKey(years),
+                  width: 96,
+                  height: 74,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: AppColors.primaryLight.withValues(alpha: 0.6),
-                    ),
+                    color: colors.primaryAction.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        '$_experienceYears',
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800,
+                        '$years',
+                        style: TextStyle(
+                          color: colors.primaryAction,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
                         ),
                       ),
-                      const Text(
-                        'years',
+                      const SizedBox(height: 2),
+                      Text(
+                        context.l10n.t('years'),
                         style: TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
+                          color: colors.textSecondary,
+                          fontSize: 11.5,
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-
               const SizedBox(width: 24),
-
-              _buildExperienceButton(
-                icon: Icons.add_rounded,
-                onTap: _experienceYears < 50
-                    ? () {
-                        setState(() {
-                          _experienceYears++;
-                        });
-                      }
-                    : null,
-              ),
+              _StepButton(icon: Icons.add_rounded, onTap: onIncrease),
             ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildExperienceButton({
-    required IconData icon,
-    required VoidCallback? onTap,
-  }) {
+class _StepButton extends StatelessWidget {
+  const _StepButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final enabled = onTap != null;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -523,72 +509,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: AppColors.primarySurface,
+            color: colors.fillSubtle,
             shape: BoxShape.circle,
-            border: Border.all(color: AppColors.borderLight),
           ),
           child: Icon(
             icon,
-            color: onTap == null ? AppColors.textHint : AppColors.primary,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSaveButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 58,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppColors.primary, AppColors.primaryLight],
-          ),
-          borderRadius: BorderRadius.circular(29),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.20),
-              blurRadius: 18,
-              offset: const Offset(0, 7),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: _isSaving ? null : _saveProfile,
-            borderRadius: BorderRadius.circular(29),
-            child: Center(
-              child: _isSaving
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Save Changes',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        SizedBox(width: 9),
-                        Icon(
-                          Icons.check_rounded,
-                          color: Colors.white,
-                          size: 21,
-                        ),
-                      ],
-                    ),
-            ),
+            color: enabled ? colors.primaryAction : colors.textTertiary,
           ),
         ),
       ),

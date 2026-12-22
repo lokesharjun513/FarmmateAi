@@ -137,6 +137,11 @@ async def test_get_current_weather_success():
 
     assert result.rain_probability == 20
 
+    # Timezone field is populated from WeatherAPI's tz_id so that
+    # clients can render timestamps in the observation location's
+    # own wall-clock time.
+    assert result.timezone == "Asia/Kolkata"
+
     # Sunrise/sunset are parsed in the provider's location timezone.
     tz = ZoneInfo("Asia/Kolkata")
 
@@ -624,3 +629,161 @@ async def test_get_weather_recommendation_normal_weather():
         "suitable"
         in result.recommendation
     )
+
+
+# ============================================================
+# FORECASTS / EXTENDED MEASUREMENTS
+# ============================================================
+
+
+def make_rich_payload():
+    payload = make_payload()
+
+    payload["current"]["wind_dir"] = "NE"
+
+    first_day = payload["forecast"]["forecastday"][0]
+    first_day["date"] = "2026-11-23"
+    first_day["day"] = {
+        "daily_chance_of_rain": 40,
+        "maxtemp_c": 34.5,
+        "mintemp_c": 22.1,
+        "totalprecip_mm": 3.2,
+        "condition": {"code": 1063, "text": "Patchy rain possible"},
+    }
+    first_day["hour"] = [
+        {
+            "time": "2026-11-23 09:00",
+            "temp_c": 30.0,
+            "chance_of_rain": 25,
+            "condition": {"code": 1000, "text": "Sunny"},
+        },
+        {
+            "time": "2026-11-23 10:00",
+            "temp_c": 31.0,
+            "chance_of_rain": 35,
+            "condition": {"code": 1183, "text": "Light rain"},
+        },
+        {
+            # Malformed entries are skipped, never invented.
+            "time": "not-a-date",
+            "temp_c": 1,
+        },
+    ]
+
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_get_current_weather_parses_forecasts_and_extended_metrics():
+
+    service = WeatherService(
+        weather_provider=MockWeatherProvider(make_rich_payload()),
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    result = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+    )).data
+
+    assert result.wind_direction == "NE"
+    assert result.daily_high == 34.5
+    assert result.daily_low == 22.1
+
+    assert len(result.hourly_forecast) == 2
+
+    first_hour = result.hourly_forecast[0]
+    assert first_hour.time.tzinfo is not None
+    assert first_hour.time.hour == 9
+    assert first_hour.temperature == 30.0
+    assert first_hour.rain_probability == 25
+    assert first_hour.weather_code == 0
+    assert first_hour.weather_condition == "Sunny"
+
+    assert result.hourly_forecast[1].weather_code == 61
+
+    assert len(result.daily_forecast) == 1
+
+    day = result.daily_forecast[0]
+    assert day.max_temperature == 34.5
+    assert day.min_temperature == 22.1
+    assert day.rain_probability == 40
+    assert day.rainfall_mm == 3.2
+    assert day.weather_code == 61
+    assert day.date.tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_get_current_weather_handles_missing_forecast_gracefully():
+
+    service = WeatherService(
+        weather_provider=MockWeatherProvider(make_payload()),
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    result = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+    )).data
+
+    assert result.hourly_forecast == []
+    assert result.daily_forecast == []
+    assert result.daily_high is None
+    assert result.daily_low is None
+
+
+@pytest.mark.asyncio
+async def test_cached_weather_keeps_per_caller_location_label():
+
+    service = WeatherService(
+        weather_provider=MockWeatherProvider(make_payload()),
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    first = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+        location="Farm A Village",
+    )).data
+
+    second = (await service.get_current_weather(
+        latitude=14.4426,
+        longitude=79.9865,
+        location="Farm B Village",
+    )).data
+
+    assert first.location == "Farm A Village"
+    assert second.location == "Farm B Village"
+
+    # Same coordinates -> one upstream response, two correct labels.
+    assert first.temperature == second.temperature
+
+@pytest.mark.asyncio
+async def test_cached_weather_does_not_leak_first_callers_label_or_precise_coordinates():
+
+    service = WeatherService(
+        weather_provider=MockWeatherProvider(make_payload()),
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    first = (await service.get_current_weather(
+        latitude=14.91671,
+        longitude=79.99441,
+        location="Farmer A Farm",
+    )).data
+
+    second = (await service.get_current_weather(
+        latitude=14.91674,
+        longitude=79.99444,
+    )).data
+
+    assert first.location == "Farmer A Farm"
+    # The cached entry must not hand caller B caller A's farm label.
+    assert second.location != "Farmer A Farm"
+    # Coordinates are capped at the cache-key precision (~11 m).
+    assert second.latitude == round(14.91674, 4)
+    assert second.longitude == round(79.99444, 4)

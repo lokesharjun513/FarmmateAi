@@ -82,6 +82,72 @@ class ActivityStatus(str, Enum):
 
 
 # ============================================================
+# ACTIVITY SKIP REASON
+#
+# Stored when a farmer skips an activity. "OTHER" requires a
+# free-text explanation. NULL for activities that were never
+# skipped (including legacy skipped rows created before P3.18).
+# ============================================================
+
+
+class ActivitySkipReason(str, Enum):
+
+    RAIN_OR_WEATHER = "RAIN_OR_WEATHER"
+
+    NOT_REQUIRED = "NOT_REQUIRED"
+
+    RESOURCES_UNAVAILABLE = "RESOURCES_UNAVAILABLE"
+
+    LABOUR_UNAVAILABLE = "LABOUR_UNAVAILABLE"
+
+    MISSED_WINDOW = "MISSED_WINDOW"
+
+    OTHER = "OTHER"
+
+
+# ============================================================
+# CHANGE METHOD
+#
+# How a schedule or lifecycle change was produced.
+# ============================================================
+
+
+class ActivityChangeMethod(str, Enum):
+
+    MANUAL = "MANUAL"
+
+    AI = "AI"
+
+    SYSTEM = "SYSTEM"
+
+
+# ============================================================
+# ACTIVITY EVENT TYPE
+#
+# Append-only audit history for a single activity.
+# ============================================================
+
+
+class ActivityEventType(str, Enum):
+
+    CREATED = "CREATED"
+
+    RESCHEDULED = "RESCHEDULED"
+
+    STARTED = "STARTED"
+
+    COMPLETED = "COMPLETED"
+
+    SKIPPED = "SKIPPED"
+
+    RESTORED = "RESTORED"
+
+    REOPENED = "REOPENED"
+
+    CORRECTED = "CORRECTED"
+
+
+# ============================================================
 # ACTIVITY SOURCE
 # ============================================================
 
@@ -260,6 +326,20 @@ class Activity(Base, TimestampMixin):
             "stage_id",
             "status",
         ),
+
+        # ----------------------------------------------------
+        # CROP + STATUS + SCHEDULED DATE
+        #
+        # Supports overdue/today/upcoming queries and the
+        # farm-first Tasks workspace in one pass.
+        # ----------------------------------------------------
+
+        Index(
+            "ix_activity_crop_status_scheduled",
+            "crop_season_id",
+            "status",
+            "scheduled_date",
+        ),
     )
 
     # ========================================================
@@ -407,6 +487,58 @@ class Activity(Base, TimestampMixin):
     )
 
     # ========================================================
+    # ACTUAL START DATE
+    #
+    # Farm-local date on which work actually started.
+    # Kept separate from completed_date and from the crop
+    # stage's started_at.
+    # ========================================================
+
+    actual_start_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    # ========================================================
+    # SKIP REASON
+    #
+    # Only set while status == SKIPPED. The reason is copied
+    # into the activity history and shown on the timeline.
+    # ========================================================
+
+    skip_reason: Mapped[ActivitySkipReason | None] = mapped_column(
+        SqlEnum(
+            ActivitySkipReason,
+            name="activity_skip_reason",
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+
+    skip_reason_note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    # ========================================================
+    # INDIVIDUAL REMINDER TIME
+    #
+    # Optional per-activity override of the farmer's default
+    # reminder time (farm-local hour/minute). NULL uses the
+    # notification preference default.
+    # ========================================================
+
+    reminder_hour: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    reminder_minute: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    # ========================================================
     # STATUS
     # ========================================================
 
@@ -497,4 +629,149 @@ class Activity(Base, TimestampMixin):
         "CropStage",
         back_populates="activities",
         passive_deletes=True,
+    )
+
+    # ========================================================
+    # AUDIT HISTORY
+    #
+    # Append-only events. Deleting the activity deletes its
+    # history (the crop history is gone with it).
+    # ========================================================
+
+    events: Mapped[list["ActivityEvent"]] = relationship(
+        "ActivityEvent",
+        back_populates="activity",
+        cascade="all, delete-orphan",
+        order_by="ActivityEvent.created_at",
+    )
+
+
+# ============================================================
+# ACTIVITY EVENT
+#
+# One immutable row per applied lifecycle / schedule change.
+# ============================================================
+
+
+class ActivityEvent(Base, TimestampMixin):
+
+    __tablename__ = "activity_events"
+
+    __table_args__ = (
+
+        Index(
+            "ix_activity_event_activity_created",
+            "activity_id",
+            "created_at",
+        ),
+
+        Index(
+            "ix_activity_event_crop_created",
+            "crop_season_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    activity_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "activities.id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+
+    crop_season_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "crop_seasons.id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+
+    actor_farmer_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey(
+            "farmers.id",
+            ondelete="SET NULL",
+        ),
+        nullable=True,
+    )
+
+    event_type: Mapped[ActivityEventType] = mapped_column(
+        SqlEnum(
+            ActivityEventType,
+            name="activity_event_type",
+            native_enum=True,
+        ),
+        nullable=False,
+    )
+
+    change_method: Mapped[ActivityChangeMethod] = mapped_column(
+        SqlEnum(
+            ActivityChangeMethod,
+            name="activity_change_method",
+            native_enum=True,
+        ),
+        default=ActivityChangeMethod.MANUAL,
+        nullable=False,
+    )
+
+    previous_status: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    new_status: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    previous_scheduled_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    new_scheduled_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    previous_completed_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    new_completed_date: Mapped[date | None] = mapped_column(
+        Date,
+        nullable=True,
+    )
+
+    skip_reason: Mapped[str | None] = mapped_column(
+        String(30),
+        nullable=True,
+    )
+
+    schedule_revision: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    note: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    activity: Mapped["Activity"] = relationship(
+        "Activity",
+        back_populates="events",
     )

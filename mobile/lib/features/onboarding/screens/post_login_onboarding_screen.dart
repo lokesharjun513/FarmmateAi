@@ -1,14 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../core/session/auth_session.dart';
+import '../../../core/utils/secure_logging.dart';
+
+import '../../../app/localization/app_localizations.dart';
+import '../../../app/theme/farmmate_theme.dart';
 import '../../../features/weather/location_service.dart';
+import '../../../shared/widgets/ios/ios_controls.dart';
+import '../../../shared/widgets/ios/ios_layout.dart';
+import '../../../shared/widgets/ios/ios_states.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../farm/data/farm_repository.dart';
 import '../../farm/data/models/farm_model.dart';
 import '../../farm/presentation/widgets/add_farm_form.dart';
 import '../../farmer/data/farmer_repository.dart';
+import '../../farmer/data/models/farmer_profile_model.dart';
 
 class PostLoginOnboardingScreen extends StatefulWidget {
   const PostLoginOnboardingScreen({
@@ -28,7 +38,7 @@ class PostLoginOnboardingScreen extends StatefulWidget {
 }
 
 class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final LocationService _locationService;
   late final FarmerRepository _farmerRepository;
 
@@ -45,6 +55,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   bool _locationCompleted = false;
   bool _isSubmitting = false;
   String? _locationError;
+  DeviceLocationAccess _locationAccess = DeviceLocationAccess.unknown;
+  int? _farmFormGeneration;
 
   final List<String> _languages = const [
     'English',
@@ -57,26 +69,30 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
   final List<_ExperienceOption> _experiences = const [
     _ExperienceOption(
-      title: 'Just getting started',
-      subtitle: 'I am new to farming',
+      id: 'new',
+      titleKey: 'onboardingExpNewTitle',
+      subtitleKey: 'onboardingExpNewSubtitle',
       icon: Icons.spa_rounded,
       years: 0,
     ),
     _ExperienceOption(
-      title: '1–3 years',
-      subtitle: 'I am learning and gaining experience',
+      id: '1-3',
+      titleKey: 'onboardingExp1to3Title',
+      subtitleKey: 'onboardingExp1to3Subtitle',
       icon: Icons.eco_rounded,
       years: 2,
     ),
     _ExperienceOption(
-      title: '3–10 years',
-      subtitle: 'I have good farming experience',
+      id: '3-10',
+      titleKey: 'onboardingExp3to10Title',
+      subtitleKey: 'onboardingExp3to10Subtitle',
       icon: Icons.agriculture_rounded,
       years: 6,
     ),
     _ExperienceOption(
-      title: '10+ years',
-      subtitle: 'I am an experienced farmer',
+      id: '10+',
+      titleKey: 'onboardingExp10Title',
+      subtitleKey: 'onboardingExp10Subtitle',
       icon: Icons.landscape_rounded,
       years: 10,
     ),
@@ -85,6 +101,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   @override
   void initState() {
     super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
 
     _locationService = widget.locationService ?? const LocationService();
     _farmerRepository = widget.farmerRepository ?? FarmerRepository();
@@ -104,8 +122,44 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
     _animationController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Returning from the system settings page: refresh the access state
+    // so the location step offers "Try Again" once the farmer enabled
+    // permission or location services.
+    if (state == AppLifecycleState.resumed &&
+        _step == 0 &&
+        !_locationLoading &&
+        !_locationCompleted) {
+      _refreshLocationAccess();
+    }
+  }
+
+  Future<void> _refreshLocationAccess() async {
+    try {
+      final access = await _locationService.checkAccess();
+
+      if (!mounted || _step != 0) {
+        return;
+      }
+
+      setState(() {
+        _locationAccess = access;
+
+        if (access == DeviceLocationAccess.granted) {
+          _locationError = null;
+        }
+      });
+    } catch (_) {
+      // Keep the previous state; the farmer can still continue without
+      // location.
+    }
   }
 
   // ============================================================
@@ -113,7 +167,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // ============================================================
 
   Future<void> _requestLocation() async {
-    if (_locationLoading || _locationCompleted) {
+    if (_locationLoading) {
       return;
     }
 
@@ -122,42 +176,130 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       _locationError = null;
     });
 
+    LocationData? location;
+    Object? failure;
+
     try {
-      final location = await _locationService.getCurrentLocation();
-
-      if (!mounted) return;
-
-      _locationData = location;
-
-      if (location != null) {
-        debugPrint('--------------------------------');
-        debugPrint('FarmMate Onboarding Location');
-        debugPrint('Location: ${location.locationName}');
-        debugPrint('Latitude: ${location.latitude}');
-        debugPrint('Longitude: ${location.longitude}');
-        debugPrint('State: ${location.state}');
-        debugPrint('District: ${location.district}');
-        debugPrint('Mandal: ${location.mandal}');
-        debugPrint('Village: ${location.village}');
-        debugPrint('--------------------------------');
-      }
+      location = await _locationService.getCurrentLocation();
     } catch (e) {
-      if (!mounted) return;
-
-      _locationError = _extractErrorMessage(e);
-
-      debugPrint('Location error: $_locationError');
+      failure = e;
     }
 
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
+
+    // The service returns null (instead of throwing) for permission
+    // problems. Check the access state so the UI can offer the right
+    // action: retry, open settings, or continue without location.
+    var access = DeviceLocationAccess.unknown;
+
+    if (location == null) {
+      try {
+        access = await _locationService.checkAccess();
+      } catch (_) {
+        access = DeviceLocationAccess.unknown;
+      }
+
+      if (!mounted) {
+        return;
+      }
+    }
 
     setState(() {
       _locationLoading = false;
-      _locationCompleted = true;
+      _locationAccess = access;
+
+      if (location != null) {
+        _locationData = location;
+        _locationCompleted = true;
+        _step = 1;
+      } else {
+        _locationCompleted = false;
+        _locationError = _locationErrorMessage(access, failure);
+      }
+    });
+
+    if (location == null) {
+      // Stay on the location step so the farmer can retry or choose
+      // "Continue Without Location" explicitly. Never auto-advance on
+      // failure: the previous behavior silently skipped the decision.
+      return;
+    }
+
+    secureDebugPrint('--------------------------------');
+    secureDebugPrint('FarmMate Onboarding Location');
+    secureDebugPrint('Location: ${location.locationName}');
+    secureDebugPrint('Latitude: [REDACTED]');
+    secureDebugPrint('Longitude: [REDACTED]');
+    secureDebugPrint('State: ${location.state}');
+    secureDebugPrint('District: ${location.district}');
+    secureDebugPrint('Mandal: ${location.mandal}');
+    secureDebugPrint('Village: ${location.village}');
+    secureDebugPrint('--------------------------------');
+
+    _restartAnimation();
+  }
+
+  String _locationErrorMessage(DeviceLocationAccess access, Object? failure) {
+    final l10n = context.l10n;
+
+    if (failure is TimeoutException) {
+      return l10n.t('onboardingLocationTimeout');
+    }
+
+    switch (access) {
+      case DeviceLocationAccess.deniedForever:
+        return l10n.t('onboardingLocationDeniedForever');
+      case DeviceLocationAccess.denied:
+        return l10n.t('onboardingLocationDenied');
+      case DeviceLocationAccess.serviceDisabled:
+        return l10n.t('onboardingLocationServiceOff');
+      case DeviceLocationAccess.granted:
+        return l10n.t('onboardingLocationNotFound');
+      case DeviceLocationAccess.unknown:
+        if (failure != null) {
+          return _extractErrorMessage(failure);
+        }
+
+        return l10n.t('onboardingLocationUnknown');
+    }
+  }
+
+  void _continueWithoutLocation() {
+    setState(() {
       _step = 1;
     });
 
     _restartAnimation();
+  }
+
+  Future<void> _openSettings({required bool appSettings}) async {
+    try {
+      final opened = appSettings
+          ? await _locationService.openAppSettings()
+          : await _locationService.openLocationSettings();
+
+      if (!opened && mounted) {
+        _showMessage(context.l10n.t('onboardingOpenSettingsFailed'));
+      }
+    } catch (_) {
+      if (mounted) {
+        _showMessage(context.l10n.t('onboardingOpenSettingsFailed'));
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
   }
 
   String _extractErrorMessage(Object error) {
@@ -167,7 +309,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       return message.substring('Exception: '.length).trim();
     }
 
-    return message.isEmpty ? 'Unable to detect your location.' : message;
+    return message.isEmpty
+        ? context.l10n.t('onboardingLocationUnable')
+        : message;
   }
 
   // ============================================================
@@ -250,50 +394,65 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.backgroundLight,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final horizontalPadding = constraints.maxWidth < 380 ? 20.0 : 28.0;
+    final colors = context.colors;
 
-            return Padding(
-              padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
-              child: Column(
-                children: [
-                  _buildTopBar(),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          return;
+        }
 
-                  Expanded(
-                    child: AnimatedBuilder(
-                      animation: _animationController,
-                      builder: (context, child) {
-                        final animation = CurvedAnimation(
-                          parent: _animationController,
-                          curve: Curves.easeOutCubic,
-                        );
+        // Step 4 is owned by AddFarmForm's own PopScope so backing out can
+        // confirm discard and return to this step instead of popping the
+        // onboarding route.
+        if (_step == 4) {
+          return;
+        }
 
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0, 0.025),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: _buildCurrentStep(),
-                    ),
+        _back();
+      },
+      child: Scaffold(
+        backgroundColor: colors.systemBackground,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: FarmMateMetrics.screenMargin,
+            ),
+            child: Column(
+              children: [
+                _buildTopBar(),
+
+                Expanded(
+                  child: AnimatedBuilder(
+                    animation: _animationController,
+                    builder: (context, child) {
+                      final animation = CurvedAnimation(
+                        parent: _animationController,
+                        curve: Curves.easeOutCubic,
+                      );
+
+                      return FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.025),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: _buildCurrentStep(),
                   ),
+                ),
 
-                  _buildBottomButton(),
+                _buildBottomButton(),
 
-                  const SizedBox(height: 18),
-                ],
-              ),
-            );
-          },
+                const SizedBox(height: 18),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -304,6 +463,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // ============================================================
 
   Widget _buildTopBar() {
+    final colors = context.colors;
+
     return SizedBox(
       height: 64,
       child: Row(
@@ -319,22 +480,22 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: AppColors.primarySurface,
+                      color: colors.primaryAction.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(9),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.auto_awesome_rounded,
-                      color: AppColors.primary,
+                      color: colors.primaryAction,
                       size: 16,
                     ),
                   ),
 
                   const SizedBox(width: 8),
 
-                  const Text(
+                  Text(
                     'FarmMate AI',
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: colors.textPrimary,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -0.2,
@@ -352,6 +513,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildBackButton() {
+    final colors = context.colors;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -361,23 +524,13 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: AppColors.surfaceLight,
+            color: colors.surface,
             shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.borderLight.withValues(alpha: 0.8),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primaryDark.withValues(alpha: 0.06),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
           ),
-          child: const Icon(
+          child: Icon(
             Icons.arrow_back_rounded,
             size: 20,
-            color: AppColors.textPrimary,
+            color: colors.textPrimary,
           ),
         ),
       ),
@@ -415,23 +568,23 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // ============================================================
 
   Widget _buildLocationStep() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Center(
       child: SingleChildScrollView(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildLargeIcon(
-              Icons.location_on_rounded,
-              AppColors.primarySurface,
-            ),
+            _buildLargeIcon(Icons.location_on_rounded),
 
             const SizedBox(height: 28),
 
-            const Text(
-              'Let’s get your location',
+            Text(
+              l10n.t('onboardingLocationTitle'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 26,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.7,
@@ -440,11 +593,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 10),
 
-            const Text(
-              'Your location helps FarmMate provide more relevant weather insights and local farming guidance.',
+            Text(
+              l10n.t('onboardingLocationBody'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -461,11 +614,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 18),
 
-            const Text(
-              'You can continue even if location access is unavailable.',
+            Text(
+              l10n.t('onboardingLocationContinueHint'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textHint,
+                color: colors.textTertiary,
                 fontSize: 11.5,
                 height: 1.4,
               ),
@@ -477,39 +630,33 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildLocationLoading() {
+    final colors = context.colors;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
       ),
-      child: const Row(
+      child: Row(
         children: [
           SizedBox(
             width: 23,
             height: 23,
             child: CircularProgressIndicator(
               strokeWidth: 2.3,
-              color: AppColors.primary,
+              color: colors.primaryAction,
             ),
           ),
 
-          SizedBox(width: 13),
+          const SizedBox(width: 13),
 
           Expanded(
             child: Text(
-              'Finding your location...',
+              context.l10n.t('onboardingFindingLocation'),
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -521,6 +668,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildDetectedLocation(LocationData location) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     final parts = <String>[
       if (location.village?.trim().isNotEmpty == true) location.village!.trim(),
       if (location.mandal?.trim().isNotEmpty == true) location.mandal!.trim(),
@@ -537,16 +687,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.18)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 7),
-          ),
-        ],
       ),
       child: Row(
         children: [
@@ -554,12 +696,12 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: AppColors.primarySurface,
+              color: colors.primaryAction.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.location_on_rounded,
-              color: AppColors.primary,
+              color: colors.primaryAction,
               size: 23,
             ),
           ),
@@ -570,10 +712,10 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Location detected',
+                Text(
+                  l10n.t('onboardingLocationDetected'),
                   style: TextStyle(
-                    color: AppColors.primary,
+                    color: colors.primaryAction,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.2,
@@ -586,8 +728,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                   displayLocation,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: colors.textPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                     height: 1.3,
@@ -597,9 +739,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             ),
           ),
 
-          const Icon(
+          Icon(
             Icons.check_circle_rounded,
-            color: AppColors.primary,
+            color: colors.primaryAction,
             size: 22,
           ),
         ],
@@ -608,13 +750,15 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildLocationUnavailable() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
+        color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderLight),
       ),
       child: Row(
         children: [
@@ -622,12 +766,12 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             width: 46,
             height: 46,
             decoration: BoxDecoration(
-              color: AppColors.backgroundLight,
+              color: colors.fillSubtle,
               borderRadius: BorderRadius.circular(15),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.location_off_rounded,
-              color: AppColors.textSecondary,
+              color: colors.textSecondary,
               size: 22,
             ),
           ),
@@ -638,10 +782,10 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Location unavailable',
+                Text(
+                  l10n.t('onboardingLocationUnavailable'),
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: colors.textPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -650,12 +794,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                 const SizedBox(height: 4),
 
                 Text(
-                  _locationError ??
-                      'You can continue and add your location later.',
+                  _locationError ?? l10n.t('onboardingLocationLaterHint'),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: colors.textSecondary,
                     fontSize: 11.5,
                     height: 1.35,
                   ),
@@ -669,29 +812,36 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildLocationUnavailableWithErrorActions() {
+    final l10n = context.l10n;
+
+    final permanentlyDenied =
+        _locationAccess == DeviceLocationAccess.deniedForever;
+    final serviceDisabled =
+        _locationAccess == DeviceLocationAccess.serviceDisabled;
+
     return Column(
       children: [
         _buildLocationUnavailable(),
         const SizedBox(height: 16),
         Row(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: _requestLocation,
-                child: const Text('Try Again'),
+              child: IOSSecondaryButton(
+                label: permanentlyDenied
+                    ? l10n.t('onboardingOpenSettings')
+                    : serviceDisabled
+                    ? l10n.t('onboardingTurnOnLocation')
+                    : l10n.t('onboardingTryAgain'),
+                onPressed: permanentlyDenied || serviceDisabled
+                    ? () => _openSettings(appSettings: permanentlyDenied)
+                    : _requestLocation,
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: ElevatedButton(
-                onPressed: () {
-                  setState(() {
-                    _step = 1;
-                  });
-                  _restartAnimation();
-                },
-                child: const Text('Continue Without Location'),
+              child: IOSPrimaryButton(
+                label: l10n.t('onboardingContinueWithoutLocation'),
+                onPressed: _continueWithoutLocation,
               ),
             ),
           ],
@@ -705,20 +855,23 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // ============================================================
 
   Widget _buildLanguageStep() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 30),
 
-          _buildStepLabel('STEP 1 OF 3'),
+          _buildStepLabel(l10n.t('onboardingStepLanguage')),
 
           const SizedBox(height: 12),
 
-          const Text(
-            'Which language\nfeels natural to you?',
+          Text(
+            l10n.t('onboardingLanguageTitle'),
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 28,
               fontWeight: FontWeight.w800,
               height: 1.12,
@@ -728,87 +881,69 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
           const SizedBox(height: 10),
 
-          const Text(
-            'FarmMate will use this language when talking with you.',
+          Text(
+            l10n.t('onboardingLanguageBody'),
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: colors.textSecondary,
               fontSize: 14,
               height: 1.4,
             ),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
 
-          ..._languages.map(_buildLanguageOption),
+          IOSGroupedSection(
+            children: _languages.map(_buildLanguageOption).toList(),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildLanguageOption(String language) {
+    final colors = context.colors;
     final selected = _selectedLanguage == language;
 
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         setState(() {
           _selectedLanguage = language;
         });
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primarySurface : AppColors.surfaceLight,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.50)
-                : AppColors.borderLight,
-            width: selected ? 1.3 : 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primaryDark.withValues(
-                alpha: selected ? 0.08 : 0.035,
-              ),
-              blurRadius: selected ? 18 : 12,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        color: selected
+            ? colors.primaryAction.withValues(alpha: 0.08)
+            : Colors.transparent,
         child: Row(
           children: [
             Expanded(
               child: Text(
-                language,
+                _languageDisplayName(language),
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: colors.textPrimary,
                   fontSize: 15,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
             ),
 
             AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 24,
-              height: 24,
+              width: 22,
+              height: 22,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: selected ? AppColors.primary : Colors.transparent,
+                color: selected ? colors.primaryAction : Colors.transparent,
                 border: Border.all(
-                  color: selected ? AppColors.primary : AppColors.borderLight,
+                  color: selected ? colors.primaryAction : colors.separator,
                   width: 1.5,
                 ),
               ),
               child: selected
-                  ? const Icon(
-                      Icons.check_rounded,
-                      size: 15,
-                      color: Colors.white,
-                    )
+                  ? Icon(Icons.check_rounded, size: 14, color: colors.onAccent)
                   : null,
             ),
           ],
@@ -817,25 +952,46 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     );
   }
 
+  /// Language names are proper nouns, so each is shown in its own script.
+  String _languageDisplayName(String language) {
+    switch (language) {
+      case 'Telugu':
+        return 'తెలుగు';
+      case 'Hindi':
+        return 'हिन्दी';
+      case 'Tamil':
+        return 'தமிழ்';
+      case 'Kannada':
+        return 'ಕನ್ನಡ';
+      case 'Malayalam':
+        return 'മലയാളം';
+      default:
+        return language;
+    }
+  }
+
   // ============================================================
   // EXPERIENCE
   // ============================================================
 
   Widget _buildExperienceStep() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 30),
 
-          _buildStepLabel('STEP 2 OF 3'),
+          _buildStepLabel(l10n.t('onboardingStepExperience')),
 
           const SizedBox(height: 12),
 
-          const Text(
-            'Tell me about\nyour farming experience.',
+          Text(
+            l10n.t('onboardingExperienceTitle'),
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: colors.textPrimary,
               fontSize: 28,
               fontWeight: FontWeight.w800,
               height: 1.12,
@@ -845,92 +1001,81 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
           const SizedBox(height: 10),
 
-          const Text(
-            'This helps me adjust how I guide and explain things to you.',
+          Text(
+            l10n.t('onboardingExperienceBody'),
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: colors.textSecondary,
               fontSize: 14,
               height: 1.4,
             ),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: 20),
 
-          ..._experiences.map(_buildExperienceOption),
+          IOSGroupedSection(
+            children: _experiences.map(_buildExperienceOption).toList(),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildExperienceOption(_ExperienceOption experience) {
-    final selected = _selectedExperience == experience.title;
+    final colors = context.colors;
+    final l10n = context.l10n;
+    final selected = _selectedExperience == experience.id;
 
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         setState(() {
-          _selectedExperience = experience.title;
+          _selectedExperience = experience.id;
         });
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
+        duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
-        margin: const EdgeInsets.only(bottom: 11),
-        padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primarySurface : AppColors.surfaceLight,
-          borderRadius: BorderRadius.circular(19),
-          border: Border.all(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.50)
-                : AppColors.borderLight,
-            width: selected ? 1.3 : 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primaryDark.withValues(
-                alpha: selected ? 0.08 : 0.035,
-              ),
-              blurRadius: selected ? 18 : 12,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
+        padding: const EdgeInsets.all(14),
+        color: selected
+            ? colors.primaryAction.withValues(alpha: 0.08)
+            : Colors.transparent,
         child: Row(
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 42,
+              height: 42,
               decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primary.withValues(alpha: 0.12)
-                    : AppColors.backgroundLight,
-                borderRadius: BorderRadius.circular(15),
+                color: colors.primaryAction.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(experience.icon, color: AppColors.primary, size: 23),
+              child: Icon(
+                experience.icon,
+                color: colors.primaryAction,
+                size: 21,
+              ),
             ),
 
-            const SizedBox(width: 14),
+            const SizedBox(width: 13),
 
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    experience.title,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                    l10n.t(experience.titleKey),
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
 
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
 
                   Text(
-                    experience.subtitle,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
-                      fontSize: 12,
+                    l10n.t(experience.subtitleKey),
+                    style: TextStyle(
+                      color: colors.textSecondary,
+                      fontSize: 11.5,
                       height: 1.3,
                     ),
                   ),
@@ -941,16 +1086,16 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: selected
-                  ? const Icon(
+                  ? Icon(
                       Icons.check_circle_rounded,
-                      key: ValueKey('selected'),
-                      color: AppColors.primary,
+                      key: const ValueKey('selected'),
+                      color: colors.primaryAction,
                       size: 23,
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.radio_button_unchecked_rounded,
-                      key: ValueKey('unselected'),
-                      color: AppColors.borderLight,
+                      key: const ValueKey('unselected'),
+                      color: colors.separator,
                       size: 23,
                     ),
             ),
@@ -965,6 +1110,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // ============================================================
 
   Widget _buildFarmSetupStep() {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return Center(
       child: SingleChildScrollView(
         child: Column(
@@ -975,11 +1123,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 30),
 
-            const Text(
-              'Let’s make FarmMate\ntruly yours.',
+            Text(
+              l10n.t('onboardingFarmSetupTitle'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 29,
                 fontWeight: FontWeight.w800,
                 height: 1.12,
@@ -989,11 +1137,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 12),
 
-            const Text(
-              'Add your farm and I can give you advice that is specific to your land, crops, soil and local conditions.',
+            Text(
+              l10n.t('onboardingFarmSetupBody'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -1005,10 +1153,10 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 18),
 
-            const Text(
-              'You can always add your farm later.',
+            Text(
+              l10n.t('onboardingFarmLater'),
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textHint, fontSize: 12),
+              style: TextStyle(color: colors.textTertiary, fontSize: 12),
             ),
           ],
         ),
@@ -1020,9 +1168,22 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     return AddFarmForm(
       repository: widget.farmRepository,
       initialLocation: _locationData?.toFarmLocationData(),
-      successActionLabel: 'Go to dashboard',
+      successActionLabel: context.l10n.t('farmGoToDashboard'),
       onContinue: _finishOnboardingWithFarm,
+      onExit: _leaveFarmForm,
     );
+  }
+
+  void _leaveFarmForm() {
+    if (!mounted || _step != 4) {
+      return;
+    }
+
+    setState(() {
+      _step = 3;
+    });
+
+    _restartAnimation();
   }
 
   void _finishOnboardingWithFarm(FarmModel farm) {
@@ -1030,11 +1191,19 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       return;
     }
 
+    final generation = _farmFormGeneration;
+
+    if (generation != null && !AuthSession.isCurrentGeneration(generation)) {
+      return;
+    }
+
     context.read<AuthProvider>().markFarmerProfileCreated();
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${farm.farmName} added successfully.'),
+        content: Text(
+          context.l10n.t('farmAddedSuccess', {'name': farm.farmName}),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -1043,6 +1212,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildFarmHero() {
+    final colors = context.colors;
+
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -1051,7 +1222,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
           height: 150,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: AppColors.primary.withValues(alpha: 0.045),
+            color: colors.primaryAction.withValues(alpha: 0.05),
           ),
         ),
 
@@ -1060,21 +1231,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
           height: 112,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: AppColors.primarySurface,
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.12),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primaryDark.withValues(alpha: 0.10),
-                blurRadius: 30,
-                offset: const Offset(0, 12),
-              ),
-            ],
+            color: colors.primaryAction.withValues(alpha: 0.12),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.agriculture_rounded,
-            color: AppColors.primary,
+            color: colors.primaryAction,
             size: 52,
           ),
         ),
@@ -1086,18 +1247,12 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             width: 34,
             height: 34,
             decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
+              color: colors.surface,
               shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primaryDark.withValues(alpha: 0.10),
-                  blurRadius: 12,
-                ),
-              ],
             ),
-            child: const Icon(
+            child: Icon(
               Icons.auto_awesome_rounded,
-              color: AppColors.primary,
+              color: colors.primaryAction,
               size: 17,
             ),
           ),
@@ -1107,43 +1262,31 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   }
 
   Widget _buildPersonalizationCard() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(17),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppColors.borderLight),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.055),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+    final l10n = context.l10n;
+
+    return IOSCard(
       child: Column(
         children: [
           _buildBenefitRow(
             icon: Icons.psychology_alt_rounded,
-            title: 'Personalized AI guidance',
-            subtitle: 'Advice based on your farm.',
+            title: l10n.t('onboardingBenefitAiTitle'),
+            subtitle: l10n.t('onboardingBenefitAiSubtitle'),
           ),
 
           const SizedBox(height: 14),
 
           _buildBenefitRow(
             icon: Icons.eco_rounded,
-            title: 'Crop-aware support',
-            subtitle: 'Better recommendations for your crops.',
+            title: l10n.t('onboardingBenefitCropsTitle'),
+            subtitle: l10n.t('onboardingBenefitCropsSubtitle'),
           ),
 
           const SizedBox(height: 14),
 
           _buildBenefitRow(
             icon: Icons.cloud_rounded,
-            title: 'Local farming insights',
-            subtitle: 'Weather and conditions that matter to you.',
+            title: l10n.t('onboardingBenefitLocalTitle'),
+            subtitle: l10n.t('onboardingBenefitLocalSubtitle'),
           ),
         ],
       ),
@@ -1155,16 +1298,18 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     required String title,
     required String subtitle,
   }) {
+    final colors = context.colors;
+
     return Row(
       children: [
         Container(
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: AppColors.primarySurface,
+            color: colors.primaryAction.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: AppColors.primary, size: 21),
+          child: Icon(icon, color: colors.primaryAction, size: 21),
         ),
 
         const SizedBox(width: 12),
@@ -1175,8 +1320,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
+                style: TextStyle(
+                  color: colors.textPrimary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1186,10 +1331,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11.5,
-                ),
+                style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
               ),
             ],
           ),
@@ -1219,40 +1361,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             ? _selectedExperience != null
             : true);
 
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton(
-        onPressed: enabled ? _next : null,
-        style: ElevatedButton.styleFrom(
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(17),
-          ),
-        ),
-        child: _isSubmitting
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.2,
-                  color: Colors.white,
-                ),
-              )
-            : const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Continue',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-                  ),
-
-                  SizedBox(width: 8),
-
-                  Icon(Icons.arrow_forward_rounded, size: 18),
-                ],
-              ),
-      ),
+    return IOSPrimaryButton(
+      label: context.l10n.t('onboardingContinue'),
+      icon: Icons.arrow_forward_rounded,
+      loading: _isSubmitting,
+      onPressed: enabled ? _next : null,
     );
   }
 
@@ -1287,15 +1400,18 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       _isSubmitting = true;
     });
 
+    final generation = AuthSession.currentGeneration;
+
     final saved = await _saveFarmerProfile();
 
-    if (!mounted) return;
+    if (!_canMutateState(generation)) return;
 
     setState(() {
       _isSubmitting = false;
 
       if (saved) {
         _step = 4;
+        _farmFormGeneration = generation;
       }
     });
 
@@ -1311,9 +1427,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       _isSubmitting = true;
     });
 
+    final generation = AuthSession.currentGeneration;
+
     final saved = await _saveFarmerProfile();
 
-    if (!mounted) return;
+    if (!_canMutateState(generation)) return;
 
     if (!saved) {
       setState(() {
@@ -1323,17 +1441,12 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       return;
     }
 
+    if (!mounted) return;
+
     context.read<AuthProvider>().markFarmerProfileCreated();
 
     if (showFarmSetupMessage) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Profile saved. You can add your farm anytime from your Home dashboard.',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _showMessage(context.l10n.t('onboardingProfileSaved'));
     }
 
     context.go('/dashboard');
@@ -1341,52 +1454,105 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
   Future<bool> _saveFarmerProfile() async {
     final language = _selectedLanguage;
-    final experienceTitle = _selectedExperience;
+    final experienceId = _selectedExperience;
 
-    if (language == null || experienceTitle == null) {
+    if (language == null || experienceId == null) {
       return false;
     }
 
     final experience = _experiences.firstWhere(
-      (option) => option.title == experienceTitle,
+      (option) => option.id == experienceId,
     );
+
+    final generation = AuthSession.currentGeneration;
 
     try {
       final existingProfile = await _farmerRepository.getProfile();
 
+      if (!_canMutateState(generation)) {
+        return false;
+      }
+
+      FarmerProfileModel saved;
+
       if (existingProfile == null) {
-        await _farmerRepository.createProfile(
-          preferredLanguage: language,
-          experienceYears: experience.years,
-        );
+        try {
+          saved = await _farmerRepository.createProfile(
+            preferredLanguage: language,
+            experienceYears: experience.years,
+            completeOnboarding: true,
+          );
+        } on FarmerProfileAlreadyExistsException {
+          // A duplicate submission or a lost response: the profile was
+          // already committed. Refresh and continue idempotently
+          // instead of creating a second profile.
+          final recovered = await _farmerRepository.getProfile(
+            forceRefresh: true,
+          );
+
+          if (!_canMutateState(generation)) {
+            return false;
+          }
+
+          if (recovered == null) {
+            rethrow;
+          }
+
+          saved = await _farmerRepository.updateProfile(
+            preferredLanguage: language,
+            experienceYears: experience.years,
+            completeOnboarding: true,
+          );
+        }
       } else {
-        await _farmerRepository.updateProfile(
+        saved = await _farmerRepository.updateProfile(
           preferredLanguage: language,
           experienceYears: experience.years,
+          completeOnboarding: true,
         );
+      }
+
+      if (!_canMutateState(generation)) {
+        return false;
+      }
+
+      if (!saved.onboardingCompleted) {
+        if (mounted) {
+          _showMessage(context.l10n.t('onboardingIncomplete'));
+        }
+
+        return false;
       }
 
       return true;
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_extractErrorMessage(e)),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+      if (!_canMutateState(generation)) {
+        return false;
       }
+
+      _showMessage(_extractErrorMessage(e));
 
       return false;
     }
   }
 
+  /// True only when the widget is still mounted and the authentication
+  /// session has not changed since [generation] was captured. Prevents a
+  /// delayed response from a previous account from mutating the state of
+  /// the current one (logout / account switch during onboarding).
+  bool _canMutateState(int generation) {
+    return mounted && AuthSession.isCurrentGeneration(generation);
+  }
+
   Widget _buildFarmChoiceSheet(BuildContext sheetContext) {
+    final colors = sheetContext.colors;
+    final l10n = sheetContext.l10n;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(22, 10, 22, 24),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceLight,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
       ),
       child: SafeArea(
         top: false,
@@ -1397,7 +1563,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
               width: 42,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.borderLight,
+                color: colors.separator,
                 borderRadius: BorderRadius.circular(10),
               ),
             ),
@@ -1407,24 +1573,24 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             Container(
               width: 62,
               height: 62,
-              decoration: const BoxDecoration(
-                color: AppColors.primarySurface,
+              decoration: BoxDecoration(
+                color: colors.primaryAction.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.agriculture_outlined,
-                color: AppColors.primary,
+                color: colors.primaryAction,
                 size: 29,
               ),
             ),
 
             const SizedBox(height: 18),
 
-            const Text(
-              'Skip adding your farm?',
+            Text(
+              l10n.t('onboardingSkipFarmTitle'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: colors.textPrimary,
                 fontSize: 21,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.4,
@@ -1433,11 +1599,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 9),
 
-            const Text(
-              'You can explore FarmMate now. Adding your farm later will unlock more personalized AI guidance.',
+            Text(
+              l10n.t('onboardingSkipFarmBody'),
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: colors.textSecondary,
                 fontSize: 13,
                 height: 1.5,
               ),
@@ -1445,25 +1611,18 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
             const SizedBox(height: 22),
 
-            _buildSkipInfo(),
+            _buildSkipInfo(sheetContext),
 
             const SizedBox(height: 22),
 
             // --------------------------------------------------
             // CONFIRM SKIP
             // --------------------------------------------------
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(sheetContext, true);
-                },
-                child: const Text(
-                  'Yes, Go to Dashboard',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
+            IOSPrimaryButton(
+              label: l10n.t('onboardingSkipConfirm'),
+              onPressed: () {
+                Navigator.pop(sheetContext, true);
+              },
             ),
 
             const SizedBox(height: 10),
@@ -1471,25 +1630,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             // --------------------------------------------------
             // ADD FARM
             // --------------------------------------------------
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: OutlinedButton(
-                onPressed: () {
-                  Navigator.pop(sheetContext, false);
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: AppColors.borderLight),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: const Text(
-                  'Add My Farm',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
+            IOSSecondaryButton(
+              label: l10n.t('onboardingAddMyFarm'),
+              onPressed: () {
+                Navigator.pop(sheetContext, false);
+              },
             ),
           ],
         ),
@@ -1497,33 +1642,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     );
   }
 
-  Widget _buildSkipInfo() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundLight,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 20),
-
-          SizedBox(width: 10),
-
-          Expanded(
-            child: Text(
-              'Your account will remain active. You can add your farm anytime from your Home dashboard.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 11.5,
-                height: 1.45,
-              ),
-            ),
-          ),
-        ],
-      ),
+  Widget _buildSkipInfo(BuildContext sheetContext) {
+    return IOSNotice(
+      icon: Icons.info_outline_rounded,
+      color: sheetContext.colors.primaryAction,
+      text: sheetContext.l10n.t('onboardingSkipInfo'),
     );
   }
 
@@ -1534,8 +1657,8 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   Widget _buildStepLabel(String text) {
     return Text(
       text,
-      style: const TextStyle(
-        color: AppColors.primary,
+      style: TextStyle(
+        color: context.colors.primaryAction,
         fontSize: 10,
         fontWeight: FontWeight.w800,
         letterSpacing: 1.3,
@@ -1543,22 +1666,17 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     );
   }
 
-  Widget _buildLargeIcon(IconData icon, Color background) {
+  Widget _buildLargeIcon(IconData icon) {
+    final colors = context.colors;
+
     return Container(
       width: 84,
       height: 84,
       decoration: BoxDecoration(
-        color: background,
+        color: colors.primaryAction.withValues(alpha: 0.12),
         shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryDark.withValues(alpha: 0.08),
-            blurRadius: 25,
-            offset: const Offset(0, 9),
-          ),
-        ],
       ),
-      child: Icon(icon, size: 39, color: AppColors.primary),
+      child: Icon(icon, size: 39, color: colors.primaryAction),
     );
   }
 }
@@ -1568,14 +1686,16 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 // ============================================================
 
 class _ExperienceOption {
-  final String title;
-  final String subtitle;
+  final String id;
+  final String titleKey;
+  final String subtitleKey;
   final IconData icon;
   final int years;
 
   const _ExperienceOption({
-    required this.title,
-    required this.subtitle,
+    required this.id,
+    required this.titleKey,
+    required this.subtitleKey,
     required this.icon,
     required this.years,
   });

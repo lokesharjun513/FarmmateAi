@@ -14,7 +14,8 @@ import 'package:provider/provider.dart';
 
 class FakeFarmRepository extends FarmRepository {
   @override
-  Future<List<FarmModel>> getFarms() async => const [];
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async =>
+      const [];
 }
 
 class FakeCropRepository extends CropRepository {
@@ -31,6 +32,7 @@ class FakeCropRepository extends CropRepository {
   List<CropActivityModel> activities;
   Object? error;
   Object? generateError;
+  Object? stageActionError;
   Completer<void>? gate;
   Completer<void>? generateGate;
   int stageCalls = 0;
@@ -86,6 +88,10 @@ class FakeCropRepository extends CropRepository {
   Future<CropStageModel> completeCropStage(String stageId) async {
     completeStageCalls += 1;
 
+    if (stageActionError != null) {
+      throw stageActionError!;
+    }
+
     return testStage();
   }
 
@@ -128,7 +134,10 @@ class FakeCropRepository extends CropRepository {
   }
 
   @override
-  Future<List<CropStageModel>> getCropStages(String cropSeasonId) async {
+  Future<List<CropStageModel>> getCropStages(
+    String cropSeasonId, {
+    bool forceRefresh = false,
+  }) async {
     stageCalls++;
 
     if (gate != null) {
@@ -165,8 +174,9 @@ FarmModel testFarm() {
     district: 'Nellore',
     mandal: 'Kavali',
     village: 'Ramapuram',
-    latitude: null,
-    longitude: null,
+    latitude: 14.9167,
+    longitude: 79.9944,
+    timezone: 'Asia/Kolkata',
     landArea: 2.5,
     landUnit: 'Acres',
     soilType: 'Clay',
@@ -295,7 +305,7 @@ void main() {
 
     expect(find.byKey(const Key('crop_detail_loading')), findsNothing);
     expect(find.byKey(const Key('crop_detail_plan')), findsOneWidget);
-    expect(find.text('Land preparation'), findsOneWidget);
+    expect(find.text('Land preparation'), findsNWidgets(2));
     expect(find.text('Plough the field'), findsOneWidget);
   });
 
@@ -505,7 +515,7 @@ void main() {
     expect(repository.deleteCalls, 1);
   });
 
-  testWidgets('shows activity timing and starts a pending activity', (
+  testWidgets('shows activity timing without duplicate mutation controls', (
     tester,
   ) async {
     setPhoneSize(tester);
@@ -521,14 +531,13 @@ void main() {
 
     expect(find.textContaining('Overdue'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('crop_activity_actions_activity-1')));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Start activity'));
-    await tester.pumpAndSettle();
-
-    expect(repository.startActivityCalls, 1);
-    expect(find.text('Activity started.'), findsOneWidget);
+    expect(
+      find.byKey(const Key('crop_activity_actions_activity-1')),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('crop_activity_activity-1')), findsOneWidget);
+    expect(find.byKey(const Key('view_crop_tasks')), findsOneWidget);
+    expect(repository.startActivityCalls, 0);
   });
 
   testWidgets('completes the active crop stage', (tester) async {
@@ -540,10 +549,43 @@ void main() {
     await tester.pumpWidget(buildApp(provider));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(
+      find.byKey(const Key('crop_stage_complete_stage-1')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('crop_stage_complete_stage-1')));
     await tester.pumpAndSettle();
 
     expect(repository.completeStageCalls, 1);
     expect(find.text('Stage completed.'), findsOneWidget);
+  });
+
+  testWidgets('offers a farm location fix when the timezone is unresolved', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+
+    final repository = FakeCropRepository(stages: [testStage()]);
+    repository.stageActionError = const CropFarmLocationRequiredException(
+      'The farm timezone is not resolved, so the stage date cannot be '
+      'recorded. Update the farm location and try again.',
+    );
+    final provider = buildProvider(repository);
+
+    await tester.pumpWidget(buildApp(provider));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('crop_stage_complete_stage-1')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('crop_stage_complete_stage-1')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('farm timezone is not resolved'),
+      findsOneWidget,
+    );
+    expect(find.text('Update farm'), findsOneWidget);
   });
 }

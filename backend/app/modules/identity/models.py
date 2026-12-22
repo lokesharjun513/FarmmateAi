@@ -1,8 +1,10 @@
 import uuid
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    DateTime,
     String,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -126,6 +128,98 @@ class User(Base, TimestampMixin):
         Boolean,
         default=True,
         nullable=False,
+        index=True,
+    )
+
+    # ========================================================
+    # EMAIL VERIFICATION
+    #
+    # False:
+    #     Account created but email not yet verified.
+    #     User cannot authenticate or access protected APIs.
+    #
+    # True:
+    #     Email ownership verified via OTP. Account is active.
+    #
+    # Existing accounts created before mandatory verification
+    # have is_email_verified = NULL (unknown status) and can
+    # still log in during the transition period.
+    # ========================================================
+
+    is_email_verified: Mapped[bool | None] = mapped_column(
+        Boolean,
+        nullable=True,
+        index=True,
+    )
+
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # ========================================================
+    # PASSWORD CHANGE TRACKING
+    # ========================================================
+    # password_changed_at is used for JWT invalidation after password
+    # reset. When a user's password is changed, this timestamp is
+    # updated. Any JWT issued before this timestamp is considered
+    # invalid and will be rejected by get_current_user().
+    #
+    # Existing accounts created before this feature have
+    # password_changed_at = NULL, which means all previously issued
+    # tokens remain valid (backward compatible).
+    # ========================================================
+
+    password_changed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # ========================================================
+    # ADMINISTRATIVE SUSPENSION
+    #
+    # is_active is the account-lifecycle flag (unverified accounts
+    # are created inactive by design). An administrative
+    # suspension is tracked separately so unverified accounts are
+    # never misclassified as administratively disabled.
+    #
+    # Suspended accounts cannot log in, cannot use existing
+    # JWTs, and cannot re-activate themselves through email
+    # verification or password recovery.
+    # ========================================================
+
+    is_suspended: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="false",
+        nullable=False,
+        index=True,
+    )
+
+    suspended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    suspension_reason: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    # Set when an administrator revokes all authentication
+    # material. Access tokens issued before this instant are
+    # rejected independently of password_changed_at.
+    auth_revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    # Set at the beginning of a permanent account deletion. Background
+    # workers exclude deletion-pending accounts from claiming or
+    # generating new work; the row disappears with the account.
+    deletion_pending_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
         index=True,
     )
 

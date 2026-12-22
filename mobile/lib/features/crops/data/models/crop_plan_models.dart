@@ -191,6 +191,8 @@ class CropActivityModel {
   final CropActivityPriority priority;
   final int? estimatedDurationMinutes;
   final String source;
+  final String? skipReason;
+  final String? skipReasonNote;
 
   const CropActivityModel({
     required this.id,
@@ -207,6 +209,8 @@ class CropActivityModel {
     required this.priority,
     required this.estimatedDurationMinutes,
     required this.source,
+    this.skipReason,
+    this.skipReasonNote,
   });
 
   factory CropActivityModel.fromJson(Map<String, dynamic> json) {
@@ -239,6 +243,8 @@ class CropActivityModel {
       priority: CropActivityPriority.fromJson(json['priority']),
       estimatedDurationMinutes: _integer(json['estimated_duration_minutes']),
       source: json['source']?.toString().trim() ?? '',
+      skipReason: _nullableString(json['skip_reason']),
+      skipReasonNote: _nullableString(json['skip_reason_note']),
     );
   }
 }

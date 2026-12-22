@@ -1,6 +1,10 @@
 import pytest
 
 from app.modules.ai_engine.orchestrator import AIOrchestrator
+from app.modules.ai_engine.providers.ai_provider import (
+    AIProviderError,
+    AIProviderRateLimitError,
+)
 from app.shared.exceptions import ValidationError
 
 # ============================================================
@@ -232,7 +236,7 @@ async def test_generate_supports_custom_max_tokens(
 
 
 @pytest.mark.asyncio
-async def test_generate_provider_error_becomes_validation_error(
+async def test_generate_provider_error_propagates(
     monkeypatch,
 ):
 
@@ -245,7 +249,7 @@ async def test_generate_provider_error_becomes_validation_error(
         max_tokens,
     ):
 
-        raise RuntimeError(
+        raise AIProviderError(
             "AI connection failed"
         )
 
@@ -256,13 +260,7 @@ async def test_generate_provider_error_becomes_validation_error(
 
     orchestrator = AIOrchestrator()
 
-    with pytest.raises(
-        ValidationError,
-        match=(
-            "Unable to generate AI response at the moment. "
-            "Please try again."
-        ),
-    ):
+    with pytest.raises(AIProviderError):
 
         await orchestrator.generate(
             system_prompt="SYSTEM",
@@ -271,7 +269,45 @@ async def test_generate_provider_error_becomes_validation_error(
 
 
 # ============================================================
-# PROVIDER VALUE ERROR
+# PROVIDER RATE LIMIT ERROR
+# ============================================================
+
+
+@pytest.mark.asyncio
+async def test_generate_rate_limit_error_propagates(
+    monkeypatch,
+):
+
+    async def mock_generate(
+        self,
+        *,
+        system_prompt,
+        user_prompt,
+        temperature,
+        max_tokens,
+    ):
+
+        raise AIProviderRateLimitError(
+            "AI provider rate limited (HTTP 429)."
+        )
+
+    monkeypatch.setattr(
+        "app.modules.ai_engine.providers.ai_provider.AIProvider.generate",
+        mock_generate,
+    )
+
+    orchestrator = AIOrchestrator()
+
+    with pytest.raises(AIProviderRateLimitError):
+
+        await orchestrator.generate(
+            system_prompt="SYSTEM",
+            user_prompt="USER",
+        )
+
+
+# ============================================================
+# PROVIDER VALUE ERROR (UNEXPECTED)
 # ============================================================
 
 

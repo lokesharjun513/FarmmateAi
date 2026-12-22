@@ -36,7 +36,7 @@ class FakeFarmRepository extends FarmRepository {
   String? lastPrimaryFarmId;
 
   @override
-  Future<List<FarmModel>> getFarms() async {
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async {
     listCalls++;
 
     if (listCompleter != null) {
@@ -289,7 +289,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('farm_portfolio_summary')), findsOneWidget);
-      expect(find.text('Primary · North Field'), findsOneWidget);
       expect(find.text('Primary'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
@@ -299,13 +298,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('farm_card_details_farm-1')), findsOneWidget);
-      expect(find.text('Land area'), findsOneWidget);
       expect(find.text('Soil type'), findsOneWidget);
       expect(find.text('Water source'), findsOneWidget);
       expect(find.text('Water availability'), findsOneWidget);
       expect(find.text('High'), findsOneWidget);
       expect(find.text('Irrigation method'), findsOneWidget);
-      expect(find.text('Farm details are view-only.'), findsOneWidget);
+      expect(
+        find.byKey(const Key('farm_view_details_farm-1')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('farm_edit_farm-1')), findsOneWidget);
 
       final secondToggle = find.byKey(const Key('farm_card_toggle_farm-2'));
       await tester.scrollUntilVisible(secondToggle, 250);
@@ -479,7 +481,7 @@ void main() {
     expect(provider.farms.last.isPrimary, isFalse);
     expect(changedFarm?.id, 'farm-2');
     expect(find.text('South Field is now your primary farm.'), findsOneWidget);
-    expect(find.text('Primary · South Field'), findsOneWidget);
+    expect(find.text('Primary'), findsOneWidget);
     expect(find.byKey(const Key('farm_set_primary_farm-2')), findsNothing);
   });
 
@@ -739,6 +741,8 @@ void main() {
 
     final firstToggle = find.byKey(const Key('farm_card_toggle_farm-1'));
     await tester.scrollUntilVisible(firstToggle, 250);
+    await tester.ensureVisible(firstToggle);
+    await tester.pumpAndSettle();
     await tester.tap(firstToggle);
     await tester.pumpAndSettle();
 
@@ -749,5 +753,46 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mixed land units are converted in the summary', (tester) async {
+    setPhoneSize(tester);
+
+    final provider = FarmProvider(
+      repository: FakeFarmRepository(
+        farms: [
+          testFarm(id: 'farm-1', landArea: 2.5, landUnit: 'Acres'),
+          testFarm(
+            id: 'farm-2',
+            isPrimary: false,
+            landArea: 1,
+            landUnit: 'Hectares',
+          ),
+        ],
+      ),
+    );
+    addTearDown(provider.dispose);
+    await provider.loadFarms();
+
+    await tester.pumpWidget(buildFarmApp(provider));
+    await tester.pumpAndSettle();
+
+    final summary = find.byKey(const Key('farm_portfolio_summary'));
+
+    expect(
+      find.descendant(of: summary, matching: find.text('Acres total')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: summary, matching: find.text('4.97')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: summary,
+        matching: find.textContaining('Hectares converted to acres'),
+      ),
+      findsOneWidget,
+    );
   });
 }

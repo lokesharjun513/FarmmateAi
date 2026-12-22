@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}Audit logs{% endblock %}
+{% block page_title %}Audit logs{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Audit logs</h1>
+    <p class="muted">{{ total }} recorded entr{{ 'y' if total == 1 else 'ies' }} · read-only</p>
+  </div>
+</div>
+
+<section class="card filter-card">
+  <form method="get" action="{{ base_path }}/audit" class="filter-form">
+    <label class="field field-grow">
+      <span class="field-label">Search</span>
+      <input class="input" type="search" name="q" value="{{ params.q }}"
+             placeholder="Action, administrator, target ID or reason" maxlength="100">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Action</span>
+      <select class="input" name="action">
+        <option value="">Any</option>
+        {% for action in actions %}
+        <option value="{{ action }}" {% if params.action == action %}selected{% endif %}>{{ action_label(action) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">Outcome</span>
+      <select class="input" name="outcome">
+        <option value="">Any</option>
+        {% for outcome in outcomes %}
+        <option value="{{ outcome }}" {% if params.outcome == outcome %}selected{% endif %}>{{ outcome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field-label">From</span>
+      <input class="input" type="date" name="created_from"
+             value="{{ params.created_from.isoformat() if params.created_from else '' }}">
+    </label>
+
+    <label class="field">
+      <span class="field-label">To</span>
+      <input class="input" type="date" name="created_to"
+             value="{{ params.created_to.isoformat() if params.created_to else '' }}">
+    </label>
+
+    <label class="field">
+      <span class="field-label">Page size</span>
+      <select class="input" name="page_size">
+        {% for size in page_sizes %}
+        <option value="{{ size }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <div class="filter-actions">
+      <button class="btn btn-primary" type="submit">Apply</button>
+      <a class="btn btn-ghost" href="{{ base_path }}/audit">Clear</a>
+    </div>
+  </form>
+</section>
+
+<section class="card">
+  {% if entries %}
+  <div class="table-wrap">
+    <table class="table table-audit">
+      <thead>
+        <tr>
+          <th>When</th><th>Administrator</th><th>Action</th><th>Target</th>
+          <th>Outcome</th><th class="col-optional">Reason</th><th class="col-optional">Request</th><th class="col-optional">Metadata</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in entries %}
+        <tr>
+          <td class="nowrap small">{{ entry.created_at | dt }}</td>
+          <td class="small">{{ entry.admin_email or 'System' }}</td>
+          <td>
+            <span class="cell-strong">{{ action_label(entry.action) }}</span>
+            <span class="muted small mono block">{{ entry.action }}</span>
+          </td>
+          <td class="small">
+            {% if entry.target_entity_type %}
+              <span class="muted">{{ entry.target_entity_type }}</span>
+              {% if entry.target_entity_id %}
+                {% if entry.target_entity_type == 'user' and 'users.view' in permissions %}
+                <a class="link mono block" href="{{ base_path }}/users/{{ entry.target_entity_id }}">{{ entry.target_entity_id }}</a>
+                {% else %}
+                <span class="mono block">{{ entry.target_entity_id }}</span>
+                {% endif %}
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            <span class="badge badge-{{ 'success' if entry.outcome == 'SUCCESS' else ('danger' if entry.outcome == 'DENIED' else 'warning') }}">
+              {{ entry.outcome }}
+            </span>
+          </td>
+          <td class="small muted col-optional">{{ entry.reason or '—' }}</td>
+          <td class="small mono muted col-optional">{{ (entry.request_id or '—')[:8] }}</td>
+          <td class="small col-optional">
+            {% if entry.changed_fields %}
+            <details>
+              <summary class="link">View</summary>
+              <pre class="metadata">{{ entry.changed_fields | tojson(indent=2) }}</pre>
+            </details>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pagination" aria-label="Audit log pages">
+    <span class="muted small">Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page</span>
+    <div class="pagination-links">
+      {% set window_start = [1, params.page - 2] | max %}
+      {% set window_end = [pages, params.page + 2] | min %}
+      {% if params.page > 1 %}
+      <a class="btn btn-small btn-secondary" href="?{{ params.as_query(page=params.page - 1) | urlencode }}">Previous</a>
+      {% endif %}
+      {% for number in range(window_start, window_end + 1) %}
+      <a class="page-link {% if number == params.page %}is-current{% endif %}"
+         href="?{{ params.as_query(page=number) | urlencode }}"
+         {% if number == params.page %}aria-current="page"{% endif %}>{{ number }}</a>
+      {% endfor %}
+      {% if params.page < pages %}
+      <a class="btn btn-small btn-secondary" href="?{{ params.as_query(page=params.page + 1) | urlencode }}">Next</a>
+      {% endif %}
+    </div>
+  </nav>
+  {% else %}
+  <div class="empty-state">
+    <strong>No audit entries match</strong>
+    <p>Administrative actions will be recorded here as they happen.</p>
+    <a class="btn btn-secondary" href="{{ base_path }}/audit">Clear filters</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

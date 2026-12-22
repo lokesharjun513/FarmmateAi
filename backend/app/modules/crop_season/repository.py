@@ -1,5 +1,7 @@
+from collections.abc import Iterable
 from uuid import UUID
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.crop_season.models import (
@@ -162,6 +164,36 @@ class CropSeasonRepository:
             .all()
         )
 
+    def get_all_active_by_farm_ids(
+        self,
+        farm_ids: Iterable[UUID],
+    ) -> list[CropSeason]:
+        """
+        Batch variant used by the dashboard so active-crop lookup and
+        active-crop counting share one query. Rows are ordered by farm
+        and then newest first, matching ``get_active_by_farm``'s
+        ``created_at DESC`` selection when grouped per farm.
+        """
+
+        ids = list(dict.fromkeys(farm_ids))
+
+        if not ids:
+            return []
+
+        return (
+            self.db.query(CropSeason)
+            .filter(
+                CropSeason.farm_id.in_(ids),
+                CropSeason.status == CropSeasonStatus.ACTIVE,
+                CropSeason.is_active.is_(True),
+            )
+            .order_by(
+                CropSeason.farm_id.asc(),
+                CropSeason.created_at.desc(),
+            )
+            .all()
+        )
+
     # ============================================================
     # GET ALL ACTIVE CROPS
     #
@@ -297,6 +329,32 @@ class CropSeasonRepository:
         )
 
     # ============================================================
+    # GET BY FARM AND CLIENT REQUEST ID
+    #
+    # Idempotent creation lookup. A retry of the same request
+    # resolves to the already committed crop season before any
+    # land-allocation validation runs.
+    # ============================================================
+
+    def get_by_farm_and_request_id(
+        self,
+        farm_id: UUID,
+        client_request_id: str | None,
+    ) -> CropSeason | None:
+
+        if not client_request_id:
+            return None
+
+        return (
+            self.db.query(CropSeason)
+            .filter(
+                CropSeason.farm_id == farm_id,
+                CropSeason.client_request_id == client_request_id,
+            )
+            .first()
+        )
+
+    # ============================================================
     # CREATE
     #
     # Standalone transaction.
@@ -311,13 +369,52 @@ class CropSeasonRepository:
             crop_season,
         )
 
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+
+            # Idempotent retry: the same client request id was already
+            # committed for this farm (e.g. the response was lost).
+            if crop_season.client_request_id:
+                existing = (
+                    self.db.query(CropSeason)
+                    .filter(
+                        CropSeason.farm_id == crop_season.farm_id,
+                        CropSeason.client_request_id
+                        == crop_season.client_request_id,
+                    )
+                    .first()
+                )
+
+                if existing is not None:
+                    return existing
+
+            raise
 
         self.db.refresh(
             crop_season,
         )
 
         return crop_season
+
+    # ============================================================
+    # GET BY ID WITH ROW LOCK
+    # ============================================================
+
+    def get_by_id_for_update(
+        self,
+        crop_season_id: UUID,
+    ) -> CropSeason | None:
+
+        return (
+            self.db.query(CropSeason)
+            .filter(
+                CropSeason.id == crop_season_id,
+            )
+            .with_for_update()
+            .first()
+        )
 
     # ============================================================
     # CREATE WITHOUT COMMIT

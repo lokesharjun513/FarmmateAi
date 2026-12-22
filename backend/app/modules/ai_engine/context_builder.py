@@ -1,6 +1,8 @@
 import logging
-from datetime import UTC, date, datetime
+from datetime import date
+from uuid import UUID
 
+from app.core.timezone_utils import farm_today
 from app.modules.activity.repository import ActivityRepository
 from app.modules.ai_engine.context import AIContext
 from app.modules.crop_season.repository import CropSeasonRepository
@@ -8,6 +10,7 @@ from app.modules.farm.models import Farm
 from app.modules.farm.repository import FarmRepository
 from app.modules.farmer.models import Farmer
 from app.modules.weather.service import WeatherService
+from app.shared.exceptions import FarmNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +33,8 @@ class AIContextBuilder:
     async def build(
         self,
         current_farmer: Farmer,
+        *,
+        farm_id: UUID | None = None,
     ) -> AIContext:
         # Compatibility for tests using SimpleNamespace without preferred_language
         preferred_language = getattr(current_farmer, 'preferred_language', 'English')
@@ -39,6 +44,9 @@ class AIContextBuilder:
         )
 
         if not farms:
+            if farm_id is not None:
+                raise FarmNotFoundError()
+
             logger.warning(
                 "No farms found for farmer %s; "
                 "using limited AI context.",
@@ -47,13 +55,29 @@ class AIContextBuilder:
 
             return self._build_limited_context()
 
-        farm = self._get_primary_farm(
-            farms,
-        )
+        # The selected farm must belong to the authenticated farmer.
+        # Never fall back to another farm when an explicit selection was
+        # supplied but is not owned by this farmer.
+        if farm_id is not None:
+            farm = next(
+                (item for item in farms if item.id == farm_id),
+                None,
+            )
+
+            if farm is None:
+                raise FarmNotFoundError()
+        else:
+            farm = self._get_primary_farm(
+                farms,
+            )
 
         location = self._build_location(
             farm,
         ) or "Unknown"
+
+        # Farm-local calendar date; falls back to None when timezone
+        # is unresolved. Never silently uses server-local date.
+        today = farm_today(farm)
 
         crop = self.crop_repository.get_active_by_farm(
             farm.id,
@@ -74,15 +98,25 @@ class AIContextBuilder:
         else:
             crop_name = crop.crop_name
             crop_variety = crop.crop_variety
-            crop_age_days = self._get_crop_age(
-                crop.sowing_date,
-            )
-            activities = (
-                self.activity_repository.get_today_activities(
-                    crop.id,
-                    datetime.now(UTC).date(),
+            if today is not None:
+                crop_age_days = self._get_crop_age(
+                    sowing_date=crop.sowing_date,
+                    today=today,
                 )
-            )
+                activities = (
+                    self.activity_repository.get_today_activities(
+                        crop.id,
+                        today,
+                    )
+                )
+            else:
+                crop_age_days = 0
+                activities = []
+                logger.warning(
+                    "Farm %s has no timezone; crop age and today's "
+                    "activities unavailable.",
+                    farm.id,
+                )
 
         weather = await self._get_weather(
             farm=farm,
@@ -187,13 +221,15 @@ class AIContextBuilder:
 
     def _get_crop_age(
         self,
+        *,
         sowing_date: date,
+        today: date,
     ) -> int:
 
         return max(
             0,
             (
-                datetime.now(UTC).date()
+                today
                 - sowing_date
             ).days,
         )

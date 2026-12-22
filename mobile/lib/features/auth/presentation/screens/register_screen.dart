@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -32,12 +33,36 @@ class _RegisterScreenState extends State<RegisterScreen>
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
-  bool _isSubmitting = false;
+  final bool _isSubmitting = false;
   bool _reduceMotion = false;
 
   @override
   void initState() {
     super.initState();
+
+    final draft = context.read<AuthProvider>().registrationDraft;
+    if (draft != null) {
+      _fullNameController.text = draft.fullName;
+      _mobileController.text = draft.mobile;
+      _emailController.text = draft.email;
+      _passwordController.text = draft.password;
+      _confirmPasswordController.text = draft.password;
+      _passwordController.addListener(_onPasswordChanged);
+      _confirmPasswordController.addListener(_onConfirmPasswordChanged);
+
+      if (draft.focusEmail) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          _emailFocusNode.requestFocus();
+          _emailController.selection = TextSelection.collapsed(
+            offset: _emailController.text.length,
+          );
+        });
+      }
+    } else {
+      _passwordController.addListener(_onPasswordChanged);
+      _confirmPasswordController.addListener(_onConfirmPasswordChanged);
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_reduceMotion) {
@@ -105,55 +130,24 @@ class _RegisterScreenState extends State<RegisterScreen>
       return;
     }
 
-    setState(() {
-      _isSubmitting = true;
-    });
-
     FocusScope.of(context).unfocus();
 
     final authProvider = context.read<AuthProvider>();
+    authProvider.saveRegistrationDraft(
+      fullName: _fullNameController.text.trim(),
+      mobile: _mobileController.text.trim(),
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    );
 
-    try {
-      await authProvider.register(
-        fullName: _fullNameController.text.trim(),
-        mobile: _mobileController.text.trim(),
-        email: _emailController.text.trim(),
-        password: _passwordController.text,
-      );
+    context.go('/confirm-email');
+  }
 
-      if (!mounted) return;
-
-      final messenger = ScaffoldMessenger.of(context);
-
-      messenger
-        ..clearSnackBars()
-        ..showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(
-                  Icons.check_circle_outline_rounded,
-                  size: 20,
-                  color: Colors.white,
-                ),
-                SizedBox(width: 10),
-                Expanded(child: Text('Account created. Sign in to continue.')),
-              ],
-            ),
-          ),
-        );
-
-      context.go('/login');
-    } catch (e) {
-      if (!mounted) return;
-      // AuthProvider handles error internally
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isSubmitting = false;
-        });
-      }
-    }
+  void _goToLoginClearingDraft() {
+    final authProvider = context.read<AuthProvider>();
+    authProvider.clearError();
+    authProvider.clearRegistrationDraft();
+    context.go('/login');
   }
 
   void _togglePasswordVisibility() {
@@ -182,7 +176,7 @@ class _RegisterScreenState extends State<RegisterScreen>
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final isLoading = _isSubmitting || authProvider.isLoading;
-    final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     final isCompact = MediaQuery.sizeOf(context).width < 380;
 
     // Build animation controller if not created
@@ -239,16 +233,16 @@ class _RegisterScreenState extends State<RegisterScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // ── Header: back button + branding ──
+          // ── Header: back button + branding + title ──
           FadeTransition(
             opacity: _headerFade!,
             child: SlideTransition(
               position: _headerSlide!,
-              child: _buildHeader(context, authProvider, textTheme),
+              child: _buildHeader(context, authProvider),
             ),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: FarmMateMetrics.s6),
 
           // ── Form card ──
           FadeTransition(
@@ -256,7 +250,9 @@ class _RegisterScreenState extends State<RegisterScreen>
             child: SlideTransition(
               position: _formSlide!,
               child: AuthCard(
-                padding: EdgeInsets.all(isCompact ? 20 : 24),
+                padding: EdgeInsets.all(
+                  isCompact ? FarmMateMetrics.s5 : FarmMateMetrics.s6,
+                ),
                 child: AutofillGroup(
                   child: Form(
                     key: _formKey,
@@ -267,47 +263,47 @@ class _RegisterScreenState extends State<RegisterScreen>
                         if (authProvider.errorMessage != null) ...[
                           AuthErrorBanner(
                             message: authProvider.errorMessage!,
-                            semanticPrefix: 'Registration error',
+                            semanticPrefix: l10n.t('registerErrorSemantics'),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: FarmMateMetrics.s5),
                         ],
 
                         // Section: Your details
-                        _buildSectionLabel(textTheme, 'Your details'),
-                        const SizedBox(height: 14),
+                        _buildSectionLabel(l10n.t('registerSectionDetails')),
+                        const SizedBox(height: 12),
                         _buildFullNameField(authProvider, isLoading),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildMobileField(authProvider, isLoading),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildEmailField(authProvider, isLoading),
 
-                        const SizedBox(height: 26),
-                        const Divider(height: 1),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: FarmMateMetrics.s6),
+                        Divider(height: 1, color: context.colors.separator),
+                        const SizedBox(height: FarmMateMetrics.s6),
 
                         // Section: Secure your account
-                        _buildSectionLabel(textTheme, 'Secure your account'),
-                        const SizedBox(height: 14),
+                        _buildSectionLabel(l10n.t('registerSectionSecurity')),
+                        const SizedBox(height: 12),
                         _buildPasswordField(authProvider, isLoading),
 
                         if (_passwordController.text.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          _buildPasswordStrength(textTheme),
+                          const SizedBox(height: FarmMateMetrics.s3),
+                          _buildPasswordStrength(),
                         ],
 
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         _buildConfirmPasswordField(authProvider, isLoading),
 
                         if (_confirmPasswordController.text.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          _buildPasswordMatchFeedback(textTheme),
+                          const SizedBox(height: 8),
+                          _buildPasswordMatchFeedback(),
                         ],
 
-                        const SizedBox(height: 24),
+                        const SizedBox(height: FarmMateMetrics.s6),
 
                         AuthPrimaryButton(
-                          label: 'Create account',
-                          loadingLabel: 'Creating account...',
+                          label: l10n.t('registerCreateAccount'),
+                          loadingLabel: l10n.t('registerCreatingAccount'),
                           isLoading: isLoading,
                           onPressed: _handleRegister,
                         ),
@@ -319,98 +315,53 @@ class _RegisterScreenState extends State<RegisterScreen>
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: FarmMateMetrics.s5),
 
           // ── Footer ──
           FadeTransition(
             opacity: _footerFade!,
             child: AuthFooter(
-              prompt: 'Already have an account?',
-              actionLabel: 'Sign in',
-              onPressed: isLoading
-                  ? null
-                  : () {
-                      authProvider.clearError();
-                      context.go('/login');
-                    },
+              prompt: l10n.t('registerHaveAccount'),
+              actionLabel: l10n.t('authSignIn'),
+              onPressed: isLoading ? null : _goToLoginClearingDraft,
             ),
           ),
 
-          const SizedBox(height: 28),
+          const SizedBox(height: FarmMateMetrics.s7),
         ],
       ),
     );
   }
 
-  Widget _buildHeader(BuildContext context, AuthProvider authProvider, TextTheme textTheme) {
+  Widget _buildHeader(BuildContext context, AuthProvider authProvider) {
     final isLoading = _isSubmitting || authProvider.isLoading;
+    final l10n = context.l10n;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // ── Top row: back button + branding ──
-        Row(
-          children: [
-            // Back button
-            _BackButton(
-              onPressed: isLoading
-                  ? null
-                  : () {
-                      authProvider.clearError();
-                      context.go('/login');
-                    },
-            ),
+        AuthHeader(onBack: isLoading ? null : _goToLoginClearingDraft),
 
-            const SizedBox(width: 12),
-
-            const AuthBrandMark(size: 44),
-
-            const SizedBox(width: 12),
-
-            Expanded(
-              child: Text(
-                'FarmMate AI',
-                style: textTheme.titleMedium?.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 26),
+        const SizedBox(height: FarmMateMetrics.s6),
 
         // ── Heading ──
-        Text(
-          'Create your account',
-          style: textTheme.headlineLarge?.copyWith(
-            color: AppColors.textPrimary,
-            letterSpacing: -0.8,
-          ),
-        ),
+        AuthTitle(l10n.t('registerTitle')),
 
-        const SizedBox(height: 9),
+        const SizedBox(height: FarmMateMetrics.s2),
 
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Text(
-            'A few details to personalise your farming experience.',
-            style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              height: 1.45,
-            ),
-          ),
-        ),
+        AuthSubtitle(l10n.t('registerSubtitle')),
       ],
     );
   }
 
-  Widget _buildSectionLabel(TextTheme textTheme, String label) {
+  Widget _buildSectionLabel(String label) {
+    final colors = context.colors;
+
     return Text(
       label,
-      style: textTheme.labelLarge?.copyWith(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: colors.textSecondary,
+        fontSize: 13,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.1,
       ),
@@ -418,6 +369,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Widget _buildFullNameField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _fullNameController,
       focusNode: _fullNameFocusNode,
@@ -428,17 +382,18 @@ class _RegisterScreenState extends State<RegisterScreen>
       autofillHints: const [AutofillHints.name],
       maxLength: 100,
       onChanged: (_) => authProvider.clearError(),
-      decoration: const InputDecoration(
-        labelText: 'Full name',
-        hintText: 'Enter your full name',
-        prefixIcon: Icon(Icons.person_outline_rounded),
+      decoration: InputDecoration(
+        labelText: l10n.t('authFullName'),
+        hintText: l10n.t('registerFullNameHint'),
+        prefixIcon: const Icon(Icons.person_outline_rounded),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
       ),
       validator: (value) {
         final name = value?.trim() ?? '';
 
         if (name.length < 3) {
-          return 'Full name must be at least 3 characters';
+          return l10n.t('registerFullNameShort');
         }
 
         return null;
@@ -452,6 +407,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Widget _buildMobileField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _mobileController,
       focusNode: _mobileFocusNode,
@@ -462,17 +420,18 @@ class _RegisterScreenState extends State<RegisterScreen>
       maxLength: 10,
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       onChanged: (_) => authProvider.clearError(),
-      decoration: const InputDecoration(
-        labelText: 'Mobile number',
-        hintText: '10-digit mobile number',
-        prefixIcon: Icon(Icons.phone_outlined),
+      decoration: InputDecoration(
+        labelText: l10n.t('authMobileNumber'),
+        hintText: l10n.t('registerMobileHint'),
+        prefixIcon: const Icon(Icons.phone_outlined),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
       ),
       validator: (value) {
         final mobile = value?.trim() ?? '';
 
         if (!RegExp(r'^\d{10}$').hasMatch(mobile)) {
-          return 'Mobile number must be exactly 10 digits';
+          return l10n.t('registerMobileInvalid');
         }
 
         return null;
@@ -486,6 +445,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Widget _buildEmailField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _emailController,
       focusNode: _emailFocusNode,
@@ -496,16 +458,17 @@ class _RegisterScreenState extends State<RegisterScreen>
       autocorrect: false,
       enableSuggestions: false,
       onChanged: (_) => authProvider.clearError(),
-      decoration: const InputDecoration(
-        labelText: 'Email address',
-        hintText: 'name@example.com',
-        prefixIcon: Icon(Icons.email_outlined),
+      decoration: InputDecoration(
+        labelText: l10n.t('authEmailAddress'),
+        hintText: l10n.t('registerEmailHint'),
+        prefixIcon: const Icon(Icons.email_outlined),
+        fillColor: colors.surfaceSecondary,
       ),
       validator: (value) {
         final email = value?.trim() ?? '';
 
         if (email.isEmpty) {
-          return 'Please enter your email address';
+          return l10n.t('registerEmailEmpty');
         }
 
         final emailValid = RegExp(
@@ -513,7 +476,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         ).hasMatch(email);
 
         if (!emailValid) {
-          return 'Please enter a valid email address';
+          return l10n.t('registerEmailInvalid');
         }
 
         return null;
@@ -527,6 +490,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Widget _buildPasswordField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _passwordController,
       focusNode: _passwordFocusNode,
@@ -539,13 +505,16 @@ class _RegisterScreenState extends State<RegisterScreen>
       maxLength: 128,
       onChanged: (_) => authProvider.clearError(),
       decoration: InputDecoration(
-        labelText: 'Password',
-        hintText: 'At least 8 characters',
+        labelText: l10n.t('authPassword'),
+        hintText: l10n.t('registerPasswordHint'),
         prefixIcon: const Icon(Icons.lock_outline_rounded),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
         suffixIcon: IconButton(
           onPressed: isLoading ? null : _togglePasswordVisibility,
-          tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+          tooltip: _obscurePassword
+              ? l10n.t('authShowPassword')
+              : l10n.t('authHidePassword'),
           icon: Icon(
             _obscurePassword
                 ? Icons.visibility_off_outlined
@@ -557,7 +526,7 @@ class _RegisterScreenState extends State<RegisterScreen>
         final text = value ?? '';
 
         if (text.length < 8) {
-          return 'Password must be at least 8 characters';
+          return l10n.t('authPasswordMinLength');
         }
 
         return null;
@@ -571,6 +540,9 @@ class _RegisterScreenState extends State<RegisterScreen>
   }
 
   Widget _buildConfirmPasswordField(AuthProvider authProvider, bool isLoading) {
+    final colors = context.colors;
+    final l10n = context.l10n;
+
     return TextFormField(
       controller: _confirmPasswordController,
       focusNode: _confirmPasswordFocusNode,
@@ -583,15 +555,16 @@ class _RegisterScreenState extends State<RegisterScreen>
       maxLength: 128,
       onChanged: (_) => authProvider.clearError(),
       decoration: InputDecoration(
-        labelText: 'Confirm password',
-        hintText: 'Re-enter your password',
+        labelText: l10n.t('registerConfirmLabel'),
+        hintText: l10n.t('registerConfirmHint'),
         prefixIcon: const Icon(Icons.lock_reset_outlined),
         counterText: '',
+        fillColor: colors.surfaceSecondary,
         suffixIcon: IconButton(
           onPressed: isLoading ? null : _toggleConfirmPasswordVisibility,
           tooltip: _obscureConfirmPassword
-              ? 'Show confirmation password'
-              : 'Hide confirmation password',
+              ? l10n.t('registerShowConfirmPassword')
+              : l10n.t('registerHideConfirmPassword'),
           icon: Icon(
             _obscureConfirmPassword
                 ? Icons.visibility_off_outlined
@@ -601,11 +574,11 @@ class _RegisterScreenState extends State<RegisterScreen>
       ),
       validator: (value) {
         if (value == null || value.isEmpty) {
-          return 'Please confirm your password';
+          return l10n.t('authConfirmPasswordEmpty');
         }
 
         if (value != _passwordController.text) {
-          return 'Passwords do not match';
+          return l10n.t('authPasswordsMismatch');
         }
 
         return null;
@@ -618,7 +591,9 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
-  Widget _buildPasswordStrength(TextTheme textTheme) {
+  Widget _buildPasswordStrength() {
+    final colors = context.colors;
+    final l10n = context.l10n;
     final password = _passwordController.text;
     if (password.isEmpty) return const SizedBox.shrink();
 
@@ -645,27 +620,28 @@ class _RegisterScreenState extends State<RegisterScreen>
     }
 
     final strengthColor = score <= 1
-        ? AppColors.error
+        ? colors.critical
         : score <= 3
-        ? AppColors.warning
-        : AppColors.success;
+        ? colors.warning
+        : colors.green;
 
     final label = score <= 1
-        ? 'Weak'
+        ? l10n.t('registerStrengthWeak')
         : score <= 3
-        ? 'Good'
-        : 'Strong';
+        ? l10n.t('registerStrengthGood')
+        : l10n.t('registerStrengthStrong');
 
     return Semantics(
       liveRegion: true,
-      label: 'Password strength: $label',
+      label: l10n.t('registerStrengthSemantics', {'strength': label}),
       child: Row(
         children: [
           Expanded(
             child: Text(
-              'Password strength',
-              style: textTheme.bodySmall?.copyWith(
-                color: AppColors.textSecondary,
+              l10n.t('registerPasswordStrength'),
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -675,7 +651,7 @@ class _RegisterScreenState extends State<RegisterScreen>
             width: 24,
             height: 4,
             decoration: BoxDecoration(
-              color: AppColors.borderLight.withValues(alpha: 0.72),
+              color: colors.separator,
               borderRadius: BorderRadius.circular(4),
             ),
             child: AnimatedContainer(
@@ -693,7 +669,9 @@ class _RegisterScreenState extends State<RegisterScreen>
     );
   }
 
-  Widget _buildPasswordMatchFeedback(TextTheme textTheme) {
+  Widget _buildPasswordMatchFeedback() {
+    final colors = context.colors;
+    final l10n = context.l10n;
     final matches =
         _passwordController.text == _confirmPasswordController.text &&
         _confirmPasswordController.text.isNotEmpty;
@@ -705,57 +683,22 @@ class _RegisterScreenState extends State<RegisterScreen>
               ? Icons.check_circle_outline_rounded
               : Icons.info_outline_rounded,
           size: 17,
-          color: matches ? AppColors.success : AppColors.error,
+          color: matches ? colors.green : colors.critical,
         ),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
-            matches ? 'Passwords match' : 'Passwords do not match',
-            style: textTheme.bodySmall?.copyWith(
-              color: matches ? AppColors.success : AppColors.error,
+            matches
+                ? l10n.t('registerPasswordsMatch')
+                : l10n.t('authPasswordsMismatch'),
+            style: TextStyle(
+              color: matches ? colors.green : colors.critical,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-// ─── Back Button ──────────────────────────────────────────────────────
-
-class _BackButton extends StatelessWidget {
-  const _BackButton({required this.onPressed});
-
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'Go back',
-      child: Material(
-        color: AppColors.surfaceLight,
-        shape: const CircleBorder(),
-        elevation: 0,
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 18,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

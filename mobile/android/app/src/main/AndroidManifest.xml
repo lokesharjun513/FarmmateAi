@@ -8,10 +8,14 @@
     <!-- Network access (required for API calls in release builds) -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Reschedule local reminders after a device reboot -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
-        android:label="mobile"
+        android:label="FarmMate AI"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
 
         <!-- Google Maps API Key -->
         <meta-data
@@ -38,6 +42,22 @@
             </intent-filter>
 
         </activity>
+
+        <!-- Local notification delivery and reboot rescheduling.
+             flutter_local_notifications does not declare these itself. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- Flutter embedding -->
         <meta-data

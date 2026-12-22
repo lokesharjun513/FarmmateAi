@@ -1,0 +1,173 @@
+# File-Level Integration Manifest (SHA-256, CRLF-normalized)
+
+| Class | Count |
+|---|---|
+| Identical | 440 |
+| Main-only | 66 |
+| Feature-only | 13 |
+| Modified in both (differing) | 76 |
+| **Total compared** | 595 unique / 595 union |
+
+## Modified in both (real content differences)
+
+- `backend/alembic/versions/cf7b7e405fbe_add_activity_priority_and_duration.py`
+- `backend/app/api/v1/router.py`
+- `backend/app/conftest.py`
+- `backend/app/core/config.py`
+- `backend/app/core/exception_handlers.py`
+- `backend/app/database/models.py`
+- `backend/app/main.py`
+- `backend/app/modules/activity/router.py`
+- `backend/app/modules/activity/service.py`
+- `backend/app/modules/activity/tests/test_activity_router.py`
+- `backend/app/modules/activity/tests/test_activity_service.py`
+- `backend/app/modules/advisor/service.py`
+- `backend/app/modules/advisor/tests/test_advisor_service.py`
+- `backend/app/modules/ai_engine/context_builder.py`
+- `backend/app/modules/ai_engine/orchestrator.py`
+- `backend/app/modules/ai_engine/providers/ai_provider.py`
+- `backend/app/modules/ai_engine/recommendation_context.py`
+- `backend/app/modules/ai_engine/recommendation_context_builder.py`
+- `backend/app/modules/ai_engine/recommendation_planner.py`
+- `backend/app/modules/ai_engine/tests/test_ai_provider.py`
+- `backend/app/modules/ai_engine/tests/test_context_builder.py`
+- `backend/app/modules/ai_engine/tests/test_orchestrator.py`
+- `backend/app/modules/crop_recommendation/parser.py`
+- `backend/app/modules/crop_recommendation/prompts.py`
+- `backend/app/modules/crop_recommendation/router.py`
+- `backend/app/modules/crop_recommendation/schemas.py`
+- `backend/app/modules/crop_recommendation/service.py`
+- `backend/app/modules/crop_recommendation/tests/test_parser.py`
+- `backend/app/modules/crop_recommendation/tests/test_prompts.py`
+- `backend/app/modules/crop_recommendation/tests/test_schemas.py`
+- `backend/app/modules/crop_recommendation/tests/test_service.py`
+- `backend/app/modules/crop_season/service.py`
+- `backend/app/modules/crop_season/tests/test_crop_season_service.py`
+- `backend/app/modules/crop_stage/service.py`
+- `backend/app/modules/crop_stage/tests/test_crop_stage_service.py`
+- `backend/app/modules/dashboard/router.py`
+- `backend/app/modules/dashboard/schemas.py`
+- `backend/app/modules/dashboard/service.py`
+- `backend/app/modules/farm/models.py`
+- `backend/app/modules/farm/repository.py`
+- `backend/app/modules/farm/router.py`
+- `backend/app/modules/farm/schemas.py`
+- `backend/app/modules/farm/service.py`
+- `backend/app/modules/farm/tests/test_farm_schemas.py`
+- `backend/app/modules/farm/tests/test_farm_service.py`
+- `backend/app/modules/notifications/repository.py`
+- `backend/app/modules/notifications/tests/test_fcm_service.py`
+- `backend/app/modules/scheduler/jobs.py`
+- `backend/app/modules/scheduler/router.py`
+- `backend/app/modules/scheduler/schemas.py`
+- `backend/app/modules/scheduler/tests/test_scheduler_jobs.py`
+- `backend/app/modules/scheduler/tests/test_scheduler_router.py`
+- `backend/app/modules/weather/cache.py`
+- `backend/app/modules/weather/router.py`
+- `backend/app/modules/weather/schemas.py`
+- `backend/app/modules/weather/service.py`
+- `backend/app/modules/weather/tests/test_weather_router.py`
+- `backend/app/modules/weather/tests/test_weather_service.py`
+- `backend/pyproject.toml`
+- `backend/uv.lock`
+- `mobile/ios/Flutter/flutter_export_environment.sh`
+- `mobile/lib/app/router/app_router.dart`
+- `mobile/lib/core/utils/timezone_utils.dart`
+- `mobile/lib/features/crops/presentation/screens/recommended_crops_screen.dart`
+- `mobile/lib/features/crops/providers/crop_recommendation_provider.dart`
+- `mobile/lib/features/dashboard/presentation/screens/home_tab.dart`
+- `mobile/lib/features/dashboard/providers/dashboard_provider.dart`
+- `mobile/lib/features/weather/presentation/screens/weather_detail_screen.dart`
+- `mobile/lib/features/weather/providers/weather_carousel_provider.dart`
+- `mobile/lib/features/weather/weather_detail_context.dart`
+- `mobile/macos/Flutter/ephemeral/flutter_export_environment.sh`
+- `mobile/test/add_farm_form_test.dart`
+- `mobile/test/farm_detail_screen_test.dart`
+- `mobile/test/home_dashboard_test.dart`
+- `mobile/test/recommended_crops_screen_test.dart`
+- `mobile/test/weather_detail_screen_test.dart`
+
+## Main-only
+
+- `backend/DProjectsFarmate_AIbackendappmodulescrop_seasonteststest_crop_season_service.py`
+- `backend/alembic/versions/2b3e6e9199f2_add_import_lock_table.py`
+- `backend/alembic/versions/2caccd8121c9_add_timezone_to_farms.py`
+- `backend/alembic/versions/3c4d5e6f7g8h_add_pincode_locations_rls.py`
+- `backend/alembic/versions/52a1b3c4d6e7_add_pincode_locations_table.py`
+- `backend/alembic/versions/58f4ca2fd2a3_merge_pincode_migrations.py`
+- `backend/alembic/versions/a7c3e9f1b2d4_add_notification_outbox.py`
+- `backend/alembic/versions/d852620295ec_stricter_pin_constraints.py`
+- `backend/alembic/versions/edb03dd6ee2d_add_pin_code_to_farms.py`
+- `backend/alembic/versions/f0b9c2d4e6a8_add_scheduler_job_tables.py`
+- `backend/app/core/tests/test_timezone_utils.py`
+- `backend/app/core/timezone_utils.py`
+- `backend/app/modules/locations/__init__.py`
+- `backend/app/modules/locations/models.py`
+- `backend/app/modules/locations/repository.py`
+- `backend/app/modules/locations/router.py`
+- `backend/app/modules/locations/schemas.py`
+- `backend/app/modules/locations/service.py`
+- `backend/app/modules/locations/tests/__init__.py`
+- `backend/app/modules/locations/tests/test_locations_router.py`
+- `backend/app/modules/locations/tests/test_locations_service.py`
+- `backend/app/modules/locations/tests/test_pincode_repository.py`
+- `backend/app/modules/locations/tests/test_timezone_resolver.py`
+- `backend/app/modules/locations/timezone_resolver.py`
+- `backend/app/modules/notifications/models_outbox.py`
+- `backend/app/modules/notifications/repository_outbox.py`
+- `backend/app/modules/notifications/service_delivery.py`
+- `backend/app/modules/notifications/service_outbox.py`
+- `backend/app/modules/scheduler/dispatcher.py`
+- `backend/app/modules/scheduler/executor.py`
+- `backend/app/modules/scheduler/models.py`
+- `backend/app/modules/scheduler/repository.py`
+- `backend/app/modules/scheduler/tests/test_persistent_scheduler.py`
+- `docs/database/LGD_REGION_VERIFICATION.md`
+- `docs/reports/legacy/PINCODE_ADDRESS_RESOLUTION_REPORT.md`
+- `docs/deployment/PRODUCTION_PINCODE_DEPLOYMENT_RUNBOOK.md`
+- `backend/reconcile.sql`
+- `backend/run_migrations.py`
+- `backend/scripts/backfill_farm_timezones.py`
+- `backend/scripts/download_lgd_dataset.py`
+- `backend/scripts/manual_smtp_test.py`
+- `backend/scripts/pincode_locations_rls.sql`
+- `backend/scripts/seed_lgd_pincodes.py`
+- `backend/test_ai_connectivity_script.py`
+- `backend/scripts/debug/inspect_schema.py`
+- `backend/test_check_tables_script.py`
+- `backend/test_enum_check_script.py`
+- `backend/tests/api/test_locations_api.py`
+- `backend/tests/test_seed_lgd_pincodes.py`
+- `docs/reports/legacy/AI_CROP_PLANNING_ASSISTANT_IMPLEMENTATION_REPORT.md`
+- `docs/reports/legacy/FARM_LOCATION_TIMEZONE_AND_SCHEDULER_AUDIT.md`
+- `docs/reports/legacy/FINAL_IMPLEMENTATION_CHANGE_REPORT.md`
+- `docs/reports/legacy/PHASE_03_04_BACKEND_AGRICULTURAL_CALENDAR_AND_FLUTTER_TIMEZONE_REPORT.md`
+- `docs/reports/legacy/PREMIUM_DASHBOARD_AND_FARM_DELETION_REPORT.md`
+- `docs/reports/legacy/PREMIUM_UI_AND_CROP_RECOMMENDATION_FIX_REPORT.md`
+- `docs/reports/screen_reviews/01_CROPS_DASHBOARD.md`
+- `docs/reports/screen_reviews/04_05_06_CROP_RECOMMENDATIONS_AND_PLANNING.md`
+- `docs/reports/timezone_scheduler/05_06_PERSISTENT_SCHEDULER_IMPLEMENTATION_REPORT.md`
+- `docs/operations/SCHEDULER_OPERATIONS_RUNBOOK.md`
+- `mobile/_recover_home_tab.py`
+- `mobile/_recovery_chunks.txt`
+- `mobile/android/gradlew.bat`
+- `mobile/fix_test.py`
+- `mobile/test_full_output.txt`
+- `mobile/tool/generate_crop_thumbnails_test.dart`
+- `scripts/test_smtp_delivery.py`
+
+## Feature-only
+
+- `backend/alembic/versions/a1b2c3d4e5f6_add_timezone_to_farms.py`
+- `backend/app/modules/dashboard/tests/test_dashboard_timezone.py`
+- `backend/app/scripts/backfill_farm_timezones.py`
+- `backend/app/shared/timezone_resolver.py`
+- `docs/WORKTREE_FILE_COMPARISON.md`
+- `docs/WORKTREE_INTEGRITY_VERIFIED_AUDIT.md`
+- `docs/WORKTREE_SAFE_INTEGRATION_PLAN.md`
+- `docs/WORKTREE_TEST_COLLECTION_COMPARISON.md`
+- `docs/screen_reviews/GEOGRAPHICAL_TIMEZONE_AND_WEATHER_FINAL_REPORT.md`
+- `mobile/docs/screen_reviews/AI_RECOMMENDATION_PREMIUM_UI_AND_LOADING_REPORT.md`
+- `mobile/lib/features/crops/presentation/screens/ai_loading_screen.dart`
+- `mobile/test/recommendation_refresh_flow_test.dart`
+- `mobile/test/recommended_crops_flow_test.dart`

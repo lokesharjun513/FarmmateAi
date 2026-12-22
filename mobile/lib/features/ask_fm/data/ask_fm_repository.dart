@@ -9,7 +9,11 @@ class AskFmRepository {
   AskFmRepository({ApiClient? apiClient})
     : _apiClient = apiClient ?? ApiClient();
 
-  Future<String> sendMessage(String message, String farmId, {String? language}) async {
+  Future<String> sendMessage(
+    String message,
+    String farmId, {
+    String? language,
+  }) async {
     final trimmedMessage = message.trim();
 
     if (trimmedMessage.isEmpty) {
@@ -24,6 +28,10 @@ class AskFmRepository {
           'farm_id': farmId,
           'language': ?language,
         },
+        // AI answers can legitimately take up to the backend's 60 s
+        // provider timeout; the default 15 s receive timeout would abort
+        // the request while the backend is still working.
+        options: Options(receiveTimeout: ApiConfig.aiRequestTimeout),
       );
 
       final responseData = response.data;

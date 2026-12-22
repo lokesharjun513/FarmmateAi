@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../shared/widgets/selection/farmmate_select.dart';
 import '../../data/providers/farmer_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -274,45 +275,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildLanguageSelector() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _languages.contains(_selectedLanguage)
-              ? _selectedLanguage
-              : _languages.first,
-          isExpanded: true,
-          icon: const Icon(
-            Icons.keyboard_arrow_down_rounded,
-            color: AppColors.primary,
-          ),
-          items: _languages.map((language) {
-            return DropdownMenuItem<String>(
-              value: language,
-              child: Text(
-                language,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            );
-          }).toList(),
-          onChanged: (value) {
-            if (value == null) return;
+    return FarmMateSelectField<String>(
+      value: _languages.contains(_selectedLanguage) ? _selectedLanguage : null,
+      label: 'Language',
+      leadingIcon: Icons.language_rounded,
+      options: [
+        for (final language in _languages)
+          FarmMateSelectOption(value: language, label: language),
+      ],
+      onChanged: (value) {
+        if (value == null) return;
 
-            setState(() {
-              _selectedLanguage = value;
-            });
-          },
-        ),
-      ),
+        setState(() {
+          _selectedLanguage = value;
+        });
+      },
     );
   }
 

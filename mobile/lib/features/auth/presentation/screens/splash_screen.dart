@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/farmmate_theme.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../widgets/auth_widgets.dart';
 
@@ -28,6 +31,8 @@ class _SplashScreenState extends State<SplashScreen>
   late final Animation<double> _brandScaleAnimation;
 
   bool _reduceMotion = false;
+  late final AuthProvider _auth;
+  Timer? _minimumTimer;
 
   @override
   void initState() {
@@ -76,7 +81,11 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _entranceController.forward();
-    _navigateToNext();
+    _auth = context.read<AuthProvider>();
+    _minimumTimer = Timer(_minimumSplashDuration, () {
+      _auth.addListener(_navigateToNext);
+      _navigateToNext();
+    });
   }
 
   @override
@@ -105,34 +114,19 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
+    _minimumTimer?.cancel();
+    _auth.removeListener(_navigateToNext);
     _entranceController.dispose();
     _breathingController.dispose();
     _loadingController.dispose();
     super.dispose();
   }
 
-  Future<void> _navigateToNext() async {
-    final startTime = DateTime.now();
-    final authProvider = context.read<AuthProvider>();
-
-    while (authProvider.isInitial || authProvider.isLoading) {
-      await Future.delayed(const Duration(milliseconds: 100));
-
-      if (!mounted) {
-        return;
-      }
-    }
-
-    final elapsed = DateTime.now().difference(startTime);
-    final remaining = _minimumSplashDuration - elapsed;
-
-    if (remaining > Duration.zero) {
-      await Future.delayed(remaining);
-    }
-
-    if (!mounted) {
-      return;
-    }
+  void _navigateToNext() {
+    final authProvider = _auth;
+    if (!mounted || authProvider.isInitial || authProvider.isLoading) return;
+    _auth.removeListener(_navigateToNext);
+    if (ModalRoute.isCurrentOf(context) != true) return;
 
     if (authProvider.isAuthenticated) {
       if (authProvider.hasFarmerProfile) {
@@ -146,40 +140,50 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   String _loadingLabel(AuthProvider authProvider) {
+    final l10n = context.l10n;
+
     if (authProvider.isInitial || authProvider.isLoading) {
-      return 'Restoring your session';
+      return l10n.t('splashRestoringSession');
     }
 
     if (authProvider.isAuthenticated) {
-      return 'Welcome back';
+      return l10n.t('splashWelcomeBack');
     }
 
-    return 'Preparing your experience';
+    return l10n.t('splashPreparing');
   }
 
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
+    final colors = context.colors;
+    final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
     final loadingLabel = _loadingLabel(authProvider);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
+      value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.dark,
-        statusBarBrightness: Brightness.light,
-        systemNavigationBarColor: AppColors.backgroundLight,
-        systemNavigationBarIconBrightness: Brightness.dark,
+        statusBarIconBrightness: colors.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        statusBarBrightness: colors.isDark ? Brightness.dark : Brightness.light,
+        systemNavigationBarColor: colors.systemBackground,
+        systemNavigationBarIconBrightness: colors.isDark
+            ? Brightness.light
+            : Brightness.dark,
       ),
       child: Scaffold(
-        backgroundColor: AppColors.backgroundLight,
+        backgroundColor: colors.systemBackground,
         body: SafeArea(
           child: Stack(
             children: [
               const _SplashBackground(),
               Center(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 30),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FarmMateMetrics.s7,
+                  ),
                   child: AnimatedBuilder(
                     animation: Listenable.merge([
                       _entranceController,
@@ -222,29 +226,29 @@ class _SplashScreenState extends State<SplashScreen>
                           },
                           child: const _SplashBrand(),
                         ),
-                        const SizedBox(height: 30),
+                        const SizedBox(height: 32),
                         Text(
                           'FarmMate AI',
                           textAlign: TextAlign.center,
-                          style: textTheme.displayMedium?.copyWith(
-                            color: AppColors.textPrimary,
+                          style: textTheme.displaySmall?.copyWith(
+                            color: colors.textPrimary,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -1.0,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 280),
                           child: Text(
-                            'Smarter decisions, healthier harvests.',
+                            l10n.t('splashTagline'),
                             textAlign: TextAlign.center,
                             style: textTheme.bodyLarge?.copyWith(
-                              color: AppColors.textSecondary,
+                              color: colors.textSecondary,
                               height: 1.45,
                             ),
                           ),
                         ),
-                        const SizedBox(height: 52),
+                        const SizedBox(height: 48),
                         _SplashLoadingIndicator(
                           controller: _loadingController,
                           reduceMotion: _reduceMotion,
@@ -260,10 +264,10 @@ class _SplashScreenState extends State<SplashScreen>
                 right: 0,
                 bottom: 22,
                 child: Text(
-                  'FARMING • INTELLIGENCE • SIMPLICITY',
+                  l10n.t('splashBrandValues'),
                   textAlign: TextAlign.center,
                   style: textTheme.bodySmall?.copyWith(
-                    color: AppColors.textHint.withValues(alpha: 0.72),
+                    color: colors.textTertiary.withValues(alpha: 0.8),
                     fontSize: 9,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1.35,
@@ -283,6 +287,8 @@ class _SplashBrand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+
     return Stack(
       alignment: Alignment.center,
       children: [
@@ -291,7 +297,7 @@ class _SplashBrand extends StatelessWidget {
           height: 132,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: AppColors.primarySurface.withValues(alpha: 0.54),
+            color: colors.primaryAction.withValues(alpha: 0.08),
           ),
         ),
         Container(
@@ -299,9 +305,7 @@ class _SplashBrand extends StatelessWidget {
           height: 104,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.primaryLight.withValues(alpha: 0.18),
-            ),
+            border: Border.all(color: colors.separator.withValues(alpha: 0.8)),
           ),
         ),
         const AuthBrandMark(size: 88),
@@ -315,6 +319,9 @@ class _SplashBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
+    final primary = colors.primaryAction;
+
     return IgnorePointer(
       child: ExcludeSemantics(
         child: Stack(
@@ -324,7 +331,7 @@ class _SplashBackground extends StatelessWidget {
               right: -145,
               child: _SplashOrb(
                 size: 350,
-                color: AppColors.primarySurface.withValues(alpha: 0.7),
+                color: primary.withValues(alpha: colors.isDark ? 0.10 : 0.06),
               ),
             ),
             Positioned(
@@ -332,7 +339,7 @@ class _SplashBackground extends StatelessWidget {
               left: -165,
               child: _SplashOrb(
                 size: 390,
-                color: AppColors.primarySurface.withValues(alpha: 0.48),
+                color: primary.withValues(alpha: colors.isDark ? 0.08 : 0.04),
               ),
             ),
             Positioned(
@@ -340,7 +347,7 @@ class _SplashBackground extends StatelessWidget {
               left: -75,
               child: _SplashOrb(
                 size: 150,
-                color: AppColors.primaryLight.withValues(alpha: 0.05),
+                color: primary.withValues(alpha: 0.03),
               ),
             ),
           ],
@@ -382,6 +389,7 @@ class _SplashLoadingIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final textTheme = Theme.of(context).textTheme;
 
     return Semantics(
@@ -403,15 +411,13 @@ class _SplashLoadingIndicator extends StatelessWidget {
                   return LinearProgressIndicator(
                     value: progress,
                     minHeight: 3,
-                    backgroundColor: AppColors.borderLight.withValues(
-                      alpha: 0.72,
-                    ),
-                    color: AppColors.primary,
+                    backgroundColor: colors.separator,
+                    color: colors.primaryAction,
                   );
                 },
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               child: Text(
@@ -419,7 +425,7 @@ class _SplashLoadingIndicator extends StatelessWidget {
                 key: ValueKey(label),
                 textAlign: TextAlign.center,
                 style: textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: colors.textSecondary,
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
                   letterSpacing: 0.1,

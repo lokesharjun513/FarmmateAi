@@ -66,6 +66,7 @@ async def ask_fm(
 
     answer = await service.chat(
         current_farmer=farmer,
+        farm_id=request.farm_id,
         message=request.message,
     )
 
