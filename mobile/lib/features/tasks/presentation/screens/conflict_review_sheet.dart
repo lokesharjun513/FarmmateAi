@@ -151,7 +151,7 @@ class _ConflictReviewSheetState extends State<_ConflictReviewSheet> {
               l10n.t('conflictSubtitle'),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.4,
               ),
             ),
@@ -487,14 +487,14 @@ class _ActivityHeader extends StatelessWidget {
           title,
           style: TextStyle(
             color: colors.textPrimary,
-            fontSize: 17,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 2),
         Text(
           [farmName, cropName].where((item) => item.isNotEmpty).join(' · '),
-          style: TextStyle(color: colors.textSecondary, fontSize: 12),
+          style: TextStyle(color: colors.textSecondary, fontSize: 13.5),
         ),
       ],
     );
@@ -540,7 +540,7 @@ class _StateCard extends StatelessWidget {
                   title,
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.3,
                   ),
@@ -556,12 +556,12 @@ class _StateCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
-                    width: 110,
+                    width: 120,
                     child: Text(
                       label,
                       style: TextStyle(
                         color: colors.textTertiary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ),
@@ -570,7 +570,7 @@ class _StateCard extends StatelessWidget {
                       value.isEmpty ? '--' : value,
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                         height: 1.35,
                       ),
@@ -606,14 +606,14 @@ class _Notice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 15, color: color),
+          Icon(icon, size: 18, color: color),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.4,
               ),
             ),

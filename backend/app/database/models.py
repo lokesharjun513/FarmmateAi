@@ -1,4 +1,5 @@
 from app.modules.identity.models import User
+from app.modules.identity.refresh_models import RefreshToken
 from app.modules.identity.email_verification_models import EmailVerificationChallenge
 from app.modules.password_reset.models import PasswordResetChallenge
 from app.modules.farmer.models import Farmer

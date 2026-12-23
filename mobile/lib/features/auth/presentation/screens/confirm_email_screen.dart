@@ -149,7 +149,7 @@ class _ConfirmEmailScreenState extends State<ConfirmEmailScreen> {
                             l10n.t('authEmailAddress'),
                             style: TextStyle(
                               color: colors.textSecondary,
-                              fontSize: 12,
+                              fontSize: 13.5,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

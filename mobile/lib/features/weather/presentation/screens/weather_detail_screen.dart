@@ -490,7 +490,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
                 children: [
                   Icon(
                     Icons.error_outline_rounded,
-                    size: 18,
+                    size: 20,
                     color: colors.critical,
                   ),
                   const SizedBox(width: 8),
@@ -499,7 +499,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
                       errorMessage,
                       style: TextStyle(
                         color: colors.critical,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         height: 1.4,
                       ),
                     ),
@@ -1058,7 +1058,7 @@ class _WeatherDetailContent extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: theme.secondaryForeground,
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1066,14 +1066,14 @@ class _WeatherDetailContent extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                Icon(Icons.info_outline_rounded, size: 14, color: warningColor),
+                Icon(Icons.info_outline_rounded, size: 16, color: warningColor),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     l10n.t('rateLimited'),
                     style: TextStyle(
                       color: warningColor,
-                      fontSize: 11,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1087,7 +1087,7 @@ class _WeatherDetailContent extends StatelessWidget {
               children: [
                 Icon(
                   Icons.error_outline_rounded,
-                  size: 14,
+                  size: 16,
                   color: criticalColor,
                 ),
                 const SizedBox(width: 6),
@@ -1096,7 +1096,7 @@ class _WeatherDetailContent extends StatelessWidget {
                     l10n.t('refreshFailed', {'error': refreshError}),
                     style: TextStyle(
                       color: criticalColor,
-                      fontSize: 11,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1248,7 +1248,7 @@ class _PrimaryMetric extends StatelessWidget {
           maxLines: 2,
           style: TextStyle(
             color: theme.secondaryForeground,
-            fontSize: 12.5,
+            fontSize: 14,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -1338,7 +1338,7 @@ class _HourlyForecastSection extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: theme.primaryForeground,
-                        fontSize: 10.5,
+                        fontSize: 12,
                         fontWeight: selected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -1350,7 +1350,7 @@ class _HourlyForecastSection extends StatelessWidget {
                         weatherCondition: hour.weatherCondition,
                       ),
                       isDay: local.hour >= 6 && local.hour < 18,
-                      size: 20,
+                      size: 24,
                       color: theme.primaryForeground,
                       weatherCode: hour.weatherCode,
                       weatherCondition: hour.weatherCondition,
@@ -1359,7 +1359,7 @@ class _HourlyForecastSection extends StatelessWidget {
                       '${hour.temperature.round()}°',
                       style: TextStyle(
                         color: theme.primaryForeground,
-                        fontSize: 13,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1369,7 +1369,7 @@ class _HourlyForecastSection extends StatelessWidget {
                           : '--',
                       style: TextStyle(
                         color: theme.secondaryForeground,
-                        fontSize: 9.5,
+                        fontSize: 11.5,
                       ),
                     ),
                   ],
@@ -1467,7 +1467,7 @@ class _DailyForecastRow extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: theme.primaryForeground,
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1479,7 +1479,7 @@ class _DailyForecastRow extends StatelessWidget {
               weatherCondition: day.weatherCondition,
             ),
             isDay: true,
-            size: 19,
+            size: 22,
             color: theme.primaryForeground,
             weatherCode:
                 day.weatherCode ?? CurrentWeatherModel.weatherCodeMissing,
@@ -1491,19 +1491,13 @@ class _DailyForecastRow extends StatelessWidget {
               day.weatherCondition,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: theme.secondaryForeground,
-                fontSize: 11.5,
-              ),
+              style: TextStyle(color: theme.secondaryForeground, fontSize: 13),
             ),
           ),
           if (day.rainProbability != null) ...[
             Text(
               '${day.rainProbability}%',
-              style: TextStyle(
-                color: theme.secondaryForeground,
-                fontSize: 10.5,
-              ),
+              style: TextStyle(color: theme.secondaryForeground, fontSize: 12),
             ),
             const SizedBox(width: 8),
           ],
@@ -1511,7 +1505,7 @@ class _DailyForecastRow extends StatelessWidget {
             '${day.minTemperature.round()}° / ${day.maxTemperature.round()}°',
             style: TextStyle(
               color: theme.primaryForeground,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1595,7 +1589,7 @@ class _ConditionCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: theme.secondaryForeground,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -1631,8 +1625,8 @@ class _TechRow extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: theme.secondaryForeground.withValues(alpha: 0.75),
-                fontSize: 11,
+                color: theme.secondaryForeground.withValues(alpha: 0.8),
+                fontSize: 12.5,
               ),
             ),
           ),
@@ -1641,7 +1635,7 @@ class _TechRow extends StatelessWidget {
               value,
               style: TextStyle(
                 color: theme.primaryForeground,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),

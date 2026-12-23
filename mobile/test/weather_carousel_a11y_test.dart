@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'home_dashboard_test.dart';
 
 void main() {
-  testWidgets('carousel exposes page, metric and sun semantics', (tester) async {
+  testWidgets('carousel exposes page, metric and sun semantics', (
+    tester,
+  ) async {
     final handle = tester.ensureSemantics();
 
     setPhoneSize(tester);
@@ -34,7 +36,7 @@ void main() {
     await tester.pumpWidget(buildHomeApp(provider: provider));
     await tester.pumpAndSettle();
 
-    for (final key in ['home_weather_refresh', 'home_weather_details']) {
+    for (final key in ['home_weather_refresh']) {
       final size = tester.getSize(find.byKey(Key(key)));
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));

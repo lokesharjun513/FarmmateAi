@@ -89,7 +89,7 @@ Future<RemainingChoice?> showRemainingActivitiesPrompt(BuildContext context) {
                         subtitle,
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 11.5,
+                          fontSize: 13,
                           height: 1.35,
                         ),
                       ),
@@ -118,7 +118,7 @@ Future<RemainingChoice?> showRemainingActivitiesPrompt(BuildContext context) {
                 l10n.t('manageRemaining'),
                 style: TextStyle(
                   color: colors.textPrimary,
-                  fontSize: 19,
+                  fontSize: 21,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
                 ),
@@ -128,7 +128,7 @@ Future<RemainingChoice?> showRemainingActivitiesPrompt(BuildContext context) {
                 l10n.t('manageRemainingSubtitle'),
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   height: 1.4,
                 ),
               ),
@@ -349,7 +349,7 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
                 '${_schedule!.cropName} · '
                 '${l10n.t('revision', {'value': _schedule!.scheduleRevision})}'
                 '${_schedule!.farmToday == null ? "" : " · ${l10n.formatDate(_schedule!.farmToday!)}"}',
-                style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
             const SizedBox(height: 10),
             Expanded(child: _buildBody(colors)),
@@ -358,7 +358,7 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   _error!,
-                  style: TextStyle(color: colors.critical, fontSize: 11.5),
+                  style: TextStyle(color: colors.critical, fontSize: 13),
                 ),
               ),
             if (!_loading) _buildFooter(colors),
@@ -378,14 +378,14 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.info_outline_rounded, color: colors.orange, size: 28),
+            Icon(Icons.info_outline_rounded, color: colors.orange, size: 32),
             const SizedBox(height: 8),
             Text(
               _error!,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12.5,
+                fontSize: 14,
                 height: 1.4,
               ),
             ),
@@ -438,7 +438,7 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
               children: [
                 Icon(
                   Icons.auto_awesome_rounded,
-                  size: 16,
+                  size: 18,
                   color: colors.primaryAction,
                 ),
                 const SizedBox(width: 8),
@@ -447,7 +447,7 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
                     proposal.rationale!,
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 12,
+                      fontSize: 13.5,
                       height: 1.45,
                     ),
                   ),
@@ -485,7 +485,7 @@ class _ScheduleReviewSheetState extends State<_ScheduleReviewSheet> {
                       '• $warning',
                       style: TextStyle(
                         color: colors.warning,
-                        fontSize: 11,
+                        fontSize: 12.5,
                         height: 1.35,
                       ),
                     ),
@@ -747,7 +747,7 @@ class _ChangeRow extends StatelessWidget {
                     color: change.changed
                         ? colors.primaryAction
                         : colors.textTertiary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -757,7 +757,7 @@ class _ChangeRow extends StatelessWidget {
                     change.warnings.join(' '),
                     style: TextStyle(
                       color: colors.warning,
-                      fontSize: 10.5,
+                      fontSize: 12,
                       height: 1.3,
                     ),
                   ),
@@ -861,7 +861,7 @@ class _ManualRow extends StatelessWidget {
                       'date': context.l10n.formatDate(activity.scheduledDate),
                     }),
                   ].join(' · '),
-                  style: TextStyle(color: colors.textTertiary, fontSize: 10.5),
+                  style: TextStyle(color: colors.textTertiary, fontSize: 12),
                 ),
               ],
             ),
@@ -873,7 +873,7 @@ class _ManualRow extends StatelessWidget {
               context.l10n.formatDate(current),
               style: TextStyle(
                 color: modified ? colors.primaryAction : colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -922,7 +922,7 @@ class _PreviewBlock extends StatelessWidget {
                   children: [
                     Icon(
                       Icons.error_outline_rounded,
-                      size: 14,
+                      size: 16,
                       color: colors.critical,
                     ),
                     const SizedBox(width: 5),
@@ -931,7 +931,7 @@ class _PreviewBlock extends StatelessWidget {
                         error,
                         style: TextStyle(
                           color: colors.critical,
-                          fontSize: 11,
+                          fontSize: 12.5,
                           height: 1.35,
                         ),
                       ),
@@ -951,7 +951,7 @@ class _PreviewBlock extends StatelessWidget {
                 '• $warning',
                 style: TextStyle(
                   color: colors.warning,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   height: 1.3,
                 ),
               ),
@@ -961,7 +961,7 @@ class _PreviewBlock extends StatelessWidget {
               context.l10n.t('changesValid'),
               style: TextStyle(
                 color: colors.primaryAction,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -1004,7 +1004,7 @@ class _HarvestNote extends StatelessWidget {
               }),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11,
+                fontSize: 12.5,
                 height: 1.35,
               ),
             ),

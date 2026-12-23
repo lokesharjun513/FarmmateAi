@@ -222,6 +222,8 @@ class FarmMateTheme {
             ? DashboardTokens.dark
             : DashboardTokens.light,
       ],
+      // Physical keyboard / mouse focus cues (web, desktop, tablets).
+      focusColor: colors.primaryAction.withValues(alpha: 0.12),
       textTheme: _textTheme(base.textTheme, colors),
       appBarTheme: AppBarTheme(
         backgroundColor: colors.systemBackground,
@@ -229,6 +231,12 @@ class FarmMateTheme {
         foregroundColor: colors.textPrimary,
         elevation: 0,
         centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: colors.textPrimary,
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.3,
+        ),
       ),
       cardTheme: CardThemeData(
         color: colors.surface,
@@ -370,16 +378,16 @@ class FarmMateTheme {
     return base.copyWith(
       displaySmall: style(32, FontWeight.w700, height: 1.15),
       headlineMedium: style(28, FontWeight.w700, height: 1.18),
-      headlineSmall: style(22, FontWeight.w600, height: 1.2),
-      titleLarge: style(20, FontWeight.w600),
-      titleMedium: style(17, FontWeight.w600),
-      titleSmall: style(15, FontWeight.w600),
-      bodyLarge: style(16, FontWeight.w400, height: 1.45),
-      bodyMedium: style(14, FontWeight.w400, height: 1.45),
-      bodySmall: style(12, FontWeight.w400, height: 1.4),
-      labelLarge: style(15, FontWeight.w600),
-      labelMedium: style(13, FontWeight.w500),
-      labelSmall: style(11, FontWeight.w500),
+      headlineSmall: style(23, FontWeight.w600, height: 1.22),
+      titleLarge: style(21, FontWeight.w600),
+      titleMedium: style(18, FontWeight.w600),
+      titleSmall: style(16, FontWeight.w600),
+      bodyLarge: style(16.5, FontWeight.w400, height: 1.45),
+      bodyMedium: style(15, FontWeight.w400, height: 1.45),
+      bodySmall: style(13, FontWeight.w400, height: 1.4),
+      labelLarge: style(16, FontWeight.w600),
+      labelMedium: style(14, FontWeight.w500),
+      labelSmall: style(12, FontWeight.w500),
     );
   }
 }

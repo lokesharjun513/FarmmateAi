@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,8 @@ import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/dashboard_tokens.dart';
 import '../widgets/dashboard_icons.dart';
 import 'glass_container.dart';
+import 'greeting_period.dart';
+import 'press_scale.dart';
 
 /// Liquid Glass header for the Home dashboard.
 ///
@@ -57,20 +61,20 @@ class LiquidHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: tokens.ink,
-                      fontSize: 16,
+                      fontSize: 17,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                       height: 1.2,
                     ),
                   ),
-                  const SizedBox(height: 1),
+                  const SizedBox(height: 2),
                   Text(
                     l10n.t('lhTagline'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: tokens.inkSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w400,
                       height: 1.2,
                     ),
@@ -99,20 +103,86 @@ class LiquidHeader extends StatelessWidget {
   }
 }
 
-/// "Hello," over the farmer's name. Empty names fall back to a localized
-/// "Farmer"; long names stop at two lines with an ellipsis.
-class LiquidGreeting extends StatelessWidget {
-  const LiquidGreeting({super.key, required this.name, this.dateLabel});
+/// Time-of-day greeting over the farmer's name.
+///
+/// The greeting follows the device's local clock ([GreetingPeriod]) and
+/// refreshes when the app resumes or when the period rolls over while the
+/// dashboard stays open. Empty names fall back to a localized "Farmer";
+/// long names stop at two lines with an ellipsis.
+class LiquidGreeting extends StatefulWidget {
+  const LiquidGreeting({
+    super.key,
+    required this.name,
+    this.dateLabel,
+    this.clock,
+  });
 
   final String name;
   final String? dateLabel;
+
+  /// Optional clock override for tests. Defaults to [DateTime.now].
+  final DateTime Function()? clock;
+
+  @override
+  State<LiquidGreeting> createState() => _LiquidGreetingState();
+}
+
+class _LiquidGreetingState extends State<LiquidGreeting>
+    with WidgetsBindingObserver {
+  Timer? _periodTimer;
+  late GreetingPeriod _period;
+
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _period = GreetingPeriod.forTime(_now());
+    _schedulePeriodRefresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshPeriod();
+    }
+  }
+
+  void _refreshPeriod() {
+    final period = GreetingPeriod.forTime(_now());
+    if (period != _period && mounted) {
+      setState(() => _period = period);
+    }
+    _schedulePeriodRefresh();
+  }
+
+  void _schedulePeriodRefresh() {
+    _periodTimer?.cancel();
+    final now = _now();
+    final next = GreetingPeriod.nextChangeAfter(now);
+    // One extra second so the boundary has definitely passed when it fires.
+    final delay = next.difference(now) + const Duration(seconds: 1);
+    _periodTimer = Timer(
+      delay.isNegative ? Duration.zero : delay,
+      _refreshPeriod,
+    );
+  }
+
+  @override
+  void dispose() {
+    _periodTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.dash;
     final l10n = context.l10n;
-    final trimmed = name.trim();
+    final trimmed = widget.name.trim();
     final displayName = trimmed.isEmpty ? l10n.t('lhFarmerFallback') : trimmed;
+    final dateLabel = widget.dateLabel;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,19 +197,31 @@ class LiquidGreeting extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         Text(
-          l10n.t('lhHello'),
+          l10n.t(_period.localizationKey),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: DashboardType.body(
-            tokens.inkSecondary,
-          ).copyWith(fontSize: 13, fontWeight: FontWeight.w500, height: 1.2),
+          style: TextStyle(
+            color: tokens.isDark
+                ? tokens.inkSecondary
+                : const Color(0xFF5A635E),
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+            letterSpacing: -0.1,
+            height: 1.25,
+          ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 3),
         Text(
           displayName,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: DashboardType.greeting(tokens.ink),
+          style: TextStyle(
+            color: tokens.isDark ? tokens.ink : const Color(0xFF141A17),
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+            height: 1.15,
+          ),
         ),
       ],
     );
@@ -192,6 +274,12 @@ class _NotificationButton extends StatelessWidget {
   final int unreadCount;
   final VoidCallback onTap;
 
+  // Golden neumorphic palette from the 2026 header brief.
+  static const Color _lightYellow = Color(0xFFFFF5BD);
+  static const Color _goldenYellow = Color(0xFFFFD65A);
+  static const Color _darkGolden = Color(0xFFE4A31B);
+  static const Color _bellInk = Color(0xFF704306);
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.dash;
@@ -210,48 +298,144 @@ class _NotificationButton extends StatelessWidget {
           : l10n.t('lhNotifications'),
       onTap: handleTap,
       child: ExcludeSemantics(
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            GlassContainer(
-              width: 44,
-              height: 44,
-              padding: EdgeInsets.zero,
-              borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
-              shadows: false,
-              onTap: handleTap,
-              child: Center(
-                child: DashboardGlyph(
-                  DashboardIconRole.notification,
-                  color: tokens.ink,
-                  size: 21,
+        child: PressScale(
+          pressedScale: 0.94,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              // Outer soft neumorphic shadow (drawn outside the circle clip).
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: tokens.isDark
+                          ? Colors.black.withValues(alpha: 0.50)
+                          : const Color(0x332C2410),
+                      blurRadius: 12,
+                      offset: const Offset(0, 5),
+                    ),
+                    BoxShadow(
+                      color: Colors.white.withValues(
+                        alpha: tokens.isDark ? 0.06 : 0.70,
+                      ),
+                      blurRadius: 2,
+                      offset: const Offset(-1, -1),
+                    ),
+                  ],
                 ),
-              ),
-            ),
-            if (hasUnread)
-              Positioned(
-                top: 8,
-                right: 9,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 9,
-                    height: 9,
+                child: Material(
+                  color: Colors.transparent,
+                  shape: const CircleBorder(),
+                  clipBehavior: Clip.antiAlias,
+                  child: Ink(
                     decoration: BoxDecoration(
-                      color: tokens.turmeric,
                       shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [_lightYellow, _goldenYellow, _darkGolden],
+                        stops: [0.0, 0.55, 1.0],
+                      ),
                       border: Border.all(
-                        color: tokens.isDark ? tokens.background : Colors.white,
-                        width: 1.5,
+                        color: Colors.white.withValues(
+                          alpha: tokens.isDark ? 0.30 : 0.60,
+                        ),
+                        width: 0.8,
+                      ),
+                    ),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: handleTap,
+                      child: const CustomPaint(
+                        foregroundPainter: _BellNeumorphicPainter(),
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: DashboardGlyph(
+                              DashboardIconRole.notification,
+                              color: _bellInk,
+                              size: 24,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-          ],
+              if (hasUnread)
+                Positioned(
+                  top: 8,
+                  right: 9,
+                  child: IgnorePointer(
+                    child: Container(
+                      key: const Key('home_notification_badge'),
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: tokens.turmeric,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: tokens.isDark
+                              ? tokens.background
+                              : Colors.white,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Neumorphic inner shading for the bell: warm-white highlight along the
+/// upper-left edge and a very light golden inner shadow along the lower-right.
+class _BellNeumorphicPainter extends CustomPainter {
+  const _BellNeumorphicPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final oval = (Offset.zero & size).deflate(1);
+
+    canvas.save();
+    canvas.clipPath(Path()..addOval(Offset.zero & size));
+
+    final highlight = Paint()
+      ..color = const Color(0x99FFFDF2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+
+    canvas.save();
+    canvas.translate(-1.5, -1.5);
+    canvas.drawOval(oval, highlight);
+    canvas.restore();
+
+    final innerShadow = Paint()
+      ..color = const Color(0x33B07E12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+
+    canvas.save();
+    canvas.translate(1.5, 1.5);
+    canvas.drawOval(oval, innerShadow);
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _BellNeumorphicPainter oldDelegate) => false;
 }
 
 class _ProfileButton extends StatelessWidget {
@@ -292,7 +476,7 @@ class _ProfileButton extends StatelessWidget {
                 ? DashboardGlyph(
                     DashboardIconRole.profile,
                     color: tokens.inkSecondary,
-                    size: 20,
+                    size: 22,
                   )
                 : Text(
                     trimmed,
@@ -301,7 +485,7 @@ class _ProfileButton extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: tokens.ink,
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.3,
                     ),

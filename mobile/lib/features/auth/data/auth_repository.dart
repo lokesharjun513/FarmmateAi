@@ -196,6 +196,16 @@ class AuthRepository {
     return response.data as Map<String, dynamic>;
   }
 
+  /// Best-effort server-side revocation of the refresh credential.
+  ///
+  /// Session state is cleared locally regardless of the outcome.
+  Future<void> revokeRefreshToken(String refreshToken) async {
+    await _apiClient.dio.post(
+      ApiConfig.logout,
+      data: {'refresh_token': refreshToken},
+    );
+  }
+
   // ============================================================
   // EMAIL VERIFICATION (Registration)
   // ============================================================

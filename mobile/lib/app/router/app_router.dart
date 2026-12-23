@@ -328,7 +328,7 @@ GoRouter createRouter(AuthProvider authProvider, {Future<void>? restoration}) {
         builder: (context, state) {
           return const MainShellScreen(
             useExistingProviders: true,
-            initialTabIndex: 3,
+            initialTabIndex: 4,
           );
         },
       ),

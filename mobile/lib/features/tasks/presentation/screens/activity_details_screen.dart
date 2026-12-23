@@ -484,7 +484,7 @@ class _Hero extends StatelessWidget {
                       ].join(' · '),
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -540,13 +540,13 @@ class _Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 14, color: color),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -577,7 +577,7 @@ class _GroupedSection extends StatelessWidget {
               title.toUpperCase(),
               style: TextStyle(
                 color: colors.textTertiary,
-                fontSize: 10.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0.6,
               ),
@@ -626,10 +626,10 @@ class _Row extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 120,
+            width: 128,
             child: Text(
               label,
-              style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+              style: TextStyle(color: colors.textSecondary, fontSize: 13.5),
             ),
           ),
           Expanded(
@@ -638,7 +638,7 @@ class _Row extends StatelessWidget {
               textAlign: TextAlign.right,
               style: TextStyle(
                 color: color ?? colors.textPrimary,
-                fontSize: 12.5,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w500,
                 height: 1.35,
               ),
@@ -712,7 +712,7 @@ class _DetailsSection extends StatelessWidget {
               title,
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 13,
+                fontSize: 14.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -721,7 +721,7 @@ class _DetailsSection extends StatelessWidget {
               text,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12.5,
+                fontSize: 14,
                 height: 1.45,
               ),
             ),
@@ -774,7 +774,7 @@ class _SkipSection extends StatelessWidget {
                           context.l10n.t('noReasonRecorded'),
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 13,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -784,7 +784,7 @@ class _SkipSection extends StatelessWidget {
                         activity.skipReasonNote!,
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 13.5,
                           height: 1.4,
                         ),
                       ),
@@ -1076,7 +1076,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                                     _eventTypeLabel(context, event.eventType),
                                     style: TextStyle(
                                       color: colors.textPrimary,
-                                      fontSize: 13,
+                                      fontSize: 14.5,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -1085,7 +1085,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                                     _eventDescription(context, event),
                                     style: TextStyle(
                                       color: colors.textSecondary,
-                                      fontSize: 11.5,
+                                      fontSize: 13,
                                       height: 1.4,
                                     ),
                                   ),
@@ -1095,7 +1095,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                                       event.note!,
                                       style: TextStyle(
                                         color: colors.textTertiary,
-                                        fontSize: 11,
+                                        fontSize: 12.5,
                                         fontStyle: FontStyle.italic,
                                       ),
                                     ),
@@ -1107,7 +1107,7 @@ class _HistorySheetState extends State<_HistorySheet> {
                               _localizedDate(context, event.createdAt),
                               style: TextStyle(
                                 color: colors.textTertiary,
-                                fontSize: 10,
+                                fontSize: 12,
                               ),
                             ),
                           ],
@@ -1450,7 +1450,7 @@ Future<({TaskSkipReason reason, String? note})?> _pickSkipReason(
                         children: [
                           Icon(
                             Icons.warning_amber_rounded,
-                            size: 16,
+                            size: 18,
                             color: colors.critical,
                           ),
                           const SizedBox(width: 6),
@@ -1459,7 +1459,7 @@ Future<({TaskSkipReason reason, String? note})?> _pickSkipReason(
                               context.l10n.t('criticalSkipWarning'),
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 11.5,
+                                fontSize: 13,
                                 height: 1.4,
                               ),
                             ),

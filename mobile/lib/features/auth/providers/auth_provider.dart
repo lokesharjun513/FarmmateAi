@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/session/auth_session.dart';
+import '../../../core/session/session_refresher.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
 import '../data/auth_error_mapper.dart';
@@ -88,7 +89,11 @@ class AuthProvider extends ChangeNotifier {
   }) : _authRepository = authRepository ?? AuthRepository(),
        _tokenStorage = tokenStorage ?? TokenStorage(),
        // ignore: prefer_initializing_formals
-       _onboardingProvider = onboardingProvider;
+       _onboardingProvider = onboardingProvider {
+    // A definitively rejected refresh credential ends the session; the
+    // refresher has already cleared the stored tokens at this point.
+    SessionRefresher.instance.onSessionExpired = _handleSessionExpired;
+  }
 
   // ============================================================
   // GETTERS
@@ -550,7 +555,10 @@ class AuthProvider extends ChangeNotifier {
       activeGeneration = AuthSession.currentGeneration;
       startedNewSession = true;
 
-      await _tokenStorage.saveToken(accessToken);
+      await _tokenStorage.saveTokens(
+        accessToken: accessToken,
+        refreshToken: loginData.refreshToken,
+      );
 
       if (!AuthSession.isCurrentGeneration(activeGeneration)) {
         return false;
@@ -655,6 +663,9 @@ class AuthProvider extends ChangeNotifier {
       final accessToken = data is Map
           ? (data['access_token']?.toString().trim() ?? '')
           : '';
+      final refreshToken = data is Map
+          ? (data['refresh_token']?.toString().trim() ?? '')
+          : '';
 
       if (accessToken.isEmpty) {
         _status = AuthStatus.unauthenticated;
@@ -668,7 +679,10 @@ class AuthProvider extends ChangeNotifier {
       generation = AuthSession.currentGeneration;
       startedNewSession = true;
 
-      await _tokenStorage.saveToken(accessToken);
+      await _tokenStorage.saveTokens(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+      );
 
       if (!AuthSession.isCurrentGeneration(generation)) {
         return {
@@ -950,6 +964,12 @@ class AuthProvider extends ChangeNotifier {
       return;
     }
 
+    await _revokeRefreshTokenSafely();
+
+    if (!AuthSession.isCurrentGeneration(generation)) {
+      return;
+    }
+
     await _clearStoredTokenSafely();
 
     if (!AuthSession.isCurrentGeneration(generation)) {
@@ -1068,6 +1088,42 @@ class AuthProvider extends ChangeNotifier {
       //
       // Authentication state is still cleared in memory.
     }
+  }
+
+  // ============================================================
+  // REVOKE REFRESH TOKEN
+  // ============================================================
+
+  Future<void> _revokeRefreshTokenSafely() async {
+    try {
+      final refreshToken = await _tokenStorage.getRefreshToken();
+      if (refreshToken == null || refreshToken.trim().isEmpty) {
+        return;
+      }
+      await _authRepository
+          .revokeRefreshToken(refreshToken)
+          .timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // Best effort: local logout always proceeds.
+    }
+  }
+
+  // ============================================================
+  // SESSION EXPIRED
+  // ============================================================
+
+  /// The refresh credential was definitively rejected (invalid, expired or
+  /// revoked). Stored tokens were already cleared by [SessionRefresher].
+  void _handleSessionExpired() {
+    if (!isAuthenticated && _user == null) {
+      return;
+    }
+
+    AuthSession.reset();
+    _clearInMemoryState();
+    _onboardingProvider.reset();
+    _errorMessage = 'Your session has expired. Please sign in again.';
+    notifyListeners();
   }
 
   // ============================================================

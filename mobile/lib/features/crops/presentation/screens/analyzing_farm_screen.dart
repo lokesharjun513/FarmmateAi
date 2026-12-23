@@ -639,7 +639,7 @@ class _AnalysisMessageCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12.5,
+              fontSize: 14,
               height: 1.4,
             ),
           ),
@@ -701,7 +701,7 @@ class _FarmSummaryCard extends StatelessWidget {
             context.l10n.t('analyzingSelectedFarm').toUpperCase(),
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.6,
             ),
@@ -749,7 +749,7 @@ class _FarmSummaryCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -868,7 +868,7 @@ class _SummaryPill extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),

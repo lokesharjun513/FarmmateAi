@@ -96,6 +96,13 @@ void main() {
     );
     expect(reapply.onPressed, isNotNull);
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('conflict_choose_date')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     final chooseDate = tester.widget<OutlinedButton>(
       find.byKey(const Key('conflict_choose_date')),
     );
@@ -131,12 +138,17 @@ void main() {
     await tester.tap(find.byKey(const Key('open-conflict')));
     await tester.pumpAndSettle();
 
+    // The offline notice pushes the action stack below the first viewport;
+    // reveal it before asserting on the buttons.
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+
     final reapply = tester.widget<FilledButton>(
       find.byKey(const Key('conflict_keep_mine')),
     );
     expect(reapply.onPressed, isNull);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.drag(find.byType(ListView), const Offset(0, -900));
     await tester.pumpAndSettle();
 
     final chooseDate = tester.widget<OutlinedButton>(

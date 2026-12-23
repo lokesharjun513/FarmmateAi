@@ -641,7 +641,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               l10n.t('registerPasswordStrength'),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -682,7 +682,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           matches
               ? Icons.check_circle_outline_rounded
               : Icons.info_outline_rounded,
-          size: 17,
+          size: 19,
           color: matches ? colors.green : colors.critical,
         ),
         const SizedBox(width: 7),
@@ -693,7 +693,7 @@ class _RegisterScreenState extends State<RegisterScreen>
                 : l10n.t('authPasswordsMismatch'),
             style: TextStyle(
               color: matches ? colors.green : colors.critical,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
             ),
           ),

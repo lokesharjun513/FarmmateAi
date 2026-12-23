@@ -327,21 +327,21 @@ class DashboardWeatherGradientResolver {
 
   static const sunny = DashboardWeatherPalette(
     name: 'sunny',
-    colors: [Color(0xFF2979B9), Color(0xFF83C5ED)],
+    colors: [Color(0xFF43896C), Color(0xFF174D37)],
     scrimOpacity: 0.16,
   );
   static const rainy = DashboardWeatherPalette(
     name: 'rainy',
-    colors: [Color(0xFF18264B), Color(0xFF4F7A9E)],
+    colors: [Color(0xFF466A94), Color(0xFF203D60)],
   );
   static const cloudy = DashboardWeatherPalette(
     name: 'cloudy',
-    colors: [Color(0xFF52677C), Color(0xFF92A7BA)],
+    colors: [Color(0xFF607D8B), Color(0xFF344D5C)],
     scrimOpacity: 0.16,
   );
   static const night = DashboardWeatherPalette(
     name: 'night',
-    colors: [Color(0xFF10182F), Color(0xFF303E69)],
+    colors: [Color(0xFF293D50), Color(0xFF13242F)],
   );
   static const thunderstorm = DashboardWeatherPalette(
     name: 'thunderstorm',

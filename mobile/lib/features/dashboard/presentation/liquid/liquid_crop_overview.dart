@@ -5,6 +5,7 @@ import '../../../../app/theme/dashboard_tokens.dart';
 import 'glass_container.dart';
 import 'liquid_farms_section.dart';
 import 'liquid_view_models.dart';
+import 'press_scale.dart';
 
 /// "Crop Overview" section: header, non-blocking refresh/error states, an
 /// illustrated empty state and a horizontal strip of glass crop cards.
@@ -83,122 +84,312 @@ class LiquidCropOverview extends StatelessWidget {
   }
 }
 
-class _CropCardList extends StatelessWidget {
+class _CropCardList extends StatefulWidget {
   const _CropCardList({required this.crops, required this.onCropTap});
 
   final List<CropCardView> crops;
   final ValueChanged<String> onCropTap;
 
   @override
+  State<_CropCardList> createState() => _CropCardListState();
+}
+
+class _CropCardListState extends State<_CropCardList> {
+  final PageController _controller = PageController();
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var i = 0; i < crops.length; i++) ...[
-            _CropCard(crop: crops[i], onTap: () => onCropTap(crops[i].id)),
-            if (i != crops.length - 1)
-              const SizedBox(width: DashboardMetrics.s3),
-          ],
+    final tokens = context.dash;
+    final crops = widget.crops;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          // Every page shares the same bounded height, so cards keep equal
+          // heights regardless of their data.
+          height: _CropCard.heightFor(context),
+          child: PageView.builder(
+            key: const Key('crop_overview_page_view'),
+            controller: _controller,
+            physics: const BouncingScrollPhysics(),
+            onPageChanged: (index) => setState(() => _page = index),
+            itemCount: crops.length,
+            itemBuilder: (context, index) {
+              final crop = crops[index];
+
+              return _CropCard(
+                key: Key('crop_card_${crop.id}'),
+                crop: crop,
+                onTap: () => widget.onCropTap(crop.id),
+              );
+            },
+          ),
+        ),
+        if (crops.length > 1) ...[
+          const SizedBox(height: DashboardMetrics.s2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < crops.length; i++)
+                AnimatedContainer(
+                  key: Key('crop_page_indicator_$i'),
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeOutCubic,
+                  width: i == _page ? 18 : 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: i == _page
+                        ? tokens.paddy
+                        : tokens.inkTertiary.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }
 
 class _CropCard extends StatelessWidget {
-  const _CropCard({required this.crop, required this.onTap});
+  const _CropCard({super.key, required this.crop, required this.onTap});
 
   final CropCardView crop;
   final VoidCallback onTap;
+
+  /// Bounded page height shared by every card. Slots scale with the system
+  /// text size and a small slack absorbs rounding.
+  static double heightFor(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final textColumn = 44 * scale + 2 + 16 * scale + 2 + 16 * scale;
+    final row = textColumn > 40 ? textColumn : 40.0;
+    const padding = DashboardMetrics.s4 * 2;
+    final pill = 24 * scale;
+    final days = 18 * scale;
+    final progressLabel = 16 * scale;
+    final progress = progressLabel + 6 + 7;
+
+    return padding +
+        row +
+        DashboardMetrics.s3 +
+        pill +
+        DashboardMetrics.s2 +
+        days +
+        (DashboardMetrics.s3 + 2) +
+        progress +
+        6;
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.dash;
     final l10n = context.l10n;
+    // Reserved slots scale with the system font size, so every card grows by
+    // the same amount and stays identical in size.
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     final variety = crop.variety?.trim() ?? '';
+    final season = (crop.seasonLabel ?? '').trim();
     final stage = crop.stage.trim();
     final days = _sowingDays(crop.daysSinceSowing);
 
-    return GlassContainer(
-      width: 220,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      padding: const EdgeInsets.all(DashboardMetrics.s4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _CropIconTile(),
-              const SizedBox(width: DashboardMetrics.s2),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      crop.name,
-                      maxLines: 2,
+    return PressScale(
+      child: _CropCardSurface(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _CropIconTile(),
+                const SizedBox(width: DashboardMetrics.s2),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Two-line title slot: short names leave the space
+                      // reserved instead of pulling the rows below upward.
+                      SizedBox(
+                        height: 44 * scale,
+                        child: Text(
+                          crop.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashboardType.cardTitle(tokens.ink),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SizedBox(
+                        height: 16 * scale,
+                        child: Text(
+                          variety,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashboardType.caption(tokens.inkSecondary),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SizedBox(
+                        height: 16 * scale,
+                        child: Text(
+                          season,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: DashboardType.caption(tokens.inkTertiary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: DashboardMetrics.s3),
+            SizedBox(
+              height: 24 * scale,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _StagePill(
+                  label: stage.isEmpty ? l10n.t('lfStageUnknown') : stage,
+                ),
+              ),
+            ),
+            const SizedBox(height: DashboardMetrics.s2),
+            SizedBox(
+              height: 18 * scale,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 15,
+                    color: tokens.inkTertiary,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      days == 1
+                          ? l10n.t('lfDaySinceSowing')
+                          : l10n.t('lfDaysSinceSowing', {'count': days}),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: DashboardType.cardTitle(tokens.ink),
+                      style: DashboardType.caption(tokens.inkSecondary),
                     ),
-                    if (variety.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        variety,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DashboardType.caption(tokens.inkSecondary),
-                      ),
-                    ],
-                    if ((crop.seasonLabel ?? '').trim().isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        crop.seasonLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: DashboardType.caption(tokens.inkTertiary),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: DashboardMetrics.s3),
-          _StagePill(label: stage.isEmpty ? l10n.t('lfStageUnknown') : stage),
-          const SizedBox(height: DashboardMetrics.s2),
-          Row(
-            children: [
-              Icon(
-                Icons.calendar_today_outlined,
-                size: 13,
-                color: tokens.inkTertiary,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  days == 1
-                      ? l10n.t('lfDaySinceSowing')
-                      : l10n.t('lfDaysSinceSowing', {'count': days}),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashboardType.caption(tokens.inkSecondary),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: DashboardMetrics.s3 + 2),
-          _PlanProgress(percentage: crop.progressPercentage),
-        ],
+            ),
+            const SizedBox(height: DashboardMetrics.s3 + 2),
+            _PlanProgress(percentage: crop.progressPercentage),
+          ],
+        ),
       ),
     );
   }
+}
+
+class _CropCardSurface extends StatelessWidget {
+  const _CropCardSurface({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  static const BorderRadius _radius = BorderRadius.all(Radius.circular(20));
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.dash;
+    final isDark = tokens.isDark;
+
+    return Material(
+      color: Colors.transparent,
+      child: Ink(
+        decoration: BoxDecoration(
+          color: isDark
+              ? tokens.glassFill
+              : Colors.white.withValues(alpha: 0.92),
+          borderRadius: _radius,
+          border: Border.all(
+            color: isDark ? tokens.glassBorder : const Color(0xFFD5E2D9),
+            width: 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: _radius,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(19),
+            child: CustomPaint(
+              foregroundPainter: _InnerShadowPainter(isDark: isDark),
+              child: Padding(
+                padding: const EdgeInsets.all(DashboardMetrics.s4),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Genuine inset shadow: a blurred stroke drawn inside the clipped card
+/// bounds. Weighted to the lower-right for the shadow and the upper-left for
+/// the highlight, both barely visible.
+class _InnerShadowPainter extends CustomPainter {
+  const _InnerShadowPainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(19),
+    );
+
+    canvas.save();
+    canvas.clipRRect(rrect);
+
+    final shadow = Paint()
+      ..color = isDark ? const Color(0x33000000) : const Color(0x0D22352A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+
+    canvas.save();
+    canvas.translate(1.5, 1.5);
+    canvas.drawRRect(rrect, shadow);
+    canvas.restore();
+
+    final highlight = Paint()
+      ..color = isDark ? const Color(0x14FFFFFF) : const Color(0x66FFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+
+    canvas.save();
+    canvas.translate(-1.5, -1.5);
+    canvas.drawRRect(rrect, highlight);
+    canvas.restore();
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _InnerShadowPainter oldDelegate) =>
+      oldDelegate.isDark != isDark;
 }
 
 class _CropIconTile extends StatelessWidget {
@@ -209,14 +400,14 @@ class _CropIconTile extends StatelessWidget {
     final tokens = context.dash;
 
     return Container(
-      width: 36,
-      height: 36,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
         color: tokens.paddy.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
       ),
       child: ExcludeSemantics(
-        child: Icon(Icons.eco_outlined, color: tokens.paddy, size: 19),
+        child: Icon(Icons.eco_outlined, color: tokens.paddy, size: 22),
       ),
     );
   }
@@ -250,7 +441,8 @@ class _StagePill extends StatelessWidget {
 }
 
 /// Plan completion only. A missing value is labelled honestly as
-/// "No plan progress" instead of inventing a score.
+/// "No plan progress" instead of inventing a score - the track stays empty,
+/// only its space is reserved so cards keep identical heights.
 class _PlanProgress extends StatelessWidget {
   const _PlanProgress({required this.percentage});
 
@@ -260,67 +452,74 @@ class _PlanProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.dash;
     final l10n = context.l10n;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
     final value = percentage?.clamp(0, 100).toInt();
 
-    if (value == null) {
-      return Row(
-        children: [
-          Icon(
-            Icons.hourglass_empty_rounded,
-            size: 13,
-            color: tokens.inkTertiary,
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(
-              l10n.t('lfNoPlanProgress'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DashboardType.caption(tokens.inkTertiary),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final percentLabel = l10n.t('lfProgressValue', {'value': value});
+    final label = value == null
+        ? l10n.t('lfNoPlanProgress')
+        : l10n.t('lfPlanProgress');
+    final percentLabel = value == null
+        ? null
+        : l10n.t('lfProgressValue', {'value': value});
 
     return Semantics(
-      label: '${l10n.t('lfPlanProgress')} $percentLabel',
+      label: percentLabel == null ? label : '$label $percentLabel',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.t('lfPlanProgress'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashboardType.caption(tokens.inkSecondary),
+          SizedBox(
+            height: 16 * scale,
+            child: Row(
+              children: [
+                if (value == null) ...[
+                  Icon(
+                    Icons.hourglass_empty_rounded,
+                    size: 15,
+                    color: tokens.inkTertiary,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashboardType.caption(
+                      value == null ? tokens.inkTertiary : tokens.inkSecondary,
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: DashboardMetrics.s2),
-              Text(
-                percentLabel,
-                style: DashboardType.numeric(
-                  tokens.ink,
-                  size: 12,
-                  weight: FontWeight.w700,
-                ),
-              ),
-            ],
+                if (percentLabel != null) ...[
+                  const SizedBox(width: DashboardMetrics.s2),
+                  Text(
+                    percentLabel,
+                    style: DashboardType.numeric(
+                      tokens.ink,
+                      size: 13,
+                      weight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
           const SizedBox(height: 6),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
-            child: LinearProgressIndicator(
-              value: value / 100,
-              minHeight: 6,
-              backgroundColor: tokens.paddy.withValues(alpha: 0.14),
-              valueColor: AlwaysStoppedAnimation<Color>(tokens.paddy),
-            ),
+          SizedBox(
+            height: 7,
+            child: value == null
+                ? const SizedBox.shrink()
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(
+                      DashboardMetrics.pillRadius,
+                    ),
+                    child: LinearProgressIndicator(
+                      value: value / 100,
+                      minHeight: 7,
+                      backgroundColor: tokens.paddy.withValues(alpha: 0.14),
+                      valueColor: AlwaysStoppedAnimation<Color>(tokens.paddy),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -339,6 +538,9 @@ class _EmptyCropsCard extends StatelessWidget {
     final l10n = context.l10n;
 
     return GlassContainer(
+      blurSigma: 0,
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -354,7 +556,7 @@ class _EmptyCropsCard extends StatelessWidget {
             l10n.t('lfReadyToGrow'),
             style: DashboardType.cardTitle(
               tokens.ink,
-            ).copyWith(fontSize: 18, letterSpacing: -0.3),
+            ).copyWith(fontSize: 19, letterSpacing: -0.3),
           ),
           const SizedBox(height: DashboardMetrics.s1),
           Text(
@@ -392,32 +594,34 @@ class _PillButton extends StatelessWidget {
     final tokens = context.dash;
     final foreground = tokens.isDark ? tokens.background : Colors.white;
 
-    return Material(
-      color: tokens.paddy,
-      shape: const StadiumBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 18, color: foreground),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
+    return PressScale(
+      child: Material(
+        color: tokens.paddy,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 20, color: foreground),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -436,6 +640,9 @@ class _CropErrorCard extends StatelessWidget {
     final l10n = context.l10n;
 
     return GlassContainer(
+      blurSigma: 0,
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.all(DashboardMetrics.s4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,7 +693,7 @@ class _CropErrorCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),

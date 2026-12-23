@@ -29,6 +29,7 @@ import '../../../weather/providers/weather_carousel_provider.dart';
 import '../../data/models/dashboard_model.dart';
 import '../../providers/dashboard_provider.dart';
 import 'dashboard_atmosphere.dart';
+import 'dashboard_section.dart';
 import 'liquid_ask_ai_card.dart';
 import 'liquid_crop_overview.dart';
 import 'liquid_farms_section.dart';
@@ -774,7 +775,10 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   ) {
     final carousel = context.read<WeatherCarouselProvider>();
 
-    final bottomPadding = 70 + 26 + MediaQuery.paddingOf(context).bottom + 40;
+    final bottomPadding = DashboardMetrics.dashboardBottomClearance(
+      safeAreaBottom: MediaQuery.paddingOf(context).bottom,
+      textScale: MediaQuery.textScalerOf(context).scale(1),
+    );
 
     if (dashboardProvider.isInitialLoading) {
       return _sliverList(bottomPadding, [
@@ -914,95 +918,109 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
         ),
         const SizedBox(height: DashboardMetrics.sectionGap),
       ],
-      farmsSliver: Builder(
-        builder: (context) {
-          final farms = context.watch<FarmProvider>();
-          context.select((CropProvider p) => p.groups);
-          context.select((TaskProvider p) => p.overview);
-          return LiquidFarmsSection(
-            asSliver: true,
-            farms: _farmCards(
-              farms,
-              context.read<CropProvider>(),
-              context.read<TaskProvider>(),
-              dashboard.stats,
-            ),
-            landSummary: landSummary,
-            isLoading: farms.isLoading && farms.farms.isEmpty,
-            onViewAll: () => widget.onOpenFarms?.call(),
-            onAddFarm: _openAddFarm,
-            onFarmTap: (id) => context.push('/farm/$id'),
-            onEditFarm: (id) => context.push('/farm/$id/edit'),
-            onDeleteFarm: (id) {
-              final farm = farms.farms
-                  .where((item) => item.id == id)
-                  .firstOrNull;
-
-              if (farm != null) {
-                confirmDeleteFarm(context, farm);
-              }
-            },
-            onSetPrimary: (id) {
-              farms.setPrimary(id);
-            },
-          );
-        },
-      ),
-      belowFarms: [
-        const SizedBox(height: DashboardMetrics.sectionGap),
-        Builder(
+      farmsSliver: SliverToBoxAdapter(
+        child: Builder(
           builder: (context) {
+            final farms = context.watch<FarmProvider>();
             context.select((CropProvider p) => p.groups);
             context.select((TaskProvider p) => p.overview);
-            final crops = context.read<CropProvider>();
-            return LiquidCropOverview(
-              crops: _cropCards(
-                crops,
-                context.read<TaskProvider>(),
-                dashboard.activeCrop,
-              ),
-              isRefreshing: false,
-              hasError: dashboardProvider.hasError,
-              onRetry: () => dashboardProvider.refreshDashboard(),
-              onAddCrop: _openAddCrop,
-              onViewAdvice: _openAskFarmMate,
-              onCropTap: (id) {
-                final crop = crops.groups
-                    .expand((group) => group.crops)
-                    .where((item) => item.id == id)
-                    .firstOrNull;
+            return DashboardSection(
+              key: const Key('dashboard_section_farms'),
+              child: LiquidFarmsSection(
+                farms: _farmCards(
+                  farms,
+                  context.read<CropProvider>(),
+                  context.read<TaskProvider>(),
+                  dashboard.stats,
+                ),
+                landSummary: landSummary,
+                isLoading: farms.isLoading && farms.farms.isEmpty,
+                onViewAll: () => widget.onOpenFarms?.call(),
+                onAddFarm: _openAddFarm,
+                onFarmTap: (id) => context.push('/farm/$id'),
+                onEditFarm: (id) => context.push('/farm/$id/edit'),
+                onDeleteFarm: (id) {
+                  final farm = farms.farms
+                      .where((item) => item.id == id)
+                      .firstOrNull;
 
-                if (crop != null) {
-                  _openCropDetails(crop);
-                }
-              },
+                  if (farm != null) {
+                    confirmDeleteFarm(context, farm);
+                  }
+                },
+                onSetPrimary: (id) {
+                  farms.setPrimary(id);
+                },
+              ),
             );
           },
         ),
-        const SizedBox(height: 14),
-        Builder(
-          builder: (context) => AdvisorStrip(
-            advisor: dashboard.advisor,
-            isRefreshing: context.select(
-              (DashboardProvider p) => p.isRefreshing,
-            ),
-            onRetry: () => dashboardProvider.refreshDashboard(),
-            onAddFarm: _openAddFarm,
-            onAddCrop: _openAddCrop,
+      ),
+      belowFarms: [
+        const SizedBox(height: DashboardMetrics.sectionGap),
+        DashboardSection(
+          key: const Key('dashboard_section_crops'),
+          child: Builder(
+            builder: (context) {
+              context.select((CropProvider p) => p.groups);
+              context.select((TaskProvider p) => p.overview);
+              final crops = context.read<CropProvider>();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  LiquidCropOverview(
+                    crops: _cropCards(
+                      crops,
+                      context.read<TaskProvider>(),
+                      dashboard.activeCrop,
+                    ),
+                    isRefreshing: false,
+                    hasError: dashboardProvider.hasError,
+                    onRetry: () => dashboardProvider.refreshDashboard(),
+                    onAddCrop: _openAddCrop,
+                    onViewAdvice: _openAskFarmMate,
+                    onCropTap: (id) {
+                      final crop = crops.groups
+                          .expand((group) => group.crops)
+                          .where((item) => item.id == id)
+                          .firstOrNull;
+
+                      if (crop != null) {
+                        _openCropDetails(crop);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: DashboardMetrics.s3),
+                  AdvisorStrip(
+                    advisor: dashboard.advisor,
+                    isRefreshing: context.select(
+                      (DashboardProvider p) => p.isRefreshing,
+                    ),
+                    onRetry: () => dashboardProvider.refreshDashboard(),
+                    onAddFarm: _openAddFarm,
+                    onAddCrop: _openAddCrop,
+                  ),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: DashboardMetrics.sectionGap),
-        Builder(
-          builder: (context) => LiquidTasksSection(
-            tasks: taskTiles,
-            todayCount: dashboard.stats.todayTasks,
-            completedCount: dashboard.stats.todayCompletedTasks,
-            onViewAll: _openActivities,
-            onTaskTap: _openTask,
-            hasLoaded: true,
-            hasError: dashboardProvider.hasError,
-            isOffline: context.select((TaskProvider p) => p.isOffline),
-            onRetry: () => dashboardProvider.refreshDashboard(),
+        DashboardSection(
+          key: const Key('dashboard_section_tasks'),
+          child: Builder(
+            builder: (context) => LiquidTasksSection(
+              tasks: taskTiles,
+              todayCount: dashboard.stats.todayTasks,
+              completedCount: dashboard.stats.todayCompletedTasks,
+              onViewAll: _openActivities,
+              onTaskTap: _openTask,
+              hasLoaded: true,
+              hasError: dashboardProvider.hasError,
+              isOffline: context.select((TaskProvider p) => p.isOffline),
+              onRetry: () => dashboardProvider.refreshDashboard(),
+            ),
           ),
         ),
         const SizedBox(height: DashboardMetrics.sectionGap),
@@ -1033,7 +1051,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
       ),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(20, 12, 20, bottomPadding),
+          padding: EdgeInsets.fromLTRB(16, 12, 16, bottomPadding),
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverList.list(children: children),

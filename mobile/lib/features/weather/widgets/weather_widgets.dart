@@ -311,13 +311,13 @@ class _SunTimeItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Icon(icon, size: 22, color: color),
+        Icon(icon, size: 24, color: color),
         const SizedBox(height: 6),
         Text(
           label,
           style: TextStyle(
             color: theme.secondaryForeground,
-            fontSize: 11.5,
+            fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -540,7 +540,7 @@ class _DaylightTimeline extends StatelessWidget {
               formatSunTime(sunrise, timezone),
               style: TextStyle(
                 color: theme.secondaryForeground,
-                fontSize: 11,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w500,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -549,7 +549,7 @@ class _DaylightTimeline extends StatelessWidget {
               formatSunTime(sunset, timezone),
               style: TextStyle(
                 color: theme.secondaryForeground,
-                fontSize: 11,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w500,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -559,14 +559,14 @@ class _DaylightTimeline extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           _durationLabel(localSunrise, localSunset, l10n),
-          style: TextStyle(color: theme.secondaryForeground, fontSize: 11),
+          style: TextStyle(color: theme.secondaryForeground, fontSize: 12.5),
         ),
         const SizedBox(height: 6),
         Text(
           progressLabel,
           style: TextStyle(
             color: theme.secondaryForeground.withValues(alpha: 0.85),
-            fontSize: 11.5,
+            fontSize: 13,
           ),
         ),
       ],

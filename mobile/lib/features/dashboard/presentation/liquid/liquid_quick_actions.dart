@@ -138,8 +138,8 @@ class _QuickAction extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
                     decoration: filled
                         ? BoxDecoration(
                             shape: BoxShape.circle,
@@ -172,7 +172,7 @@ class _QuickAction extends StatelessWidget {
                       child: DashboardGlyph(
                         icon,
                         color: filled ? Colors.white : tokens.paddy,
-                        size: 20,
+                        size: 23,
                       ),
                     ),
                   ),
@@ -187,7 +187,7 @@ class _QuickAction extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: tokens.ink,
-                          fontSize: 11.5,
+                          fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           height: 1.2,
                         ),

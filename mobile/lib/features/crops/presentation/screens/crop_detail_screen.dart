@@ -762,7 +762,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
                           }),
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1077,7 +1077,7 @@ class _CropHeaderCard extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: colors.textPrimary,
-                                fontSize: 13,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1088,7 +1088,7 @@ class _CropHeaderCard extends StatelessWidget {
                               l10n.t('primaryBadge'),
                               style: TextStyle(
                                 color: colors.primaryAction,
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1103,7 +1103,7 @@ class _CropHeaderCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.textSecondary,
-                            fontSize: 11,
+                            fontSize: 12.5,
                           ),
                         ),
                       ],
@@ -1190,7 +1190,7 @@ class _CropTimelineCard extends StatelessWidget {
                 crop.cancellationReason!,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   height: 1.4,
                 ),
               ),
@@ -1305,7 +1305,7 @@ class _PlanProgress extends StatelessWidget {
             children: [
               Icon(
                 Icons.check_circle_outline_rounded,
-                size: 13,
+                size: 15,
                 color: colors.blue,
               ),
               const SizedBox(width: 5),
@@ -1317,7 +1317,7 @@ class _PlanProgress extends StatelessWidget {
                   }),
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 11,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1398,58 +1398,69 @@ class _StageCard extends StatelessWidget {
               canManage && stage.status == CropStageStatus.active,
           tilePadding: EdgeInsets.zero,
           childrenPadding: EdgeInsets.zero,
-          title: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Center(
-                  child: Text(
-                    '${stage.stageOrder}',
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      stage.name,
-                      style: TextStyle(
-                        color: colors.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${formatDate(startDate)} - ${formatDate(endDate)}',
-                      style: TextStyle(
-                        color: colors.textTertiary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              _SmallStatusPill(
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final scale = MediaQuery.textScalerOf(context).scale(1);
+              final stacked = scale > 1.3 || constraints.maxWidth < 300;
+              final pill = _SmallStatusPill(
                 status: _stageStatusLabel(context, stage.status),
                 color: color,
-              ),
-            ],
+              );
+
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Center(
+                      child: Text(
+                        '${stage.stageOrder}',
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          stage.name,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 17.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${formatDate(startDate)} - ${formatDate(endDate)}',
+                          style: TextStyle(
+                            color: colors.textTertiary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        if (stacked) ...[
+                          const SizedBox(height: 6),
+                          Align(alignment: Alignment.centerLeft, child: pill),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (!stacked) ...[const SizedBox(width: 8), pill],
+                ],
+              );
+            },
           ),
           subtitle: Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -1477,7 +1488,7 @@ class _StageCard extends StatelessWidget {
                 stage.description!,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 12,
+                  fontSize: 13.5,
                   height: 1.45,
                 ),
               ),
@@ -1590,24 +1601,30 @@ class _ActivityRow extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(
+                        flex: 2,
                         child: Text(
                           activity.title,
                           style: TextStyle(
                             color: colors.textPrimary,
-                            fontSize: 12.5,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        formatDate(activity.scheduledDate),
-                        style: TextStyle(
-                          color: colors.textTertiary,
-                          fontSize: 10.5,
+                      Flexible(
+                        child: Text(
+                          formatDate(activity.scheduledDate),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.right,
+                          style: TextStyle(
+                            color: colors.textTertiary,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
-                      const Icon(Icons.chevron_right_rounded, size: 18),
+                      const Icon(Icons.chevron_right_rounded, size: 20),
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -1617,10 +1634,7 @@ class _ActivityRow extends StatelessWidget {
                       'timing': _activityTimingLabel(context, activity),
                       'priority': _priorityLabel(context, activity.priority),
                     }),
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 10.5,
-                    ),
+                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
                   ),
                   if (activity.status == CropActivityStatus.completed &&
                       activity.completedDate != null)
@@ -1719,14 +1733,14 @@ class _SavedPlanNotice extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded, size: 17, color: colors.warning),
+          Icon(Icons.cloud_off_rounded, size: 19, color: colors.warning),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               context.l10n.t('offlineSaved'),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.35,
               ),
             ),
@@ -1772,7 +1786,7 @@ class _PlanLoadingCard extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
         ],
       ),
@@ -1814,7 +1828,7 @@ class _PlanErrorCard extends StatelessWidget {
                       context.l10n.t('planUnavailable'),
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 14,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1823,7 +1837,7 @@ class _PlanErrorCard extends StatelessWidget {
                       message,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         height: 1.4,
                       ),
                     ),
@@ -1884,7 +1898,7 @@ class _PlanEmptyCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 15,
+              fontSize: 17,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1896,7 +1910,7 @@ class _PlanEmptyCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -1942,7 +1956,7 @@ class _NotesCard extends StatelessWidget {
             context.l10n.t('cropCreateNotes'),
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 13,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1951,7 +1965,7 @@ class _NotesCard extends StatelessWidget {
             notes,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.45,
             ),
           ),
@@ -1980,7 +1994,7 @@ class _StatusPill extends StatelessWidget {
         _seasonStatusLabel(context, status),
         style: TextStyle(
           color: color,
-          fontSize: 10.5,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -2006,7 +2020,7 @@ class _SmallStatusPill extends StatelessWidget {
         status,
         style: TextStyle(
           color: color,
-          fontSize: 10,
+          fontSize: 11.5,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -2033,13 +2047,13 @@ class _InfoPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: colors.textSecondary, size: 13),
+          Icon(icon, color: colors.textSecondary, size: 15),
           const SizedBox(width: 5),
           Text(
             label,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -2068,12 +2082,12 @@ class _DetailRow extends StatelessWidget {
 
     return Row(
       children: [
-        Icon(icon, color: color ?? colors.textTertiary, size: 16),
+        Icon(icon, color: color ?? colors.textTertiary, size: 18),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             label,
-            style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+            style: TextStyle(color: colors.textSecondary, fontSize: 13),
           ),
         ),
         const SizedBox(width: 8),

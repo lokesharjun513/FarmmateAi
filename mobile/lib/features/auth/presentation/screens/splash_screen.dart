@@ -267,10 +267,10 @@ class _SplashScreenState extends State<SplashScreen>
                   l10n.t('splashBrandValues'),
                   textAlign: TextAlign.center,
                   style: textTheme.bodySmall?.copyWith(
-                    color: colors.textTertiary.withValues(alpha: 0.8),
-                    fontSize: 9,
+                    color: colors.textTertiary.withValues(alpha: 0.9),
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 1.35,
+                    letterSpacing: 1.0,
                   ),
                 ),
               ),
@@ -396,7 +396,7 @@ class _SplashLoadingIndicator extends StatelessWidget {
       liveRegion: true,
       label: label,
       child: SizedBox(
-        width: 152,
+        width: 168,
         child: Column(
           children: [
             ClipRRect(
@@ -410,7 +410,7 @@ class _SplashLoadingIndicator extends StatelessWidget {
 
                   return LinearProgressIndicator(
                     value: progress,
-                    minHeight: 3,
+                    minHeight: 4,
                     backgroundColor: colors.separator,
                     color: colors.primaryAction,
                   );
@@ -426,7 +426,7 @@ class _SplashLoadingIndicator extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: textTheme.bodySmall?.copyWith(
                   color: colors.textSecondary,
-                  fontSize: 11,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                   letterSpacing: 0.1,
                 ),

@@ -46,12 +46,12 @@ void main() {
   test('metrics follow the 4-point grid and approved radii', () {
     expect(DashboardMetrics.s1, 4);
     expect(DashboardMetrics.screenMargin, 20);
-    expect(DashboardMetrics.sectionGap, 30);
+    expect(DashboardMetrics.sectionGap, 20);
     expect(DashboardMetrics.weatherRadius, 32);
     expect(DashboardMetrics.cardRadius, 26);
     expect(DashboardMetrics.dockRadius, 30);
     expect(DashboardMetrics.chipRadius, 20);
-    expect(DashboardMetrics.navHeight, 70);
+    expect(DashboardMetrics.navHeight, 68);
   });
 
   testWidgets('GlassContainer renders its child and handles taps', (
@@ -78,9 +78,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('GlassContainer works without blur (cheap mode)', (
-    tester,
-  ) async {
+  testWidgets('GlassContainer works without blur (cheap mode)', (tester) async {
     await tester.pumpWidget(
       _wrap(
         const Center(
@@ -97,18 +95,16 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _wrap(const SizedBox(width: 390, height: 844, child: DashboardAtmosphere())),
+      _wrap(
+        const SizedBox(width: 390, height: 844, child: DashboardAtmosphere()),
+      ),
     );
 
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(
       _wrap(
-        const SizedBox(
-          width: 390,
-          height: 844,
-          child: DashboardAtmosphere(),
-        ),
+        const SizedBox(width: 390, height: 844, child: DashboardAtmosphere()),
         theme: ThemeData(extensions: const [DashboardTokens.dark]),
       ),
     );

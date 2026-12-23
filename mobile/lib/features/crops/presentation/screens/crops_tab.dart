@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/dashboard_tokens.dart';
 import '../../../../app/theme/farmmate_theme.dart';
 import '../../../../core/utils/timezone_utils.dart';
 import '../../../../shared/widgets/ios/ios_controls.dart';
@@ -152,11 +153,14 @@ class _CropsTabState extends State<CropsTab> {
         ),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               CropsTab._horizontalPadding,
               20,
               CropsTab._horizontalPadding,
-              32,
+              DashboardMetrics.dashboardBottomClearance(
+                safeAreaBottom: MediaQuery.paddingOf(context).bottom,
+                textScale: MediaQuery.textScalerOf(context).scale(1),
+              ),
             ),
             sliver: SliverMainAxisGroup(
               slivers: [
@@ -335,8 +339,8 @@ class _FilterChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
@@ -351,13 +355,13 @@ class _FilterChip extends StatelessWidget {
                 maxLines: 1,
                 style: TextStyle(
                   color: selected ? colors.onAccent : colors.textSecondary,
-                  fontSize: 12,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               const SizedBox(width: 5),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: selected
                       ? colors.onAccent.withValues(alpha: 0.18)
@@ -369,7 +373,7 @@ class _FilterChip extends StatelessWidget {
                   maxLines: 1,
                   style: TextStyle(
                     color: selected ? colors.onAccent : colors.textTertiary,
-                    fontSize: 10.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -404,7 +408,7 @@ class _CropsFilterEmptyView extends StatelessWidget {
           Icon(
             Icons.filter_alt_off_outlined,
             color: colors.textTertiary,
-            size: 30,
+            size: 34,
           ),
           const SizedBox(height: 10),
           Text(
@@ -412,7 +416,7 @@ class _CropsFilterEmptyView extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 14.5,
+              fontSize: 16.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -420,7 +424,7 @@ class _CropsFilterEmptyView extends StatelessWidget {
           Text(
             context.l10n.t('tryAnotherStatusOrFarm'),
             textAlign: TextAlign.center,
-            style: TextStyle(color: colors.textSecondary, fontSize: 12),
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 10),
           TextButton(
@@ -459,7 +463,7 @@ class _CropsHeader extends StatelessWidget {
                 context.l10n.t('cropsTitle'),
                 style: TextStyle(
                   color: colors.textPrimary,
-                  fontSize: 32,
+                  fontSize: 30,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.8,
                   height: 1.1,
@@ -470,22 +474,22 @@ class _CropsHeader extends StatelessWidget {
             FilledButton.icon(
               key: const Key('crops_create_button'),
               onPressed: onCreate,
-              icon: const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 20),
               label: Text(context.l10n.t('newCrop')),
               style: FilledButton.styleFrom(
                 backgroundColor: colors.primaryAction,
                 foregroundColor: colors.onAccent,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
+                  horizontal: 15,
+                  vertical: 11,
                 ),
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(0, 44),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
                 textStyle: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -497,7 +501,7 @@ class _CropsHeader extends StatelessWidget {
           context.l10n.t('cropsSubtitle'),
           style: TextStyle(
             color: colors.textSecondary,
-            fontSize: 13.5,
+            fontSize: 15,
             fontWeight: FontWeight.w500,
             height: 1.4,
           ),
@@ -587,8 +591,8 @@ class _FarmCropHeader extends StatelessWidget {
         Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
                 color: colors.fillSubtle,
                 borderRadius: BorderRadius.circular(13),
@@ -596,7 +600,7 @@ class _FarmCropHeader extends StatelessWidget {
               child: Icon(
                 Icons.agriculture_rounded,
                 color: colors.primaryAction,
-                size: 21,
+                size: 23,
               ),
             ),
             const SizedBox(width: 11),
@@ -613,7 +617,7 @@ class _FarmCropHeader extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.textPrimary,
-                            fontSize: 17,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.2,
                           ),
@@ -636,7 +640,7 @@ class _FarmCropHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -650,7 +654,7 @@ class _FarmCropHeader extends StatelessWidget {
                   : context.l10n.t('cropCountMany', {'count': cropCount}),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -815,7 +819,7 @@ class _CropSeasonCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 18,
+                        fontSize: 19,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
                         height: 1.2,
@@ -829,7 +833,7 @@ class _CropSeasonCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -860,7 +864,7 @@ class _CropSeasonCard extends StatelessWidget {
                         l10n.t('seasonProgress').toUpperCase(),
                         style: TextStyle(
                           color: colors.textTertiary,
-                          fontSize: 10,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.5,
                         ),
@@ -872,7 +876,7 @@ class _CropSeasonCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: colors.textPrimary,
-                          fontSize: 13,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w600,
                           height: 1.3,
                         ),
@@ -954,7 +958,7 @@ class _CropSeasonCard extends StatelessWidget {
                 cancellationReason,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   height: 1.35,
                 ),
               ),
@@ -1001,8 +1005,8 @@ class _SeasonRing extends StatelessWidget {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
 
     return SizedBox(
-      width: 46,
-      height: 46,
+      width: 50,
+      height: 50,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(
           begin: 0,
@@ -1019,7 +1023,7 @@ class _SeasonRing extends StatelessWidget {
               color: color,
               trackColor: colors.separator,
             ),
-            child: Center(child: Icon(icon, size: 16, color: color)),
+            child: Center(child: Icon(icon, size: 18, color: color)),
           );
         },
       ),
@@ -1111,7 +1115,7 @@ class _StatusChip extends StatelessWidget {
             _statusLabel(context, status),
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1144,13 +1148,13 @@ class _MetaPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: colors.textSecondary, size: 13),
+          Icon(icon, color: colors.textSecondary, size: 15),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1183,12 +1187,12 @@ class _DateLine extends StatelessWidget {
 
     return Row(
       children: [
-        Icon(icon, color: color ?? colors.textTertiary, size: 15),
+        Icon(icon, color: color ?? colors.textTertiary, size: 17),
         const SizedBox(width: 7),
         Expanded(
           child: Text(
             label,
-            style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+            style: TextStyle(color: colors.textSecondary, fontSize: 13),
           ),
         ),
         const SizedBox(width: 8),
@@ -1200,7 +1204,7 @@ class _DateLine extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 11.5,
+              fontSize: 13,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1267,7 +1271,7 @@ class _StaleDataBanner extends StatelessWidget {
               message,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.35,
               ),
             ),
@@ -1277,7 +1281,7 @@ class _StaleDataBanner extends StatelessWidget {
             style: TextButton.styleFrom(
               foregroundColor: colors.warning,
               textStyle: const TextStyle(
-                fontSize: 12,
+                fontSize: 13.5,
                 fontWeight: FontWeight.w700,
               ),
             ),

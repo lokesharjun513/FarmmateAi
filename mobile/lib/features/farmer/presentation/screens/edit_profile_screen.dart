@@ -355,7 +355,7 @@ class _ReadOnlyRow extends StatelessWidget {
               color: colors.primaryAction.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 17, color: colors.primaryAction),
+            child: Icon(icon, size: 20, color: colors.primaryAction),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -366,7 +366,7 @@ class _ReadOnlyRow extends StatelessWidget {
                   label,
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 11,
+                    fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -377,7 +377,7 @@ class _ReadOnlyRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 14.5,
+                    fontSize: 16,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -472,7 +472,7 @@ class _ExperienceRow extends StatelessWidget {
                         context.l10n.t('years'),
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 11.5,
+                          fontSize: 13,
                         ),
                       ),
                     ],

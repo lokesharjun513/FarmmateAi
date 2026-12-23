@@ -74,7 +74,7 @@ class AppTheme {
           letterSpacing: -0.1,
         ),
         titleSmall: TextStyle(
-          fontSize: 14,
+          fontSize: 15,
           fontWeight: FontWeight.w600,
           color: AppColors.textPrimary,
         ),
@@ -85,19 +85,19 @@ class AppTheme {
           height: 1.5,
         ),
         bodyMedium: TextStyle(
-          fontSize: 14,
+          fontSize: 15,
           fontWeight: FontWeight.w400,
           color: AppColors.textSecondary,
           height: 1.45,
         ),
         bodySmall: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.w400,
           color: AppColors.textHint,
           height: 1.4,
         ),
         labelLarge: TextStyle(
-          fontSize: 15,
+          fontSize: 16,
           fontWeight: FontWeight.w600,
           color: AppColors.textPrimary,
           letterSpacing: 0.1,
@@ -113,7 +113,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         centerTitle: true,
         titleTextStyle: TextStyle(
-          fontSize: 18,
+          fontSize: 19,
           fontWeight: FontWeight.w600,
           color: AppColors.textPrimary,
           letterSpacing: -0.2,
@@ -146,12 +146,12 @@ class AppTheme {
         ),
         hintStyle: const TextStyle(
           color: AppColors.textHint,
-          fontSize: 15,
+          fontSize: 16,
           fontWeight: FontWeight.w400,
         ),
         labelStyle: const TextStyle(
           color: AppColors.textSecondary,
-          fontSize: 15,
+          fontSize: 16,
         ),
         floatingLabelStyle: const TextStyle(
           color: AppColors.primary,
@@ -161,7 +161,7 @@ class AppTheme {
         suffixIconColor: AppColors.textSecondary,
         errorStyle: const TextStyle(
           color: AppColors.error,
-          fontSize: 12,
+          fontSize: 13,
           height: 1.3,
         ),
         errorMaxLines: 2,
@@ -268,7 +268,7 @@ class AppTheme {
         deleteIconColor: AppColors.textSecondary,
         labelStyle: const TextStyle(
           color: AppColors.textPrimary,
-          fontSize: 13,
+          fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -77,7 +77,7 @@ class _UnresolvedChangesSheet extends StatelessWidget {
               l10n.t('pendingChangesSubtitle'),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.4,
               ),
             ),
@@ -152,7 +152,7 @@ class _OperationRow extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 17, color: color),
+              Icon(icon, size: 20, color: color),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -162,7 +162,7 @@ class _OperationRow extends StatelessWidget {
                       _actionLabel(l10n, operation.kind),
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 10.5,
+                        fontSize: 12,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.2,
                       ),
@@ -174,7 +174,7 @@ class _OperationRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 13.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         height: 1.3,
                       ),
@@ -189,7 +189,7 @@ class _OperationRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textTertiary,
-                        fontSize: 10.5,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -197,7 +197,7 @@ class _OperationRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(7),
@@ -206,7 +206,7 @@ class _OperationRow extends StatelessWidget {
                   statusLabel,
                   style: TextStyle(
                     color: color,
-                    fontSize: 9.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -218,7 +218,7 @@ class _OperationRow extends StatelessWidget {
             hint,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 11,
+              fontSize: 12.5,
               height: 1.4,
             ),
           ),
@@ -468,14 +468,14 @@ class _Hint extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(icon, size: 15, color: color),
+          Icon(icon, size: 18, color: color),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
                 color: context.colors.textSecondary,
-                fontSize: 11,
+                fontSize: 13,
                 height: 1.4,
               ),
             ),

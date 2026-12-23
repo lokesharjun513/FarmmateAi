@@ -1,6 +1,7 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from uuid import UUID
 
 from app.core.auth import get_current_user
 from app.modules.identity.models import User
@@ -36,6 +37,13 @@ from app.modules.identity.service import (
     LoginResult,
     mask_email,
 )
+from app.core.config import settings
+from app.modules.identity.refresh_service import (
+    RefreshError,
+    issue_refresh_token,
+    revoke_refresh_token,
+    rotate_refresh_token,
+)
 
 from app.modules.identity.schemas import (
     RegisterRequest,
@@ -45,6 +53,11 @@ from app.modules.identity.schemas import (
     LoginRequest,
     LoginResponse,
     LoginResponseData,
+    LogoutRequest,
+    LogoutResponse,
+    RefreshResponse,
+    RefreshTokenData,
+    RefreshTokenRequest,
     TokenData,
     UserResponse,
     ForgotPasswordRequest,
@@ -141,13 +154,73 @@ def login(
             ),
         )
 
+    refresh_token = issue_refresh_token(db, result.user.id)
+
     return LoginResponse(
         success=True,
         message="Login successful.",
         data=LoginResponseData(
             access_token=result.access_token,
             verification_required=False,
+            refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         ),
+    )
+
+
+@router.post("/refresh", response_model=RefreshResponse)
+def refresh(
+    request: RefreshTokenRequest,
+    db: Session = Depends(get_db),
+):
+    """Rotate a refresh token into a new access + refresh pair.
+
+    The presented token is single-use: a replay (possible theft) revokes
+    the whole token family.
+    """
+
+    try:
+        access_token, refresh_token = rotate_refresh_token(
+            db,
+            request.refresh_token,
+        )
+    except RefreshError as exc:
+        # Explicit machine-readable code: clients must only end the session
+        # for a definitive credential failure, never for infrastructure ones.
+        return JSONResponse(
+            status_code=401,
+            content={
+                "success": False,
+                "message": "Invalid or expired session. Please sign in again.",
+                "code": f"refresh_token_{exc.reason}",
+            },
+        )
+
+    return RefreshResponse(
+        success=True,
+        message="Session refreshed.",
+        data=RefreshTokenData(
+            access_token=access_token,
+            refresh_token=refresh_token,
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        ),
+    )
+
+
+@router.post("/logout", response_model=LogoutResponse)
+def logout(
+    request: LogoutRequest,
+    db: Session = Depends(get_db),
+):
+    """Revoke the supplied refresh token. Idempotent and unauthenticated:
+    the refresh token itself is the credential being discarded."""
+
+    revoke_refresh_token(db, request.refresh_token)
+
+    return LogoutResponse(
+        success=True,
+        message="Logged out.",
+        data={},
     )
 
 
@@ -278,6 +351,9 @@ def verify_email_otp_endpoint(
         return _otp_error_response(outcome)
     reset_otp_attempts(request.identifier)
     result = outcome.data
+    # Verification signs the user in: issue the same complete session as
+    # login (access + rotating refresh token), never a bare access token.
+    refresh_token = issue_refresh_token(db, UUID(result["user_id"]))
     return VerifyEmailOtpResponse(
         success=True,
         message="Email verified successfully. You are now signed in.",
@@ -285,6 +361,8 @@ def verify_email_otp_endpoint(
             "user_id": result["user_id"],
             "email": result["email"],
             "access_token": result["access_token"],
+            "refresh_token": refresh_token,
+            "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             "token_type": result["token_type"],
         },
     )

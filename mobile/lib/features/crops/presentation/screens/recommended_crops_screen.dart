@@ -275,7 +275,7 @@ class _RecommendedCropsScreenState extends State<RecommendedCropsScreen> {
                   Icon(
                     Icons.auto_awesome_rounded,
                     color: colors.primaryAction,
-                    size: 13,
+                    size: 15,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
@@ -285,7 +285,7 @@ class _RecommendedCropsScreenState extends State<RecommendedCropsScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.2,
                       ),
                     ),
@@ -413,7 +413,7 @@ class _RecommendedCropsScreenState extends State<RecommendedCropsScreen> {
                   Icon(
                     Icons.info_outline_rounded,
                     color: context.colors.textSecondary,
-                    size: 16,
+                    size: 18,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -421,7 +421,7 @@ class _RecommendedCropsScreenState extends State<RecommendedCropsScreen> {
                       l10n.t('recRefreshFailed'),
                       style: TextStyle(
                         color: context.colors.textSecondary,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         height: 1.35,
                       ),
                     ),

@@ -27,13 +27,13 @@ class IOSEmptyState extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Container(
-            width: 64,
-            height: 64,
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
               color: colors.fillSubtle,
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, size: 30, color: colors.textTertiary),
+            child: Icon(icon, size: 34, color: colors.textTertiary),
           ),
           const SizedBox(height: 14),
           Text(
@@ -41,7 +41,7 @@ class IOSEmptyState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 17,
+              fontSize: 19,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -52,7 +52,7 @@ class IOSEmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12.5,
+                fontSize: 14,
                 height: 1.45,
               ),
             ),
@@ -92,14 +92,14 @@ class IOSErrorState extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(Icons.cloud_off_rounded, color: colors.critical, size: 30),
+          Icon(Icons.cloud_off_rounded, color: colors.critical, size: 34),
           const SizedBox(height: 10),
           if ((title ?? '').isNotEmpty) ...[
             Text(
               title!,
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 15,
+                fontSize: 17,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -110,7 +110,7 @@ class IOSErrorState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12.5,
+              fontSize: 14,
               height: 1.45,
             ),
           ),
@@ -193,22 +193,22 @@ class IOSNotice extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: effective.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 15, color: effective),
+          Icon(icon, size: 18, color: effective),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.4,
               ),
             ),

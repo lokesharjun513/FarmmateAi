@@ -619,7 +619,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textTertiary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.4,
               ),
             ),
@@ -716,7 +716,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                   l10n.t('onboardingLocationDetected'),
                   style: TextStyle(
                     color: colors.primaryAction,
-                    fontSize: 11,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.2,
                   ),
@@ -730,7 +730,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 13.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     height: 1.3,
                   ),
@@ -786,7 +786,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                   l10n.t('onboardingLocationUnavailable'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 13,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -799,7 +799,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     height: 1.35,
                   ),
                 ),
@@ -1064,7 +1064,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                     l10n.t(experience.titleKey),
                     style: TextStyle(
                       color: colors.textPrimary,
-                      fontSize: 14.5,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1075,7 +1075,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                     l10n.t(experience.subtitleKey),
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       height: 1.3,
                     ),
                   ),
@@ -1156,7 +1156,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
             Text(
               l10n.t('onboardingFarmLater'),
               textAlign: TextAlign.center,
-              style: TextStyle(color: colors.textTertiary, fontSize: 12),
+              style: TextStyle(color: colors.textTertiary, fontSize: 13.5),
             ),
           ],
         ),
@@ -1322,7 +1322,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                 title,
                 style: TextStyle(
                   color: colors.textPrimary,
-                  fontSize: 13.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1331,7 +1331,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
               Text(
                 subtitle,
-                style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
               ),
             ],
           ),
@@ -1659,9 +1659,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       text,
       style: TextStyle(
         color: context.colors.primaryAction,
-        fontSize: 10,
+        fontSize: 11.5,
         fontWeight: FontWeight.w800,
-        letterSpacing: 1.3,
+        letterSpacing: 1.1,
       ),
     );
   }

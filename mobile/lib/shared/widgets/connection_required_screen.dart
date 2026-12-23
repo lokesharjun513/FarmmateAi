@@ -126,7 +126,7 @@ class ConnectionRequiredScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.textTertiary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                         height: 1.4,
                       ),
@@ -222,7 +222,7 @@ class ConnectionRequiredScreen extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: colors.textTertiary,
-                                fontSize: 11.5,
+                                fontSize: 13,
                                 height: 1.4,
                               ),
                             ),

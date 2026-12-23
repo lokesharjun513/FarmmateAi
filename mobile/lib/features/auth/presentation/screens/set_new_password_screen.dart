@@ -401,7 +401,7 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen>
                     color: expiredOrInvalid
                         ? colors.critical
                         : colors.primaryAction,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

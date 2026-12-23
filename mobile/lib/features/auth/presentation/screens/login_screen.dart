@@ -220,7 +220,7 @@ class _LoginScreenState extends State<LoginScreen>
                   'FarmMate AI',
                   style: TextStyle(
                     color: colors.primaryAction,
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                   ),
@@ -239,7 +239,7 @@ class _LoginScreenState extends State<LoginScreen>
                 child: AuthSubtitle(
                   l10n.t('loginSubtitle'),
                   center: true,
-                  maxWidth: 300,
+                  maxWidth: 320,
                 ),
               ),
 
@@ -287,7 +287,7 @@ class _LoginScreenState extends State<LoginScreen>
                             style: TextButton.styleFrom(
                               foregroundColor: colors.primaryAction,
                               textStyle: const TextStyle(
-                                fontSize: 13,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),

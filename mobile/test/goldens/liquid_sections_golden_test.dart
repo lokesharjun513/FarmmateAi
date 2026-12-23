@@ -38,7 +38,7 @@ Widget _host(
 }
 
 Widget _headerBlock() {
-  return const Column(
+  return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       LiquidHeader(
@@ -49,7 +49,11 @@ Widget _headerBlock() {
         onNotifications: _noop,
       ),
       SizedBox(height: 18),
-      LiquidGreeting(name: 'Ravi Kumar'),
+      LiquidGreeting(
+        name: 'Ravi Kumar',
+        // Fixed clock: the greeting is time-of-day dependent.
+        clock: () => DateTime(2026, 1, 1, 9),
+      ),
     ],
   );
 }

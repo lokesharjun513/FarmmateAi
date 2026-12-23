@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/localization/app_localizations.dart';
+import '../../app/theme/dashboard_tokens.dart';
 import '../../app/theme/farmmate_theme.dart';
 import '../../core/session/auth_session.dart';
 import '../../shared/widgets/ios/ios_layout.dart';
@@ -298,7 +299,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
         Icon(
           Icons.auto_awesome_rounded,
           color: context.colors.primaryAction,
-          size: 20,
+          size: 22,
         ),
         const SizedBox(width: 12),
       ],
@@ -307,6 +308,17 @@ class _AskFMScreenState extends State<AskFMScreen> {
   }
 
   Widget _buildBody(BuildContext context) {
+    // The floating navigation pill overlays the bottom of the shell body.
+    // Lift the composer above it; with the keyboard open the shell hides the
+    // pill and the composer already sits on the keyboard inset.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final bottomClearance = keyboardOpen
+        ? 0.0
+        : DashboardMetrics.dashboardBottomClearance(
+            safeAreaBottom: MediaQuery.paddingOf(context).bottom,
+            textScale: MediaQuery.textScalerOf(context).scale(1),
+          );
+
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
@@ -324,6 +336,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
             ),
             if (_errorMessage != null) _buildErrorBanner(),
             _buildComposer(),
+            SizedBox(height: bottomClearance),
           ],
         ),
       ),
@@ -344,14 +357,14 @@ class _AskFMScreenState extends State<AskFMScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 19),
+          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 21),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               '${l10n.t('couldNotLoadFarms')} ${_farmsError ?? ''}'.trim(),
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.35,
               ),
             ),
@@ -383,7 +396,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
           Icon(
             Icons.agriculture_outlined,
             color: colors.primaryAction,
-            size: 20,
+            size: 22,
           ),
           const SizedBox(width: 9),
           Expanded(
@@ -391,7 +404,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
               context.l10n.t('addFarmFirstGuidance'),
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.35,
               ),
             ),
@@ -413,7 +426,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
       ),
       child: Row(
         children: [
-          Icon(Icons.grass_rounded, color: colors.primaryAction, size: 20),
+          Icon(Icons.grass_rounded, color: colors.primaryAction, size: 22),
           const SizedBox(width: 8),
           Expanded(
             child: InkWell(
@@ -434,6 +447,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: colors.textPrimary,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -510,8 +524,8 @@ class _AskFMScreenState extends State<AskFMScreen> {
       child: Row(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: colors.primaryAction.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
@@ -519,7 +533,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
             child: Icon(
               Icons.auto_awesome_rounded,
               color: colors.primaryAction,
-              size: 22,
+              size: 24,
             ),
           ),
           const SizedBox(width: 10),
@@ -531,7 +545,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
                   l10n.t('askFarmMate'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 20,
+                    fontSize: 22,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                   ),
@@ -539,7 +553,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
                 const SizedBox(height: 2),
                 Text(
                   l10n.t('aiGuidanceForFarm'),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
                 ),
               ],
             ),
@@ -560,8 +574,8 @@ class _AskFMScreenState extends State<AskFMScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 76,
-              height: 76,
+              width: 80,
+              height: 80,
               decoration: BoxDecoration(
                 color: colors.primaryAction.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
@@ -569,7 +583,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
               child: Icon(
                 Icons.auto_awesome_rounded,
                 color: colors.primaryAction,
-                size: 34,
+                size: 36,
               ),
             ),
             const SizedBox(height: 20),
@@ -578,7 +592,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 19,
+                fontSize: 22,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
               ),
@@ -589,7 +603,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 13,
+                fontSize: 15,
                 height: 1.45,
               ),
             ),
@@ -639,7 +653,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
               _errorMessage ?? l10n.t('aiCouldNotAnswerShort'),
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.35,
               ),
             ),
@@ -653,7 +667,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
             ),
             child: Text(
               l10n.t('tryAgain'),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -690,7 +704,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
                     _sendMessage();
                   }
                 },
-                style: TextStyle(color: colors.textPrimary, fontSize: 15),
+                style: TextStyle(color: colors.textPrimary, fontSize: 16),
                 decoration: InputDecoration(
                   hintText: l10n.t('askInputHint'),
                   counterText: '',
@@ -772,7 +786,7 @@ class _ChatBubble extends StatelessWidget {
               child: Icon(
                 Icons.psychology,
                 color: colors.primaryAction,
-                size: 18,
+                size: 20,
               ),
             ),
           ],
@@ -795,7 +809,7 @@ class _ChatBubble extends StatelessWidget {
                 message,
                 style: TextStyle(
                   color: isAI ? colors.textPrimary : colors.onAccent,
-                  fontSize: 15,
+                  fontSize: 16,
                   height: 1.4,
                 ),
               ),

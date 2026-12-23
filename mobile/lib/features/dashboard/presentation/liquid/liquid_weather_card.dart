@@ -40,7 +40,7 @@ class LiquidWeatherCarousel extends StatefulWidget {
 }
 
 class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
-  static const double _viewportFraction = 0.90;
+  static const double _viewportFraction = 1.0;
 
   late PageController _pageController;
   int _currentIndex = 0;
@@ -182,8 +182,8 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
 
   double _cardHeight(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final extra = ((textScale - 1.0).clamp(0.0, 1.6)) * 78.0;
-    return 332 + extra;
+    final extra = ((textScale - 1.0).clamp(0.0, 1.6)) * 82.0;
+    return 344 + extra;
   }
 
   @override
@@ -218,22 +218,18 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
             itemBuilder: (context, index) {
               final data = widget.provider.cardData(index);
               final isActive = index == activeIndex;
-              final card = Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
-                child: KeyedSubtree(
-                  key: ValueKey('weather_card_${data.location.key}'),
-                  child: _WeatherCardSurface(
-                    data: data,
-                    index: index,
-                    isActive: isActive,
-                    animationsActive:
-                        isActive && tickerEnabled && !reduceMotion,
-                    textScale: textScale,
-                    onRefresh: () => widget.onRefreshCard(index),
-                    onRetry: () => widget.onRetryCard(index),
-                    onOpenDetails: () => widget.onOpenDetails(index),
-                    onOpenLocationSettings: widget.onOpenLocationSettings,
-                  ),
+              final card = KeyedSubtree(
+                key: ValueKey('weather_card_${data.location.key}'),
+                child: _WeatherCardSurface(
+                  data: data,
+                  index: index,
+                  isActive: isActive,
+                  animationsActive: isActive && tickerEnabled && !reduceMotion,
+                  textScale: textScale,
+                  onRefresh: () => widget.onRefreshCard(index),
+                  onRetry: () => widget.onRetryCard(index),
+                  onOpenDetails: () => widget.onOpenDetails(index),
+                  onOpenLocationSettings: widget.onOpenLocationSettings,
                 ),
               );
               return card;
@@ -359,38 +355,45 @@ class _WeatherCardSurface extends StatelessWidget {
                   ),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _CardHeader(
-                    data: data,
-                    activeKey: _activeKey,
-                    onRefresh: onRefresh,
-                    onOpenDetails: onOpenDetails,
-                  ),
-                  const SizedBox(height: 8),
-                  if (weather == null)
-                    Expanded(
-                      child: _UnavailableContent(
+            Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                key: _activeKey('home_weather_card'),
+                onTap: onOpenDetails,
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _CardHeader(
                         data: data,
                         activeKey: _activeKey,
-                        onRetry: onRetry,
-                        onOpenLocationSettings: onOpenLocationSettings,
+                        onRefresh: onRefresh,
+                        tint: palette.colors.first,
                       ),
-                    )
-                  else
-                    Expanded(
-                      child: _AvailableContent(
-                        data: data,
-                        weather: weather,
-                        animationsActive: animationsActive,
-                        index: index,
-                      ),
-                    ),
-                ],
+                      const SizedBox(height: 8),
+                      if (weather == null)
+                        Expanded(
+                          child: _UnavailableContent(
+                            data: data,
+                            activeKey: _activeKey,
+                            onRetry: onRetry,
+                            onOpenLocationSettings: onOpenLocationSettings,
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: _AvailableContent(
+                            data: data,
+                            weather: weather,
+                            animationsActive: animationsActive,
+                            index: index,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
@@ -405,13 +408,13 @@ class _CardHeader extends StatelessWidget {
     required this.data,
     required this.activeKey,
     required this.onRefresh,
-    required this.onOpenDetails,
+    required this.tint,
   });
 
   final WeatherCardData data;
   final Key Function(String base) activeKey;
   final VoidCallback onRefresh;
-  final VoidCallback onOpenDetails;
+  final Color tint;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +444,7 @@ class _CardHeader extends StatelessWidget {
               child: const Icon(
                 Icons.my_location_rounded,
                 key: Key('weather_gps_indicator'),
-                size: 16,
+                size: 18,
                 color: Colors.white,
               ),
             ),
@@ -460,7 +463,7 @@ class _CardHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 17,
+                        fontSize: 18,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.25,
                         height: 1.15,
@@ -487,10 +490,10 @@ class _CardHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.78),
-                    fontSize: 11.5,
+                    color: Colors.white.withValues(alpha: 0.82),
+                    fontSize: 13,
                     fontWeight: FontWeight.w400,
-                    height: 1.2,
+                    height: 1.25,
                   ),
                 ),
               ],
@@ -498,19 +501,12 @@ class _CardHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        _CardIconButton(
+        _NeumorphicRefreshButton(
           key: activeKey('home_weather_refresh'),
           tooltip: l10n.t('lwRefresh'),
           onPressed: refreshing ? null : onRefresh,
           busy: refreshing,
-          icon: Icons.refresh_rounded,
-        ),
-        const SizedBox(width: 6),
-        _CardIconButton(
-          key: activeKey('home_weather_details'),
-          tooltip: l10n.t('lwOpenDetails'),
-          onPressed: onOpenDetails,
-          icon: Icons.chevron_right_rounded,
+          tint: tint,
         ),
       ],
     );
@@ -542,47 +538,190 @@ class _CardHeader extends StatelessWidget {
   }
 }
 
-class _CardIconButton extends StatelessWidget {
-  const _CardIconButton({
+/// Circular inset (neumorphic) refresh control for the weather card.
+///
+/// Rendered with a [CustomPainter]: a tinted base matching the weather
+/// gradient, a blurred dark arc on the upper-left edge and a soft white arc
+/// on the lower-right edge. The visible circle is 44dp inside a 48dp touch
+/// target; pressing it scales it down slightly and deepens the inset.
+class _NeumorphicRefreshButton extends StatefulWidget {
+  const _NeumorphicRefreshButton({
     super.key,
     required this.tooltip,
     required this.onPressed,
-    required this.icon,
+    required this.tint,
     this.busy = false,
   });
 
   final String tooltip;
   final VoidCallback? onPressed;
-  final IconData icon;
+  final Color tint;
   final bool busy;
+
+  @override
+  State<_NeumorphicRefreshButton> createState() =>
+      _NeumorphicRefreshButtonState();
+}
+
+class _NeumorphicRefreshButtonState extends State<_NeumorphicRefreshButton> {
+  bool _pressed = false;
+
+  void _handleTapDown(TapDownDetails _) {
+    if (widget.onPressed == null) return;
+    setState(() => _pressed = true);
+  }
+
+  void _handleTapCancel() {
+    if (!_pressed) return;
+    setState(() => _pressed = false);
+  }
+
+  void _handleTapUp(TapUpDetails _) {
+    if (!_pressed) return;
+    setState(() => _pressed = false);
+    widget.onPressed?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      icon: busy && !reduceMotion
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation(Colors.white),
+    final enabled = widget.onPressed != null;
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: _handleTapDown,
+        onTapUp: _handleTapUp,
+        onTapCancel: _handleTapCancel,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedScale(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 90),
+              curve: Curves.easeOut,
+              scale: _pressed ? 0.96 : 1,
+              child: CustomPaint(
+                painter: _NeumorphicCirclePainter(
+                  tint: widget.tint,
+                  pressed: _pressed,
+                  enabled: enabled,
+                ),
+                child: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: widget.busy && !reduceMotion
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor: AlwaysStoppedAnimation(Colors.white),
+                            ),
+                          )
+                        : Icon(
+                            Icons.refresh_rounded,
+                            size: 22,
+                            color: Colors.white.withValues(
+                              alpha: enabled ? 1 : 0.55,
+                            ),
+                          ),
+                  ),
+                ),
               ),
-            )
-          : Icon(icon, size: 21),
-      style: IconButton.styleFrom(
-        foregroundColor: Colors.white,
-        disabledForegroundColor: Colors.white.withValues(alpha: 0.7),
-        backgroundColor: Colors.white.withValues(alpha: 0.12),
-        disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
-        minimumSize: const Size(48, 48),
-        maximumSize: const Size(48, 48),
-        padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+          ),
+        ),
       ),
     );
+  }
+}
+
+class _NeumorphicCirclePainter extends CustomPainter {
+  const _NeumorphicCirclePainter({
+    required this.tint,
+    required this.pressed,
+    required this.enabled,
+  });
+
+  final Color tint;
+  final bool pressed;
+  final bool enabled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    final circle = Path()
+      ..addOval(Rect.fromCircle(center: center, radius: radius));
+
+    canvas.save();
+    canvas.clipPath(circle);
+
+    // Tinted base that sits naturally on the weather gradient.
+    final base = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.35, -0.35),
+        radius: 0.95,
+        colors: [
+          Color.lerp(tint, Colors.white, pressed ? 0.12 : 0.24)!,
+          Color.lerp(tint, Colors.black, pressed ? 0.30 : 0.20)!,
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawCircle(center, radius, base);
+
+    // Dark inner shadow along the upper-left edge.
+    final dark = Paint()
+      ..color = Colors.black.withValues(alpha: pressed ? 0.40 : 0.26)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = pressed ? 7 : 5
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius - 2),
+      3.14159,
+      1.5708,
+      false,
+      dark,
+    );
+
+    // Soft inner highlight along the lower-right edge.
+    final light = Paint()
+      ..color = Colors.white.withValues(alpha: pressed ? 0.20 : 0.42)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius - 2),
+      0,
+      1.5708,
+      false,
+      light,
+    );
+
+    canvas.restore();
+
+    // Hairline rim.
+    canvas.drawCircle(
+      center,
+      radius - 0.5,
+      Paint()
+        ..color = Colors.white.withValues(alpha: enabled ? 0.30 : 0.16)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeumorphicCirclePainter oldDelegate) {
+    return oldDelegate.tint != tint ||
+        oldDelegate.pressed != pressed ||
+        oldDelegate.enabled != enabled;
   }
 }
 
@@ -675,7 +814,7 @@ class _AvailableContent extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 14.5,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                         height: 1.2,
                       ),
@@ -687,8 +826,8 @@ class _AvailableContent extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 11.5,
+                          color: Colors.white.withValues(alpha: 0.82),
+                          fontSize: 13,
                           height: 1.2,
                         ),
                       ),
@@ -701,8 +840,8 @@ class _AvailableContent extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.72),
-                            fontSize: 10.5,
+                            color: Colors.white.withValues(alpha: 0.76),
+                            fontSize: 11.5,
                             height: 1.2,
                           ),
                         ),
@@ -844,7 +983,7 @@ class _MetricChip extends StatelessWidget {
       label: '$label: $display',
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(14),
@@ -859,7 +998,7 @@ class _MetricChip extends StatelessWidget {
           children: [
             Row(
               children: [
-                MeteoconsWeatherIcon(slug: iconSlug, size: 14, animate: false),
+                MeteoconsWeatherIcon(slug: iconSlug, size: 16, animate: false),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -867,8 +1006,8 @@ class _MetricChip extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.78),
-                      fontSize: 9.5,
+                      color: Colors.white.withValues(alpha: 0.82),
+                      fontSize: 11,
                       fontWeight: FontWeight.w500,
                       height: 1.1,
                     ),
@@ -887,7 +1026,7 @@ class _MetricChip extends StatelessWidget {
                   color: value == null
                       ? Colors.white.withValues(alpha: 0.72)
                       : Colors.white,
-                  fontSize: 12.5,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w700,
                   fontFeatures: DashboardType.tabular,
                   height: 1.1,
@@ -970,7 +1109,7 @@ class _SunItem extends StatelessWidget {
       excludeSemantics: true,
       child: Row(
         children: [
-          MeteoconsWeatherIcon(slug: slug, size: 18, animate: false),
+          MeteoconsWeatherIcon(slug: slug, size: 20, animate: false),
           const SizedBox(width: 5),
           Expanded(
             child: FittedBox(
@@ -982,8 +1121,8 @@ class _SunItem extends StatelessWidget {
                     TextSpan(
                       text: '$label ',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.72),
-                        fontSize: 10.5,
+                        color: Colors.white.withValues(alpha: 0.76),
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -993,7 +1132,7 @@ class _SunItem extends StatelessWidget {
                         color: unavailable
                             ? Colors.white.withValues(alpha: 0.72)
                             : Colors.white,
-                        fontSize: 11.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         fontFeatures: DashboardType.tabular,
                       ),
@@ -1038,7 +1177,7 @@ class _UnavailableContent extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(Icons.cloud_off_rounded, size: 22, color: Colors.white),
+            const Icon(Icons.cloud_off_rounded, size: 24, color: Colors.white),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -1047,7 +1186,7 @@ class _UnavailableContent extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 15,
+                  fontSize: 16,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1060,9 +1199,9 @@ class _UnavailableContent extends StatelessWidget {
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.8),
-            fontSize: 12,
-            height: 1.3,
+            color: Colors.white.withValues(alpha: 0.84),
+            fontSize: 13.5,
+            height: 1.35,
           ),
         ),
         const SizedBox(height: 12),
@@ -1157,7 +1296,7 @@ class _PrimaryPill extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: Color(0xFF18264B),
-          fontSize: 9.5,
+          fontSize: 10.5,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.2,
           height: 1.1,

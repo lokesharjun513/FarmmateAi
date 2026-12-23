@@ -75,8 +75,8 @@ class AIChatBubble extends StatelessWidget {
                     Text(
                       timestamp!,
                       style: TextStyle(
-                        color: textColor.withValues(alpha: 0.65),
-                        fontSize: 10,
+                        color: textColor.withValues(alpha: 0.7),
+                        fontSize: 12,
                       ),
                     ),
                   ],

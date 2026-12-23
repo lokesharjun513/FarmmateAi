@@ -268,7 +268,8 @@ class VerifyEmailOtpRequest(BaseModel):
 class VerifyEmailOtpResponse(BaseModel):
     success: bool
     message: str
-    data: dict[str, str]
+    # Mixed values: identifiers/strings plus numeric expires_in.
+    data: dict[str, object]
 
 
 # ============================================================
@@ -297,6 +298,30 @@ class LoginResponseData(BaseModel):
     verification_required: bool = False
     delivery_channel: str | None = None
     masked_email: str | None = None
+    # Present when a session was actually issued (not on verification
+    # required responses). Opaque; rotated on every refresh.
+    refresh_token: str | None = None
+    expires_in: int | None = None
+
+
+# ============================================================
+# REFRESH / LOGOUT
+# ============================================================
+
+
+class RefreshTokenRequest(BaseModel):
+    refresh_token: str = Field(min_length=20, max_length=512)
+
+
+class RefreshTokenData(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class LogoutRequest(BaseModel):
+    refresh_token: str | None = Field(default=None, max_length=512)
 
 
 # ============================================================
@@ -309,3 +334,7 @@ RegisterResponse = ApiResponse[RegisterResponseData]
 MeResponse = ApiResponse[UserResponse]
 
 LoginResponse = ApiResponse[LoginResponseData]
+
+RefreshResponse = ApiResponse[RefreshTokenData]
+
+LogoutResponse = ApiResponse[dict[str, str]]

@@ -124,12 +124,12 @@ class _NotificationPreferencesScreenState
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.cloud_off_rounded, color: colors.critical, size: 30),
+              Icon(Icons.cloud_off_rounded, color: colors.critical, size: 34),
               const SizedBox(height: 10),
               Text(
                 provider.preferencesError!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+                style: TextStyle(color: colors.textSecondary, fontSize: 14),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
@@ -330,7 +330,7 @@ class _NotificationPreferencesScreenState
                 l10n.t('permissionHint'),
                 style: TextStyle(
                   color: colors.textTertiary,
-                  fontSize: 11,
+                  fontSize: 12.5,
                   height: 1.4,
                 ),
               ),
@@ -427,7 +427,7 @@ class _SwitchRow extends StatelessWidget {
                   title,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -437,7 +437,7 @@ class _SwitchRow extends StatelessWidget {
                     subtitle!,
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11,
+                      fontSize: 13,
                       height: 1.35,
                     ),
                   ),

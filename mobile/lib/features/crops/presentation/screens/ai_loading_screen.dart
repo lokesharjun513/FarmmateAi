@@ -397,7 +397,7 @@ class _FarmContextCard extends StatelessWidget {
                   }),
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -451,7 +451,7 @@ class _StatusMessageRotator extends StatelessWidget {
                 key: ValueKey<int>(index),
                 style: TextStyle(
                   color: colors.textPrimary,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                   height: 1.35,
                 ),
@@ -510,7 +510,7 @@ class _RefreshStatusCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12.5,
+              fontSize: 14,
               height: 1.45,
             ),
           ),

@@ -209,7 +209,7 @@ class AuthHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.primaryAction,
-              fontSize: 15,
+              fontSize: 17,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
             ),
@@ -241,15 +241,15 @@ class AuthCircleBackButton extends StatelessWidget {
           onTap: onPressed,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 40,
-            height: 40,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(color: colors.separator),
             ),
             child: Icon(
               Icons.chevron_left_rounded,
-              size: 24,
+              size: 26,
               color: enabled ? colors.textPrimary : colors.textTertiary,
             ),
           ),
@@ -290,7 +290,7 @@ class AuthSubtitle extends StatelessWidget {
     this.text, {
     super.key,
     this.center = false,
-    this.maxWidth = 340,
+    this.maxWidth = 360,
   });
 
   final String text;
@@ -308,7 +308,7 @@ class AuthSubtitle extends StatelessWidget {
         textAlign: center ? TextAlign.center : TextAlign.start,
         style: TextStyle(
           color: colors.textSecondary,
-          fontSize: 14,
+          fontSize: 15.5,
           height: 1.45,
         ),
       ),
@@ -375,7 +375,7 @@ class AuthErrorBanner extends StatelessWidget {
               padding: const EdgeInsets.only(top: 1),
               child: Icon(
                 Icons.error_outline_rounded,
-                size: 18,
+                size: 20,
                 color: colors.critical,
               ),
             ),
@@ -385,7 +385,7 @@ class AuthErrorBanner extends StatelessWidget {
                 message,
                 style: (textTheme.bodySmall ?? const TextStyle()).copyWith(
                   color: colors.critical,
-                  fontSize: 12.5,
+                  fontSize: 14,
                   height: 1.4,
                 ),
               ),
@@ -427,7 +427,7 @@ class AuthPrimaryButton extends StatelessWidget {
         disabledBackgroundColor: colors.primaryAction.withValues(alpha: 0.55),
         disabledForegroundColor: colors.onAccent,
         elevation: 0,
-        minimumSize: const Size.fromHeight(50),
+        minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(FarmMateMetrics.buttonRadius),
         ),
@@ -459,7 +459,7 @@ class AuthPrimaryButton extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.onAccent,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -478,7 +478,7 @@ class AuthPrimaryButton extends StatelessWidget {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: colors.onAccent,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -487,7 +487,7 @@ class AuthPrimaryButton extends StatelessWidget {
                   Icon(
                     Icons.arrow_forward_rounded,
                     color: colors.onAccent,
-                    size: 18,
+                    size: 20,
                   ),
                 ],
               ),
@@ -522,7 +522,7 @@ class AuthFooter extends StatelessWidget {
           prompt,
           style: (textTheme.bodyMedium ?? const TextStyle()).copyWith(
             color: colors.textSecondary,
-            fontSize: 13,
+            fontSize: 14.5,
           ),
         ),
         TextButton(
@@ -530,7 +530,7 @@ class AuthFooter extends StatelessWidget {
           style: TextButton.styleFrom(
             foregroundColor: colors.primaryAction,
             textStyle: const TextStyle(
-              fontSize: 13,
+              fontSize: 14.5,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -572,7 +572,7 @@ class _BrandChip extends StatelessWidget {
     final colors = context.colors;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: colors.fillSubtle,
         borderRadius: BorderRadius.circular(20),
@@ -581,7 +581,7 @@ class _BrandChip extends StatelessWidget {
         label,
         style: TextStyle(
           color: colors.textTertiary,
-          fontSize: 11,
+          fontSize: 12.5,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.3,
         ),

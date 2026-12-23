@@ -122,7 +122,7 @@ class ActivityStatusBadge extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
@@ -130,13 +130,13 @@ class ActivityStatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: color),
+          Icon(icon, size: 14, color: color),
           const SizedBox(width: 4),
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -233,8 +233,8 @@ class ActivityTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
                       color: iconColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
@@ -246,7 +246,7 @@ class ActivityTile extends StatelessWidget {
                           ? Icons.remove_rounded
                           : activityTypeIcon(activity.activityType),
                       color: iconColor,
-                      size: 20,
+                      size: 23,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -263,7 +263,7 @@ class ActivityTile extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: titleColor,
-                                  fontSize: 14.5,
+                                  fontSize: 16,
                                   fontWeight: FontWeight.w600,
                                   height: 1.25,
                                   decoration: activity.isSkipped
@@ -291,7 +291,7 @@ class ActivityTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.textSecondary,
-                            fontSize: 11.5,
+                            fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -353,7 +353,7 @@ class ActivityTile extends StatelessWidget {
                   Icon(
                     Icons.chevron_right_rounded,
                     color: colors.textTertiary,
-                    size: 20,
+                    size: 22,
                   ),
                 ],
               ),
@@ -443,7 +443,7 @@ class _PendingSyncBadge extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: color),
+        Icon(icon, size: 14, color: color),
         const SizedBox(width: 3),
         Flexible(
           child: Text(
@@ -452,7 +452,7 @@ class _PendingSyncBadge extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -483,7 +483,7 @@ class _Meta extends StatelessWidget {
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: effective),
+        Icon(icon, size: 14, color: effective),
         const SizedBox(width: 3),
         Flexible(
           child: Text(
@@ -492,7 +492,7 @@ class _Meta extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: effective,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
               height: 1.3,
             ),
@@ -536,7 +536,7 @@ class TaskSectionHeader extends StatelessWidget {
             title,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
             ),
@@ -547,7 +547,7 @@ class TaskSectionHeader extends StatelessWidget {
               '$count',
               style: TextStyle(
                 color: colors.textTertiary,
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),

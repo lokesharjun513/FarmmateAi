@@ -213,7 +213,14 @@ class DashboardMetrics {
   static const double s9 = 40;
 
   static const double screenMargin = 20;
-  static const double sectionGap = 30;
+  static const double sectionGap = 20;
+
+  // Dashboard section containers (2026 refinement brief).
+  static const double sectionRadius = 24;
+  static const double sectionPadding = 16;
+  static const double sectionBorderWidth = 1;
+  static const double innerCardRadius = 16;
+  static const double innerCardGap = 12;
 
   static const double weatherRadius = 32;
   static const double cardRadius = 26;
@@ -221,9 +228,61 @@ class DashboardMetrics {
   static const double chipRadius = 20;
   static const double pillRadius = 999;
 
-  static const double navHeight = 70;
-  static const double navSideMargin = 20;
-  static const double navBottomOffset = 26;
+  static const double navHeight = 68;
+  static const double navSideMargin = 16;
+  static const double navBottomOffset = 8;
+  static const double navRadius = 24;
+  static const double navRaisedSize = 56;
+  static const double navRaisedProtrusion = 24;
+
+  /// Gap between the raised button and the notch cutout.
+  static const double navNotchClearance = 6;
+
+  /// Radius of the transparent notch around the raised button.
+  static const double navNotchRadius = navRaisedSize / 2 + navNotchClearance;
+
+  /// Vertical distance from the bar's top edge to the raised button's centre.
+  static const double navNotchCenterY =
+      navRaisedSize - navRaisedProtrusion - navRaisedSize / 2;
+
+  /// Space above the icon row. Keeps every label below the notch cutout.
+  static const double navItemTopPadding = 13;
+
+  /// Bar height for the current text scale: the 68dp minimum expands when an
+  /// 11sp label (with the icon, dot and padding) needs more room.
+  static double navBarHeight(double textScale) {
+    final labelHeight = 11 * textScale * 1.15;
+    final content = navItemTopPadding + 24 + 3 + labelHeight + 4 + 5 + 6;
+    return content > navHeight ? content : navHeight;
+  }
+
+  /// Bottom scroll clearance so the last card always clears the floating
+  /// navigation (bar + raised button + margin + safe area + breathing room).
+  static double dashboardBottomClearance({
+    required double safeAreaBottom,
+    double textScale = 1,
+  }) {
+    return navBarHeight(textScale) +
+        navRaisedProtrusion +
+        navBottomOffset +
+        safeAreaBottom +
+        16;
+  }
+}
+
+/// Floating navigation palette.
+///
+/// The 2026 nav brief specifies one light surface for both themes, so these
+/// are plain constants rather than theme-resolved tokens.
+class DashboardNavTokens {
+  const DashboardNavTokens._();
+
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color active = Color(0xFF26845E);
+  static const Color inactive = Color(0xFF65716A);
+  static const Color centerButton = Color(0xFF26845E);
+
+  static const Color shadow = Color(0x1F1E3D2B);
 }
 
 /// Typography scale from the brief. Colours are always supplied by tokens.
@@ -258,28 +317,28 @@ class DashboardType {
 
   static TextStyle cardTitle(Color color) => TextStyle(
     color: color,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: FontWeight.w600,
     letterSpacing: -0.2,
   );
 
   static TextStyle body(Color color) => TextStyle(
     color: color,
-    fontSize: 13.5,
+    fontSize: 15,
     fontWeight: FontWeight.w400,
     height: 1.45,
   );
 
   static TextStyle caption(Color color) => TextStyle(
     color: color,
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: FontWeight.w500,
     height: 1.35,
   );
 
   static TextStyle numeric(
     Color color, {
-    double size = 15,
+    double size = 16,
     FontWeight weight = FontWeight.w600,
   }) => TextStyle(
     color: color,

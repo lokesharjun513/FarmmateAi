@@ -86,15 +86,31 @@ def test_otp_verification_attempts_are_throttled(client):
 
 
 def test_successful_login_clears_the_attempt_window(client, db, monkeypatch):
+    from uuid import uuid4
+
     from app.modules.identity import router as identity_router
+    from app.modules.identity.models import User
 
     calls = {"count": 0}
+
+    user = User(
+        id=uuid4(),
+        full_name="Rate Limit Tester",
+        mobile="9" + uuid4().hex[:9],
+        email="clear@example.com",
+        password_hash="hashed",
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    session_user = user
 
     class Result:
         verification_required = False
         delivery_channel = None
         masked_email = None
         access_token = "token"
+        user = session_user
 
     def fake_login(repository, identifier, password):
         calls["count"] += 1

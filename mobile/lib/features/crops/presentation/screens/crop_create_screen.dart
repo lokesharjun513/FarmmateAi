@@ -417,7 +417,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
                                   l10n.t('cropCreateFarmLabel'),
                                   style: TextStyle(
                                     color: colors.textSecondary,
-                                    fontSize: 10.5,
+                                    fontSize: 12.5,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -427,7 +427,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: colors.textPrimary,
-                                    fontSize: 14,
+                                    fontSize: 16,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -439,7 +439,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: colors.textSecondary,
-                                      fontSize: 10.5,
+                                      fontSize: 12.5,
                                     ),
                                   ),
                                 ],
@@ -543,7 +543,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
                               }),
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 11.5,
+                                fontSize: 13,
                                 height: 1.35,
                               ),
                             ),
@@ -692,7 +692,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
                       ),
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12.5,
+                        fontSize: 14,
                         height: 1.4,
                       ),
                     ),
@@ -971,7 +971,7 @@ class _ErrorBanner extends StatelessWidget {
                   message,
                   style: TextStyle(
                     color: colors.critical,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     height: 1.4,
                     fontWeight: FontWeight.w600,
                   ),

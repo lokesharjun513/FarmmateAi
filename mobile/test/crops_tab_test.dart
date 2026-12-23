@@ -231,6 +231,28 @@ void setPhoneSize(WidgetTester tester, {Size size = const Size(390, 1000)}) {
   });
 }
 
+/// Scrolls the lazy crops list until [key] is built, then returns to the top
+/// so subsequent taps on the filter bar stay on-screen.
+Future<void> revealAndReset(WidgetTester tester, Key key) async {
+  final scrollable = find
+      .descendant(
+        of: find.byKey(const Key('crops_scroll')),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  final position = tester.state<ScrollableState>(scrollable).position;
+
+  for (var i = 0; i < 30 && find.byKey(key).evaluate().isEmpty; i++) {
+    position.jumpTo((position.pixels + 250).clamp(0, position.maxScrollExtent));
+    await tester.pump();
+  }
+
+  expect(find.byKey(key), findsOneWidget);
+
+  position.jumpTo(0);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('shows an honest loading state while crops load', (tester) async {
     setPhoneSize(tester);
@@ -573,7 +595,7 @@ void main() {
 
     expect(find.byKey(const Key('crop_card_crop-active')), findsOneWidget);
     expect(find.byKey(const Key('crop_card_crop-planned')), findsOneWidget);
-    expect(find.byKey(const Key('crop_card_crop-history')), findsOneWidget);
+    await revealAndReset(tester, const Key('crop_card_crop-history'));
 
     await tester.tap(find.byKey(const Key('crop_filter_active')));
     await tester.pumpAndSettle();

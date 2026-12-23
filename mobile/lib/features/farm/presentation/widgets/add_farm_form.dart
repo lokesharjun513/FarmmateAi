@@ -743,7 +743,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                   Icon(
                     Icons.home_work_outlined,
                     color: colors.primaryAction,
-                    size: 20,
+                    size: 22,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -753,7 +753,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                           : l10n.t('farmSecondaryNote'),
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12.5,
+                        fontSize: 14,
                         height: 1.4,
                       ),
                     ),
@@ -796,7 +796,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
             title,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 15,
+              fontSize: 17,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -807,7 +807,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
               subtitle,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 12,
+                fontSize: 13.5,
                 height: 1.35,
               ),
             ),
@@ -834,7 +834,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline_rounded, color: colors.critical, size: 20),
+          Icon(Icons.error_outline_rounded, color: colors.critical, size: 22),
 
           const SizedBox(width: 10),
 
@@ -843,7 +843,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
               message,
               style: TextStyle(
                 color: colors.critical,
-                fontSize: 12.5,
+                fontSize: 14,
                 height: 1.4,
                 fontWeight: FontWeight.w600,
               ),
@@ -901,7 +901,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 13.5,
+              fontSize: 15,
               height: 1.45,
             ),
           ),
@@ -943,7 +943,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                             farm.farmName,
                             style: TextStyle(
                               color: colors.textPrimary,
-                              fontSize: 16,
+                              fontSize: 17.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
@@ -954,7 +954,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                               location,
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 12,
+                                fontSize: 13.5,
                               ),
                             ),
                           ],
@@ -970,7 +970,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                   '${_formatNumber(farm.landArea)} ${farm.landUnit}',
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

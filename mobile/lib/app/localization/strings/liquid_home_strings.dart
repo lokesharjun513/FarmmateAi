@@ -3,6 +3,10 @@ const Map<String, Map<String, String>> liquidHomeStrings = {
   'en': {
     'lhTagline': "Let's grow better today.",
     'lhHello': 'Hello,',
+    'lhGoodMorning': 'Good morning',
+    'lhGoodAfternoon': 'Good afternoon',
+    'lhGoodEvening': 'Good evening',
+    'lhGoodNight': 'Good night',
     'lhFarmerFallback': 'Farmer',
     'lhNotifications': 'Notifications',
     'lhUnreadNotifications': '{count} unread notifications',
@@ -24,6 +28,10 @@ const Map<String, Map<String, String>> liquidHomeStrings = {
   'te': {
     'lhTagline': 'ఈరోజు మెరుగ్గా సాగు చేసుకుందాం.',
     'lhHello': 'నమస్కారం,',
+    'lhGoodMorning': 'శుభోదయం',
+    'lhGoodAfternoon': 'శుభ మధ్యాహ్నం',
+    'lhGoodEvening': 'శుభ సాయంత్రం',
+    'lhGoodNight': 'శుభ రాత్రి',
     'lhFarmerFallback': 'రైతు',
     'lhNotifications': 'నోటిఫికేషన్లు',
     'lhUnreadNotifications': '{count} చదవని నోటిఫికేషన్లు',
@@ -45,6 +53,10 @@ const Map<String, Map<String, String>> liquidHomeStrings = {
   'hi': {
     'lhTagline': 'आज और बेहतर उगाएँ।',
     'lhHello': 'नमस्ते,',
+    'lhGoodMorning': 'सुप्रभात',
+    'lhGoodAfternoon': 'शुभ दोपहर',
+    'lhGoodEvening': 'शुभ संध्या',
+    'lhGoodNight': 'शुभ रात्रि',
     'lhFarmerFallback': 'किसान',
     'lhNotifications': 'सूचनाएँ',
     'lhUnreadNotifications': '{count} अपठित सूचनाएँ',

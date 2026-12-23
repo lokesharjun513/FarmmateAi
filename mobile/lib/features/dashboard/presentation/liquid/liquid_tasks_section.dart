@@ -5,6 +5,7 @@ import '../../../../app/theme/dashboard_tokens.dart';
 import '../widgets/dashboard_icons.dart';
 import 'glass_container.dart';
 import 'liquid_view_models.dart';
+import 'press_scale.dart';
 
 /// "Today's Farm Tasks" section.
 ///
@@ -86,24 +87,27 @@ class LiquidTasksSection extends StatelessWidget {
         ),
         if (showStats) ...[
           const SizedBox(height: DashboardMetrics.s3),
-          Row(
-            children: [
-              Expanded(
-                child: _StatPill(
-                  icon: DashboardIconRole.quickTasks,
-                  value: todayCount,
-                  label: l10n.t('ltStatToday'),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _StatPill(
+                    icon: DashboardIconRole.quickTasks,
+                    value: todayCount,
+                    label: l10n.t('ltStatToday'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: DashboardMetrics.s2),
-              Expanded(
-                child: _StatPill(
-                  icon: DashboardIconRole.taskDone,
-                  value: completedCount,
-                  label: l10n.t('ltStatCompleted'),
+                const SizedBox(width: DashboardMetrics.s2),
+                Expanded(
+                  child: _StatPill(
+                    icon: DashboardIconRole.taskDone,
+                    value: completedCount,
+                    label: l10n.t('ltStatCompleted'),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
         if (isOffline && hasLoaded && !hasError) ...[
@@ -149,11 +153,12 @@ class _StatPill extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: tokens.glassFill,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
         border: Border.all(color: tokens.glassBorder, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Row(
             children: [
@@ -236,7 +241,8 @@ class _LoadingCard extends StatelessWidget {
 
     return GlassContainer(
       blurSigma: 0,
-      borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.all(DashboardMetrics.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -329,7 +335,8 @@ class _ErrorCard extends StatelessWidget {
 
     return GlassContainer(
       blurSigma: 0,
-      borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.all(DashboardMetrics.s4),
       child: Column(
         children: [
@@ -381,7 +388,8 @@ class _EmptyCard extends StatelessWidget {
 
     return GlassContainer(
       blurSigma: 0,
-      borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.all(DashboardMetrics.s4),
       child: Row(
         children: [
@@ -435,7 +443,8 @@ class _TaskList extends StatelessWidget {
 
     return GlassContainer(
       blurSigma: 0,
-      borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: EdgeInsets.zero,
       child: Column(
         children: [
@@ -472,80 +481,82 @@ class _TaskTile extends StatelessWidget {
         task.farmName.trim().isNotEmpty ||
         (task.cropName?.trim().isNotEmpty ?? false);
 
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: DashboardGlyph(
-                    task.isCompleted
-                        ? DashboardIconRole.taskDone
-                        : DashboardIconRole.taskDefault,
-                    color: statusColor,
-                    size: 18,
+    return PressScale(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: DashboardGlyph(
+                      task.isCompleted
+                          ? DashboardIconRole.taskDone
+                          : DashboardIconRole.taskDefault,
+                      color: statusColor,
+                      size: 18,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: DashboardMetrics.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title.trim().isEmpty
-                          ? l10n.t('farmActivity')
-                          : task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: DashboardType.cardTitle(tokens.ink),
-                    ),
-                    if (hasMeta) ...[
-                      const SizedBox(height: 5),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          if (task.timeLabel?.trim().isNotEmpty ?? false)
-                            _MetaChip(
-                              icon: Icons.schedule_rounded,
-                              text: task.timeLabel!.trim(),
-                            ),
-                          if (task.farmName.trim().isNotEmpty)
-                            _MetaChip(
-                              icon: Icons.agriculture_rounded,
-                              text: task.farmName.trim(),
-                            ),
-                          if (task.cropName?.trim().isNotEmpty ?? false)
-                            _MetaChip(
-                              icon: Icons.eco_rounded,
-                              text: task.cropName!.trim(),
-                            ),
-                        ],
+                const SizedBox(width: DashboardMetrics.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.title.trim().isEmpty
+                            ? l10n.t('farmActivity')
+                            : task.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: DashboardType.cardTitle(tokens.ink),
+                      ),
+                      if (hasMeta) ...[
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            if (task.timeLabel?.trim().isNotEmpty ?? false)
+                              _MetaChip(
+                                icon: Icons.schedule_rounded,
+                                text: task.timeLabel!.trim(),
+                              ),
+                            if (task.farmName.trim().isNotEmpty)
+                              _MetaChip(
+                                icon: Icons.agriculture_rounded,
+                                text: task.farmName.trim(),
+                              ),
+                            if (task.cropName?.trim().isNotEmpty ?? false)
+                              _MetaChip(
+                                icon: Icons.eco_rounded,
+                                text: task.cropName!.trim(),
+                              ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      _StatusBadge(
+                        label: _statusLabel(context, task.status),
+                        color: statusColor,
                       ),
                     ],
-                    const SizedBox(height: 6),
-                    _StatusBadge(
-                      label: _statusLabel(context, task.status),
-                      color: statusColor,
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              _CompleteButton(task: task, onTap: onTap),
-            ],
+                _CompleteButton(task: task, onTap: onTap),
+              ],
+            ),
           ),
         ),
       ),
@@ -566,7 +577,7 @@ class _MetaChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 12, color: tokens.inkTertiary),
+        Icon(icon, size: 14, color: tokens.inkTertiary),
         const SizedBox(width: 3),
         Flexible(
           child: Text(
@@ -575,7 +586,7 @@ class _MetaChip extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: DashboardType.caption(
               tokens.inkSecondary,
-            ).copyWith(fontSize: 11),
+            ).copyWith(fontSize: 12.5),
           ),
         ),
       ],
@@ -603,7 +614,7 @@ class _StatusBadge extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: color,
-          fontSize: 10.5,
+          fontSize: 12,
           fontWeight: FontWeight.w600,
           height: 1.2,
         ),

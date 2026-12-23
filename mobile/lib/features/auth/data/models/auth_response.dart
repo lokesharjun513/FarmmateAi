@@ -52,11 +52,18 @@ class LoginData {
   final String accessToken;
   final String tokenType;
   final bool verificationRequired;
+
   /// Server-authoritative masked email for OTP delivery display.
   /// Distinguishes the delivery destination from the login identifier.
   final String? maskedEmail;
+
   /// "email" when OTP is sent by email; null when verification is not required.
   final String? deliveryChannel;
+
+  /// Opaque rotating refresh credential. Null when the backend did not
+  /// issue a renewable session (or when verification is required).
+  final String? refreshToken;
+  final int? expiresIn;
 
   LoginData({
     required this.accessToken,
@@ -64,6 +71,8 @@ class LoginData {
     this.verificationRequired = false,
     this.maskedEmail,
     this.deliveryChannel,
+    this.refreshToken,
+    this.expiresIn,
   });
 
   factory LoginData.fromJson(Map<String, dynamic> json) {
@@ -73,6 +82,10 @@ class LoginData {
       verificationRequired: json['verification_required'] == true,
       maskedEmail: _stringOrNull(json['masked_email']),
       deliveryChannel: _stringOrNull(json['delivery_channel']),
+      refreshToken: _stringOrNull(json['refresh_token']),
+      expiresIn: json['expires_in'] is num
+          ? (json['expires_in'] as num).toInt()
+          : null,
     );
   }
 

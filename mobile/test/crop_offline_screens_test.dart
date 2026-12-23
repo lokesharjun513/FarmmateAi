@@ -541,6 +541,13 @@ void main() {
       await tester.tap(find.byKey(const Key('crop_card_crop-1')));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('crop_detail_plan')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
       expect(find.byKey(const Key('crop_detail_plan')), findsOneWidget);
       expect(find.text('Land preparation'), findsNWidgets(2));
       expect(find.text('Plough the field'), findsOneWidget);
@@ -573,6 +580,15 @@ void main() {
       ..failReads = true;
 
     await tester.tap(find.byKey(const Key('crop_detail_refresh_button')));
+    await tester.pumpAndSettle();
+
+    // The saved-plan notice adds height above the plan; reveal it before
+    // asserting that the previously loaded plan is still present.
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('crop_detail_plan')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('crop_detail_plan')), findsOneWidget);

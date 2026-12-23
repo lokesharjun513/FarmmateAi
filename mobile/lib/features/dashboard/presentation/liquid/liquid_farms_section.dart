@@ -4,6 +4,7 @@ import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/dashboard_tokens.dart';
 import 'glass_container.dart';
 import 'liquid_view_models.dart';
+import 'press_scale.dart';
 
 /// Section header used across the Liquid Glass dashboard sections.
 ///
@@ -41,7 +42,7 @@ class LiquidSectionHeader extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               textStyle: const TextStyle(
-                fontSize: 13,
+                fontSize: 14,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -135,7 +136,7 @@ class _CountBadge extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: DashboardType.numeric(
           tokens.paddy,
-          size: 12,
+          size: 13,
           weight: FontWeight.w700,
         ),
       ),
@@ -262,150 +263,155 @@ class _FarmCard extends StatelessWidget {
     final location = farm.location.trim();
     final land = farm.landLabel.trim();
 
-    return GlassContainer(
-      onTap: onTap,
-      padding: const EdgeInsets.all(DashboardMetrics.s4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _IconTile(icon: Icons.agriculture_outlined),
-              const SizedBox(width: DashboardMetrics.s3),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Wrap(
-                      spacing: DashboardMetrics.s1 + 2,
-                      runSpacing: DashboardMetrics.s1,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          farm.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: DashboardType.cardTitle(tokens.ink),
-                        ),
-                        if (farm.isPrimary)
-                          _PrimaryTag(label: l10n.t('lfPrimary')),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.place_outlined,
-                          size: 13,
-                          color: tokens.inkTertiary,
-                        ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            location.isEmpty
-                                ? l10n.t('lfNoLocation')
-                                : location,
-                            maxLines: 1,
+    return PressScale(
+      child: GlassContainer(
+        onTap: onTap,
+        shadows: false,
+        blurSigma: 0,
+        borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
+        padding: const EdgeInsets.all(DashboardMetrics.s4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _IconTile(icon: Icons.agriculture_outlined),
+                const SizedBox(width: DashboardMetrics.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Wrap(
+                        spacing: DashboardMetrics.s1 + 2,
+                        runSpacing: DashboardMetrics.s1,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            farm.name,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: DashboardType.caption(tokens.inkSecondary),
+                            style: DashboardType.cardTitle(tokens.ink),
                           ),
-                        ),
-                      ],
+                          if (farm.isPrimary)
+                            _PrimaryTag(label: l10n.t('lfPrimary')),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.place_outlined,
+                            size: 15,
+                            color: tokens.inkTertiary,
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              location.isEmpty
+                                  ? l10n.t('lfNoLocation')
+                                  : location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: DashboardType.caption(tokens.inkSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: DashboardMetrics.s1),
+                PopupMenuButton<String>(
+                  tooltip: l10n.t('lfFarmMenu'),
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: tokens.inkTertiary,
+                    size: 22,
+                  ),
+                  onSelected: (value) {
+                    switch (value) {
+                      case 'view':
+                        onTap();
+                        break;
+                      case 'edit':
+                        onEdit();
+                        break;
+                      case 'primary':
+                        onSetPrimary();
+                        break;
+                      case 'delete':
+                        onDelete();
+                        break;
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    _menuItem(
+                      context,
+                      value: 'view',
+                      icon: Icons.visibility_outlined,
+                      label: l10n.t('lfViewDetails'),
+                    ),
+                    _menuItem(
+                      context,
+                      value: 'edit',
+                      icon: Icons.edit_outlined,
+                      label: l10n.t('lfEditFarm'),
+                    ),
+                    if (!farm.isPrimary)
+                      _menuItem(
+                        context,
+                        value: 'primary',
+                        icon: Icons.star_outline_rounded,
+                        label: l10n.t('lfSetPrimary'),
+                      ),
+                    const PopupMenuDivider(),
+                    _menuItem(
+                      context,
+                      value: 'delete',
+                      icon: Icons.delete_outline_rounded,
+                      label: l10n.t('lfDeleteFarm'),
+                      color: Theme.of(context).colorScheme.error,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: DashboardMetrics.s1),
-              PopupMenuButton<String>(
-                tooltip: l10n.t('lfFarmMenu'),
-                icon: Icon(
-                  Icons.more_vert_rounded,
-                  color: tokens.inkTertiary,
-                  size: 20,
-                ),
-                onSelected: (value) {
-                  switch (value) {
-                    case 'view':
-                      onTap();
-                      break;
-                    case 'edit':
-                      onEdit();
-                      break;
-                    case 'primary':
-                      onSetPrimary();
-                      break;
-                    case 'delete':
-                      onDelete();
-                      break;
-                  }
-                },
-                itemBuilder: (context) => [
-                  _menuItem(
-                    context,
-                    value: 'view',
-                    icon: Icons.visibility_outlined,
-                    label: l10n.t('lfViewDetails'),
+              ],
+            ),
+            const SizedBox(height: DashboardMetrics.s3),
+            Divider(
+              height: 1,
+              thickness: 0.6,
+              color: tokens.inkTertiary.withValues(alpha: 0.18),
+            ),
+            const SizedBox(height: DashboardMetrics.s3),
+            Row(
+              children: [
+                Expanded(
+                  child: _FarmStat(
+                    value: land.isEmpty ? '—' : land,
+                    label: l10n.t('lfLand'),
                   ),
-                  _menuItem(
-                    context,
-                    value: 'edit',
-                    icon: Icons.edit_outlined,
-                    label: l10n.t('lfEditFarm'),
+                ),
+                const SizedBox(width: DashboardMetrics.s2),
+                Expanded(
+                  child: _FarmStat(
+                    value: '${farm.cropCount}',
+                    label: l10n.t('lfCrops'),
                   ),
-                  if (!farm.isPrimary)
-                    _menuItem(
-                      context,
-                      value: 'primary',
-                      icon: Icons.star_outline_rounded,
-                      label: l10n.t('lfSetPrimary'),
-                    ),
-                  const PopupMenuDivider(),
-                  _menuItem(
-                    context,
-                    value: 'delete',
-                    icon: Icons.delete_outline_rounded,
-                    label: l10n.t('lfDeleteFarm'),
-                    color: Theme.of(context).colorScheme.error,
+                ),
+                const SizedBox(width: DashboardMetrics.s2),
+                Expanded(
+                  child: _FarmStat(
+                    value: '${farm.taskCount}',
+                    label: l10n.t('lfTasks'),
                   ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: DashboardMetrics.s3),
-          Divider(
-            height: 1,
-            thickness: 0.6,
-            color: tokens.inkTertiary.withValues(alpha: 0.18),
-          ),
-          const SizedBox(height: DashboardMetrics.s3),
-          Row(
-            children: [
-              Expanded(
-                child: _FarmStat(
-                  value: land.isEmpty ? '—' : land,
-                  label: l10n.t('lfLand'),
                 ),
-              ),
-              const SizedBox(width: DashboardMetrics.s2),
-              Expanded(
-                child: _FarmStat(
-                  value: '${farm.cropCount}',
-                  label: l10n.t('lfCrops'),
-                ),
-              ),
-              const SizedBox(width: DashboardMetrics.s2),
-              Expanded(
-                child: _FarmStat(
-                  value: '${farm.taskCount}',
-                  label: l10n.t('lfTasks'),
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -424,14 +430,14 @@ class _FarmCard extends StatelessWidget {
       value: value,
       child: Row(
         children: [
-          Icon(icon, size: 18, color: resolved),
+          Icon(icon, size: 20, color: resolved),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: resolved),
+              style: TextStyle(fontSize: 15, color: resolved),
             ),
           ),
         ],
@@ -450,13 +456,13 @@ class _IconTile extends StatelessWidget {
     final tokens = context.dash;
 
     return Container(
-      width: 44,
-      height: 44,
+      width: 46,
+      height: 46,
       decoration: BoxDecoration(
         color: tokens.paddy.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(14),
       ),
-      child: ExcludeSemantics(child: Icon(icon, color: tokens.paddy, size: 22)),
+      child: ExcludeSemantics(child: Icon(icon, color: tokens.paddy, size: 24)),
     );
   }
 }
@@ -479,7 +485,7 @@ class _PrimaryTag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, size: 11, color: tokens.paddy),
+          Icon(Icons.star_rounded, size: 13, color: tokens.paddy),
           const SizedBox(width: 3),
           Flexible(
             child: Text(
@@ -488,7 +494,7 @@ class _PrimaryTag extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: DashboardType.caption(
                 tokens.paddy,
-              ).copyWith(fontSize: 10, fontWeight: FontWeight.w700),
+              ).copyWith(fontSize: 11, fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -517,7 +523,7 @@ class _FarmStat extends StatelessWidget {
           child: Text(
             value,
             maxLines: 1,
-            style: DashboardType.numeric(tokens.ink, size: 15),
+            style: DashboardType.numeric(tokens.ink, size: 17),
           ),
         ),
         const SizedBox(height: 2),
@@ -543,6 +549,9 @@ class _EmptyFarmsCard extends StatelessWidget {
     final l10n = context.l10n;
 
     return GlassContainer(
+      blurSigma: 0,
+      shadows: false,
+      borderRadius: BorderRadius.circular(DashboardMetrics.innerCardRadius),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -558,7 +567,7 @@ class _EmptyFarmsCard extends StatelessWidget {
             l10n.t('lfEmptyFarmTitle'),
             style: DashboardType.cardTitle(
               tokens.ink,
-            ).copyWith(fontSize: 18, letterSpacing: -0.3),
+            ).copyWith(fontSize: 19, letterSpacing: -0.3),
           ),
           const SizedBox(height: DashboardMetrics.s1),
           Text(
@@ -603,11 +612,11 @@ class _PillButton extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 18, color: foreground),
+              Icon(icon, size: 20, color: foreground),
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
@@ -616,7 +625,7 @@ class _PillButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: foreground,
-                    fontSize: 13.5,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

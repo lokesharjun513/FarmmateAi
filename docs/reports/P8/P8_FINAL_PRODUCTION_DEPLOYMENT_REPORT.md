@@ -297,6 +297,13 @@ rate moves. Even the absolute worst case is under **$0.07 (₹6)**.
 **Requested approval:** confirm this cost estimate to proceed with one AI crop
 recommendation and one AI crop planning operation on disposable records.
 
+## 10c. Advisor fix release commit (2026-12-22)
+
+- Reviewed the working tree: 18 approved entries were staged; **28 unrelated concurrent mobile edits** (theme font sizes, auth/layout files, two tests) that appeared in the tree during the session were deliberately **excluded** and left untouched for the owner.
+- Final backend suite: **2,522 passed**; Flutter: **998 passed**; analyzer clean.
+- Commit `c745511` "fix: advisor context states, installed version display and P8 release documentation" (18 files, 871 insertions, 158 deletions) was pushed normally to `main` (`a421f11..c745511`).
+- Render auto-deploy is triggered by the push. The exact deployed commit line is visible only in the Render dashboard/logs (owner).
+
 ## 11. Remaining limitations
 
 - Debug signing only; the APK is a pilot/prerelease artifact.

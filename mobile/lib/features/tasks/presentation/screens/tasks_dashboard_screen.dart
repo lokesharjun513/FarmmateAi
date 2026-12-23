@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/dashboard_tokens.dart';
 import '../../../../app/theme/farmmate_theme.dart';
 import '../../../../shared/widgets/ios/ios_states.dart';
 import '../../../auth/providers/auth_provider.dart';
@@ -66,7 +67,12 @@ class _TasksDashboardScreenState extends State<TasksDashboardScreen> {
         physics: const AlwaysScrollableScrollPhysics(
           parent: BouncingScrollPhysics(),
         ),
-        padding: FarmMateMetrics.screenPadding,
+        padding: FarmMateMetrics.screenPadding.copyWith(
+          bottom: DashboardMetrics.dashboardBottomClearance(
+            safeAreaBottom: MediaQuery.paddingOf(context).bottom,
+            textScale: MediaQuery.textScalerOf(context).scale(1),
+          ),
+        ),
         children: [
           _Header(
             date: today,
@@ -155,7 +161,7 @@ class _Header extends StatelessWidget {
                 context.l10n.t('tasks'),
                 style: TextStyle(
                   color: colors.textPrimary,
-                  fontSize: 32,
+                  fontSize: 30,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.8,
                   height: 1.1,
@@ -167,7 +173,7 @@ class _Header extends StatelessWidget {
                   context.l10n.formatDate(date!),
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 13.5,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -186,12 +192,12 @@ class _Header extends StatelessWidget {
                 customBorder: const CircleBorder(),
                 onTap: onOpenNotifications,
                 child: SizedBox(
-                  width: 42,
-                  height: 42,
+                  width: 48,
+                  height: 48,
                   child: Icon(
                     Icons.notifications_none_rounded,
                     color: colors.textPrimary,
-                    size: 22,
+                    size: 24,
                   ),
                 ),
               ),
@@ -276,7 +282,7 @@ class _CountTile extends StatelessWidget {
     final colors = context.colors;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(16),
@@ -284,13 +290,13 @@ class _CountTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 18),
+          Icon(icon, color: color, size: 22),
           const SizedBox(height: 8),
           Text(
             '$value',
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 22,
+              fontSize: 26,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.5,
               height: 1,
@@ -303,7 +309,7 @@ class _CountTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 11,
+              fontSize: 13,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -391,21 +397,21 @@ class _SyncBanner extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 15, color: color),
+            Icon(icon, size: 18, color: color),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 label,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -418,7 +424,7 @@ class _SyncBanner extends StatelessWidget {
                   l10n.t('review'),
                   style: TextStyle(
                     color: colors.primaryAction,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -431,7 +437,7 @@ class _SyncBanner extends StatelessWidget {
                   l10n.t('retry'),
                   style: TextStyle(
                     color: colors.primaryAction,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -469,7 +475,7 @@ class _EmptyFarms extends StatelessWidget {
         children: [
           Icon(
             Icons.agriculture_outlined,
-            size: 32,
+            size: 36,
             color: colors.textTertiary,
           ),
           const SizedBox(height: 10),
@@ -477,7 +483,7 @@ class _EmptyFarms extends StatelessWidget {
             context.l10n.t('noFarmsYet'),
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 16,
+              fontSize: 18,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -487,7 +493,7 @@ class _EmptyFarms extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12.5,
+              fontSize: 14,
               height: 1.4,
             ),
           ),

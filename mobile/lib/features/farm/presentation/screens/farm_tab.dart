@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/dashboard_tokens.dart';
 import '../../../../app/theme/farmmate_theme.dart';
 import '../../../../shared/widgets/ios/ios_controls.dart';
 import '../../../../shared/widgets/ios/ios_states.dart';
@@ -227,7 +228,10 @@ class _FarmPortfolioView extends StatelessWidget {
               _FarmTabState._horizontalPadding,
               20,
               _FarmTabState._horizontalPadding,
-              30,
+              DashboardMetrics.dashboardBottomClearance(
+                safeAreaBottom: MediaQuery.paddingOf(context).bottom,
+                textScale: MediaQuery.textScalerOf(context).scale(1),
+              ),
             ),
             sliver: SliverMainAxisGroup(
               slivers: [
@@ -356,11 +360,11 @@ class _AddFarmButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         onTap: enabled ? onTap : null,
         child: SizedBox(
-          width: 42,
-          height: 42,
+          width: 48,
+          height: 48,
           child: Icon(
             Icons.add_rounded,
-            size: 22,
+            size: 24,
             color: enabled ? colors.primaryAction : colors.textTertiary,
           ),
         ),
@@ -430,7 +434,7 @@ class _FarmPortfolioSummary extends StatelessWidget {
               notes.join(' '),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 10.5,
+                fontSize: 12.5,
                 height: 1.35,
               ),
             ),
@@ -469,7 +473,7 @@ class _SummaryColumn extends StatelessWidget {
           unit,
           style: TextStyle(
             color: colors.textSecondary,
-            fontSize: 12,
+            fontSize: 14,
             fontWeight: FontWeight.w400,
             height: 1.3,
           ),
@@ -512,7 +516,7 @@ class _FarmListHeading extends StatelessWidget {
           '$count ${count == 1 ? l10n.t('farmUnitOne') : l10n.t('farmUnitMany')}',
           style: TextStyle(
             color: colors.textSecondary,
-            fontSize: 12,
+            fontSize: 13.5,
             fontWeight: FontWeight.w400,
             height: 1.3,
           ),
@@ -601,7 +605,7 @@ class _FarmCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: colors.textPrimary,
-                                    fontSize: 16,
+                                    fontSize: 17.5,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: -0.2,
                                     height: 1.25,
@@ -624,7 +628,7 @@ class _FarmCard extends StatelessWidget {
                                   child: Icon(
                                     Icons.location_on_outlined,
                                     color: colors.textSecondary,
-                                    size: 14,
+                                    size: 16,
                                   ),
                                 ),
                                 const SizedBox(width: 4),
@@ -635,7 +639,7 @@ class _FarmCard extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: colors.textSecondary,
-                                      fontSize: 12,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w400,
                                       height: 1.35,
                                     ),
@@ -650,7 +654,7 @@ class _FarmCard extends StatelessWidget {
                               '${_formatNumber(farm.landArea)} ${_landUnit(context, farm)}',
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 12,
+                                fontSize: 13.5,
                                 fontWeight: FontWeight.w400,
                                 height: 1.35,
                               ),
@@ -667,7 +671,7 @@ class _FarmCard extends StatelessWidget {
                       child: Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: colors.textTertiary,
-                        size: 24,
+                        size: 26,
                       ),
                     ),
                   ],
@@ -720,13 +724,13 @@ class _PrimaryBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, color: colors.primaryAction, size: 10),
+          Icon(Icons.star_rounded, color: colors.primaryAction, size: 12),
           const SizedBox(width: 4),
           Text(
             context.l10n.t('farmPrimary'),
             style: TextStyle(
               color: colors.primaryAction,
-              fontSize: 10,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -799,13 +803,13 @@ class _FarmDetailsContent extends StatelessWidget {
           child: TextButton.icon(
             key: Key('farm_edit_${farm.id}'),
             onPressed: onUpdateLocation,
-            icon: const Icon(Icons.edit_outlined, size: 17),
+            icon: const Icon(Icons.edit_outlined, size: 19),
             label: Text(l10n.t('farmEdit')),
             style: TextButton.styleFrom(
               foregroundColor: colors.textSecondary,
-              minimumSize: const Size(0, 44),
+              minimumSize: const Size(0, 48),
               textStyle: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -820,14 +824,14 @@ class _FarmDetailsContent extends StatelessWidget {
               onPressed: isSettingPrimary ? null : onSetPrimary,
               icon: isSettingPrimary
                   ? SizedBox(
-                      width: 15,
-                      height: 15,
+                      width: 17,
+                      height: 17,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         color: colors.primaryAction,
                       ),
                     )
-                  : const Icon(Icons.star_outline_rounded, size: 18),
+                  : const Icon(Icons.star_outline_rounded, size: 20),
               label: Text(
                 isSettingPrimary
                     ? l10n.t('farmSettingPrimary')
@@ -835,13 +839,13 @@ class _FarmDetailsContent extends StatelessWidget {
               ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.primaryAction,
-                minimumSize: const Size(0, 44),
+                minimumSize: const Size(0, 48),
                 side: BorderSide(color: colors.separator),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(13),
                 ),
                 textStyle: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -939,13 +943,13 @@ class _DetailCell extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 28,
-            height: 28,
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               color: colors.fillSubtle,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, color: colors.textSecondary, size: 14),
+            child: Icon(icon, color: colors.textSecondary, size: 17),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -956,7 +960,7 @@ class _DetailCell extends StatelessWidget {
                   label,
                   style: TextStyle(
                     color: colors.textTertiary,
-                    fontSize: 11,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w400,
                     height: 1.3,
                   ),
@@ -966,7 +970,7 @@ class _DetailCell extends StatelessWidget {
                   value,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 14,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w500,
                     height: 1.35,
                   ),
@@ -1003,14 +1007,14 @@ class _FarmStaleBanner extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 18),
+          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 20),
           const SizedBox(width: 9),
           Expanded(
             child: Text(
               l10n.t('farmStaleBanner'),
               style: TextStyle(
                 color: colors.textPrimary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.35,
                 fontWeight: FontWeight.w500,
               ),
@@ -1040,7 +1044,7 @@ class _FarmStaleBanner extends StatelessWidget {
               child: Text(
                 l10n.t('retry'),
                 style: const TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1072,7 +1076,7 @@ class _FarmFooter extends StatelessWidget {
         context.l10n.t('farmLastUpdated', {'time': time}),
         style: TextStyle(
           color: colors.textTertiary,
-          fontSize: 11,
+          fontSize: 12.5,
           fontWeight: FontWeight.w500,
           letterSpacing: 0.2,
         ),
@@ -1171,7 +1175,7 @@ class _FarmErrorView extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: colors.textPrimary,
-            fontSize: 18,
+            fontSize: 20,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.2,
           ),
@@ -1182,7 +1186,7 @@ class _FarmErrorView extends StatelessWidget {
           textAlign: TextAlign.center,
           style: TextStyle(
             color: colors.textSecondary,
-            fontSize: 12.5,
+            fontSize: 14,
             height: 1.45,
           ),
         ),

@@ -440,7 +440,7 @@ class _HeaderCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12.5,
+                        fontSize: 14,
                         height: 1.35,
                       ),
                     ),
@@ -462,7 +462,7 @@ class _HeaderCard extends StatelessWidget {
                     style: TextStyle(
                       color: colors.primaryAction,
                       fontWeight: FontWeight.w700,
-                      fontSize: 11.5,
+                      fontSize: 13,
                     ),
                   ),
                 ),
@@ -717,7 +717,7 @@ class _WeatherSection extends StatelessWidget {
                   weather.weatherCondition,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 16,
+                    fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -726,7 +726,7 @@ class _WeatherSection extends StatelessWidget {
                   weather.location,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13.5),
                 ),
               ],
             ),
@@ -911,7 +911,7 @@ class _CropTile extends StatelessWidget {
                         crop.cropName,
                         style: TextStyle(
                           color: colors.textPrimary,
-                          fontSize: 13.5,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -920,7 +920,7 @@ class _CropTile extends StatelessWidget {
                         '${crop.season.label} ${crop.year} · ${crop.landArea} ${crop.landUnit}',
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 12,
+                          fontSize: 13.5,
                         ),
                       ),
                     ],
@@ -931,7 +931,7 @@ class _CropTile extends StatelessWidget {
                   const SizedBox(width: 6),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 19,
+                    size: 22,
                     color: colors.textTertiary,
                   ),
                 ],
@@ -974,7 +974,7 @@ class _StatusChip extends StatelessWidget {
         label,
         style: TextStyle(
           color: color,
-          fontSize: 11.5,
+          fontSize: 13,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -1135,14 +1135,14 @@ class _ActivityTile extends StatelessWidget {
                   activity.title,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 13.5,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   context.l10n.formatDate(activity.scheduledDate),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13.5),
                 ),
               ],
             ),

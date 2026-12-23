@@ -1249,7 +1249,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                   _satellite
                       ? 'Imagery © Esri — Map data © OpenStreetMap contributors'
                       : '© OpenStreetMap contributors',
-                  style: TextStyle(color: colors.textSecondary, fontSize: 10),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 11),
                 ),
               ),
             ),
@@ -1356,7 +1356,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                   context.l10n.t('farmLocationPermissionBody'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),
@@ -1391,7 +1391,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                   context.l10n.t('farmLocationFailed'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),
@@ -1426,7 +1426,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                   context.l10n.t('farmAddressFailed'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),
@@ -1472,7 +1472,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                       : l10n.t('farmVillageConflictGeneric'),
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 12.5,
+                    fontSize: 14,
                     height: 1.35,
                   ),
                 ),
@@ -1527,7 +1527,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                       Icon(
                         Icons.place_outlined,
                         color: colors.primaryAction,
-                        size: 17,
+                        size: 19,
                       ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -1536,7 +1536,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                         '${_selection.longitude.toStringAsFixed(5)}',
                         style: TextStyle(
                           color: colors.textSecondary,
-                          fontSize: 12.5,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1548,7 +1548,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: colors.textTertiary,
-                          fontSize: 10.5,
+                          fontSize: 12,
                         ),
                       ),
                     ),
@@ -1626,7 +1626,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                         Icon(
                           Icons.info_outline_rounded,
                           color: colors.warning,
-                          size: 17,
+                          size: 19,
                         ),
                         const SizedBox(width: 7),
                         Expanded(
@@ -1634,7 +1634,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                             _pinLookupError!,
                             style: TextStyle(
                               color: colors.textPrimary,
-                              fontSize: 11.5,
+                              fontSize: 13,
                               height: 1.35,
                             ),
                           ),
@@ -1737,7 +1737,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                         Icon(
                           Icons.edit_location_alt_outlined,
                           color: colors.warning,
-                          size: 17,
+                          size: 19,
                         ),
                         const SizedBox(width: 7),
                         Expanded(
@@ -1745,7 +1745,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
                             l10n.t('farmMissingAddressParts'),
                             style: TextStyle(
                               color: colors.textPrimary,
-                              fontSize: 11.5,
+                              fontSize: 13,
                               height: 1.35,
                             ),
                           ),
@@ -1791,7 +1791,7 @@ class _FarmLocationPickerState extends State<FarmLocationPicker> {
             message,
             style: TextStyle(
               color: context.colors.textSecondary,
-              fontSize: 12,
+              fontSize: 13.5,
               fontWeight: FontWeight.w600,
             ),
           ),

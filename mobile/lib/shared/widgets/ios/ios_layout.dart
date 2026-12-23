@@ -70,7 +70,7 @@ class IOSPage extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: colors.textPrimary,
-                              fontSize: 19,
+                              fontSize: 20,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.3,
                             ),
@@ -82,7 +82,7 @@ class IOSPage extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 11.5,
+                                fontSize: 13,
                               ),
                             ),
                         ],
@@ -106,7 +106,7 @@ class IOSPage extends StatelessWidget {
                             title,
                             style: TextStyle(
                               color: colors.textPrimary,
-                              fontSize: 32,
+                              fontSize: 30,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -0.8,
                               height: 1.1,
@@ -118,7 +118,7 @@ class IOSPage extends StatelessWidget {
                               subtitle!,
                               style: TextStyle(
                                 color: colors.textSecondary,
-                                fontSize: 13.5,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -169,7 +169,7 @@ class IOSGroupedSection extends StatelessWidget {
                 title!.toUpperCase(),
                 style: TextStyle(
                   color: colors.textTertiary,
-                  fontSize: 10.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.6,
                 ),
@@ -203,7 +203,7 @@ class IOSGroupedSection extends StatelessWidget {
                 footer!,
                 style: TextStyle(
                   color: colors.textTertiary,
-                  fontSize: 11,
+                  fontSize: 12.5,
                   height: 1.35,
                 ),
               ),
@@ -246,22 +246,22 @@ class IOSSettingsRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
             if (icon != null) ...[
               Container(
-                width: 30,
-                height: 30,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   color: (iconColor ?? colors.primaryAction).withValues(
                     alpha: 0.12,
                   ),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
                   icon,
-                  size: 17,
+                  size: 20,
                   color: iconColor ?? colors.primaryAction,
                 ),
               ),
@@ -275,7 +275,7 @@ class IOSSettingsRow extends StatelessWidget {
                     title,
                     style: TextStyle(
                       color: foreground,
-                      fontSize: 14,
+                      fontSize: 16,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -287,7 +287,7 @@ class IOSSettingsRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 11,
+                        fontSize: 13,
                       ),
                     ),
                   ],
@@ -298,7 +298,7 @@ class IOSSettingsRow extends StatelessWidget {
             if (trailing == null && showChevron)
               Icon(
                 Icons.chevron_right_rounded,
-                size: 20,
+                size: 22,
                 color: colors.textTertiary,
               ),
           ],
@@ -339,7 +339,7 @@ class IOSSwitchRow extends StatelessWidget {
                   title,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 14,
+                    fontSize: 16,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -349,7 +349,7 @@ class IOSSwitchRow extends StatelessWidget {
                     subtitle!,
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11,
+                      fontSize: 13,
                       height: 1.35,
                     ),
                   ),
@@ -407,7 +407,7 @@ class IOSCard extends StatelessWidget {
                         title!,
                         style: TextStyle(
                           color: colors.textPrimary,
-                          fontSize: 16,
+                          fontSize: 17,
                           fontWeight: FontWeight.w600,
                           letterSpacing: -0.2,
                         ),
@@ -418,7 +418,7 @@ class IOSCard extends StatelessWidget {
                           subtitle!,
                           style: TextStyle(
                             color: colors.textSecondary,
-                            fontSize: 11.5,
+                            fontSize: 13,
                           ),
                         ),
                       ],

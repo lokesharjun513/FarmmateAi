@@ -78,7 +78,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                       l10n.t('notifications'),
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 20,
+                        fontSize: 22,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
                       ),
@@ -94,7 +94,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                       provider.isMarkingAll
                           ? l10n.t('marking')
                           : l10n.t('markAllRead'),
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(fontSize: 14),
                     ),
                   ),
                 ],
@@ -114,7 +114,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                     children: [
                       Icon(
                         Icons.sync_problem_rounded,
-                        size: 16,
+                        size: 18,
                         color: colors.orange,
                       ),
                       const SizedBox(width: 8),
@@ -123,7 +123,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
                           l10n.t('unableRefresh'),
                           style: TextStyle(
                             color: colors.textPrimary,
-                            fontSize: 12,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -207,12 +207,12 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           const SizedBox(height: 60),
-          Icon(Icons.cloud_off_rounded, size: 32, color: colors.critical),
+          Icon(Icons.cloud_off_rounded, size: 36, color: colors.critical),
           const SizedBox(height: 10),
           Text(
             provider.error!,
             textAlign: TextAlign.center,
-            style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 14),
           Center(
@@ -234,7 +234,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
             provider.filter == NotificationFilter.unread
                 ? Icons.mark_email_read_outlined
                 : Icons.notifications_none_rounded,
-            size: 36,
+            size: 40,
             color: colors.textTertiary,
           ),
           const SizedBox(height: 10),
@@ -245,7 +245,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 15,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -255,7 +255,7 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12,
+              fontSize: 14,
               height: 1.4,
             ),
           ),
@@ -380,13 +380,13 @@ class _NotificationRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: color.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 18, color: color),
+              child: Icon(icon, size: 21, color: color),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -402,7 +402,7 @@ class _NotificationRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: colors.textPrimary,
-                            fontSize: 13.5,
+                            fontSize: 15.5,
                             fontWeight: notification.isRead
                                 ? FontWeight.w500
                                 : FontWeight.w700,
@@ -427,7 +427,7 @@ class _NotificationRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       height: 1.4,
                     ),
                   ),
@@ -438,7 +438,7 @@ class _NotificationRow extends StatelessWidget {
                       '${time.minute.toString().padLeft(2, '0')}',
                       style: TextStyle(
                         color: colors.textTertiary,
-                        fontSize: 10,
+                        fontSize: 12,
                       ),
                     ),
                   ],

@@ -1,11 +1,8 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
-import '../../../../app/theme/dashboard_tokens.dart';
 import '../../../../app/theme/farmmate_theme.dart';
 import '../../../ask_fm/ask_fm_screen.dart';
 import '../../../auth/providers/auth_provider.dart';
@@ -30,6 +27,7 @@ import '../../../weather/providers/weather_provider.dart';
 
 import '../../data/repositories/dashboard_repository.dart';
 import '../../providers/dashboard_provider.dart';
+import '../liquid/notched_nav_bar.dart';
 import '../widgets/dashboard_icons.dart';
 import 'home_tab.dart';
 
@@ -83,7 +81,7 @@ class MainShellScreen extends StatelessWidget {
   /// shell remains self-contained.
   final bool useExistingProviders;
 
-  /// Tab shown on first build (0 home, 1 farms, 2 crops, 3 tasks, 4 AI).
+  /// Tab shown on first build (0 home, 1 farms, 2 Ask AI, 3 crops, 4 tasks).
   final int initialTabIndex;
 
   @override
@@ -211,13 +209,21 @@ class _MainShellContent extends StatefulWidget {
 
 class _MainShellContentState extends State<_MainShellContent>
     with WidgetsBindingObserver {
+  // Tab indices are shared by the navigation dock and the offstage screen
+  // list, so they are named once instead of repeating magic numbers.
+  static const int _homeTab = 0;
+  static const int _farmsTab = 1;
+  static const int _askAiTab = 2;
+  static const int _cropsTab = 3;
+  static const int _tasksTab = 4;
+
   int _currentIndex = 0;
   final _visited = <int>{0};
 
   late final List<Widget> _screens;
   TaskProvider? _tasks;
   ({String farmId, String cropId})? _cropTaskDestination;
-  int _cropTaskOriginTab = 2;
+  int _cropTaskOriginTab = _cropsTab;
 
   @override
   void didChangeDependencies() {
@@ -236,11 +242,11 @@ class _MainShellContentState extends State<_MainShellContent>
     Navigator.of(context).popUntil((route) => route == shellRoute);
     setState(() {
       _cropTaskDestination = destination;
-      _cropTaskOriginTab = _currentIndex == 3
+      _cropTaskOriginTab = _currentIndex == _tasksTab
           ? _cropTaskOriginTab
           : _currentIndex;
-      _visited.add(3);
-      _currentIndex = 3;
+      _visited.add(_tasksTab);
+      _currentIndex = _tasksTab;
     });
   }
 
@@ -279,16 +285,16 @@ class _MainShellContentState extends State<_MainShellContent>
         onOpenProfile: _openProfile,
         onOpenNotifications: _openNotifications,
         onFarmCreated: _refreshFarmList,
-        onOpenFarms: () => _selectTab(1),
-        onOpenTasks: () => _selectTab(3),
+        onOpenFarms: () => _selectTab(_farmsTab),
+        onOpenTasks: () => _selectTab(_tasksTab),
       ),
       FarmTab(
         onFarmCreated: _handleFarmCreated,
         onPrimaryChanged: _handleFarmCreated,
       ),
+      AskFMScreen(embedded: true, farmRepository: widget.farmRepository),
       const CropsTab(),
       TasksDashboardScreen(onOpenNotifications: _openNotifications),
-      AskFMScreen(embedded: true, farmRepository: widget.farmRepository),
     ];
 
     if (widget.loadProvidersOnOpen) {
@@ -383,6 +389,12 @@ class _MainShellContentState extends State<_MainShellContent>
       labelKey: 'navFarms',
     ),
     _NavigationItem(
+      id: 'ask_ai',
+      icon: DashboardIconRole.navAskAiOutlined,
+      activeIcon: DashboardIconRole.navAskAiFilled,
+      labelKey: 'navAskAi',
+    ),
+    _NavigationItem(
       id: 'crops',
       icon: DashboardIconRole.navCropsOutlined,
       activeIcon: DashboardIconRole.navCropsFilled,
@@ -394,18 +406,12 @@ class _MainShellContentState extends State<_MainShellContent>
       activeIcon: DashboardIconRole.navTasksFilled,
       labelKey: 'navTasks',
     ),
-    _NavigationItem(
-      id: 'ask_ai',
-      icon: DashboardIconRole.navAskAiOutlined,
-      activeIcon: DashboardIconRole.navAskAiFilled,
-      labelKey: 'navAskAi',
-    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: _currentIndex == 0,
+      canPop: _currentIndex == _homeTab,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
           return;
@@ -413,13 +419,17 @@ class _MainShellContentState extends State<_MainShellContent>
 
         // Android back from a secondary tab returns to Home instead of
         // closing the app.
-        if (_currentIndex == 3 && _cropTaskDestination != null) {
+        if (_currentIndex == _tasksTab && _cropTaskDestination != null) {
           _closeCropTasks();
         } else {
-          _selectTab(0);
+          _selectTab(_homeTab);
         }
       },
       child: Scaffold(
+        // The body paints behind the floating navigation pill so each tab's
+        // background (e.g. the dashboard gradient) continues underneath it.
+        // The navigation bar itself is fully transparent except for the pill.
+        extendBody: true,
         backgroundColor: context.colors.systemBackground,
         body: SafeArea(
           bottom: false,
@@ -439,7 +449,7 @@ class _MainShellContentState extends State<_MainShellContent>
                       child: TickerMode(
                         enabled: i == _currentIndex,
                         child: _visited.contains(i)
-                            ? i == 3 && _cropTaskDestination != null
+                            ? i == _tasksTab && _cropTaskDestination != null
                                   ? FarmTasksScreen(
                                       key: ValueKey(_cropTaskDestination),
                                       farmId: _cropTaskDestination!.farmId,
@@ -457,7 +467,11 @@ class _MainShellContentState extends State<_MainShellContent>
             ),
           ),
         ),
-        bottomNavigationBar: _buildBottomNavigationBar(),
+        // The keyboard already occupies the bottom of the screen; keeping the
+        // floating pill visible would stack it on top of the keyboard.
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : _buildBottomNavigationBar(),
       ),
     );
   }
@@ -467,157 +481,21 @@ class _MainShellContentState extends State<_MainShellContent>
   // ==========================================================
 
   Widget _buildBottomNavigationBar() {
-    final tokens = context.dash;
+    final l10n = context.l10n;
 
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(
-        DashboardMetrics.navSideMargin,
-        0,
-        DashboardMetrics.navSideMargin,
-        DashboardMetrics.navBottomOffset,
-      ),
-      // heightFactor/widthFactor = 1 shrink-wrap the bar to its content.
-      // A plain Center here would expand to fill the whole bottom-nav
-      // slot, collapsing the Scaffold body to 0 height.
-      child: Center(
-        heightFactor: 1,
-        widthFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: RepaintBoundary(
-            child: Container(
-              height: DashboardMetrics.navHeight,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(
-                  DashboardMetrics.dockRadius,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: tokens.contactShadow,
-                    blurRadius: 2,
-                    offset: const Offset(0, 1),
-                  ),
-                  BoxShadow(
-                    color: tokens.ambientShadow,
-                    blurRadius: 30,
-                    spreadRadius: -16,
-                    offset: const Offset(0, 16),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(
-                  DashboardMetrics.dockRadius,
-                ),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: tokens.glassFill,
-                      borderRadius: BorderRadius.circular(
-                        DashboardMetrics.dockRadius,
-                      ),
-                      border: Border.all(color: tokens.glassBorder, width: 0.5),
-                    ),
-                    child: Row(
-                      children: List.generate(_navigationItems.length, (index) {
-                        final item = _navigationItems[index];
-
-                        return Expanded(
-                          child: _buildNavigationItem(
-                            item: item,
-                            selected: _currentIndex == index,
-                            onTap: () {
-                              _selectTab(index);
-                            },
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+    return NotchedNavBar(
+      selectedIndex: _currentIndex,
+      onSelected: _selectTab,
+      centerIndex: _askAiTab,
+      items: [
+        for (final item in _navigationItems)
+          NotchedNavItem(
+            id: item.id,
+            label: l10n.t(item.labelKey),
+            icon: item.icon,
+            activeIcon: item.activeIcon,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNavigationItem({
-    required _NavigationItem item,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    final tokens = context.dash;
-    final label = context.l10n.t(item.labelKey);
-
-    final active = tokens.paddy;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: ExcludeSemantics(
-        child: InkWell(
-          key: Key('bottom_nav_${item.id}'),
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
-          child: Center(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: selected
-                    ? active.withValues(alpha: tokens.isDark ? 0.22 : 0.14)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(
-                  DashboardMetrics.pillRadius,
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    transitionBuilder:
-                        (Widget child, Animation<double> animation) {
-                          return ScaleTransition(
-                            scale: animation,
-                            child: FadeTransition(
-                              opacity: animation,
-                              child: child,
-                            ),
-                          );
-                        },
-                    child: DashboardGlyph(
-                      selected ? item.activeIcon : item.icon,
-                      key: ValueKey(selected),
-                      size: 22,
-                      color: selected ? active : tokens.inkTertiary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 180),
-                    style: TextStyle(
-                      color: selected ? active : tokens.inkSecondary,
-                      fontSize: 10,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(label, maxLines: 1, softWrap: false),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

@@ -129,7 +129,7 @@ class IOSBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
           ],
           Flexible(
@@ -139,7 +139,7 @@ class IOSBadge extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: color,
-                fontSize: 10.5,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -173,20 +173,20 @@ class IOSSearchField extends StatelessWidget {
       controller: controller,
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
-      style: TextStyle(color: colors.textPrimary, fontSize: 15),
+      style: TextStyle(color: colors.textPrimary, fontSize: 16),
       decoration: InputDecoration(
         hintText: hint,
         prefixIcon: Icon(
           Icons.search_rounded,
           color: colors.textTertiary,
-          size: 20,
+          size: 22,
         ),
         suffixIcon: controller.text.isEmpty
             ? null
             : IconButton(
                 icon: Icon(
                   Icons.cancel_rounded,
-                  size: 17,
+                  size: 19,
                   color: colors.textTertiary,
                 ),
                 onPressed: () {
@@ -198,7 +198,7 @@ class IOSSearchField extends StatelessWidget {
         filled: true,
         fillColor: colors.fillSubtle,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,

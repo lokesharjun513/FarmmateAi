@@ -466,9 +466,23 @@ Future<void> scrollTo(WidgetTester tester, Finder finder) async {
   // lazily built sliver children materialize, then reveal the target.
   final position = tester.state<ScrollableState>(outer).position;
 
-  for (var i = 0; i < 60 && finder.evaluate().isEmpty; i++) {
-    position.jumpTo((position.pixels + 400).clamp(0, position.maxScrollExtent));
+  Future<bool> scanForward() async {
+    for (var i = 0; i < 60 && finder.evaluate().isEmpty; i++) {
+      if (position.pixels >= position.maxScrollExtent) break;
+      position.jumpTo(
+        (position.pixels + 400).clamp(0, position.maxScrollExtent),
+      );
+      await tester.pump();
+    }
+    return finder.evaluate().isNotEmpty;
+  }
+
+  if (!await scanForward()) {
+    // The target may sit above the current offset (a previous scroll went
+    // past it). Re-scan from the top instead of failing.
+    position.jumpTo(0);
     await tester.pump();
+    await scanForward();
   }
 
   await tester.ensureVisible(finder);
@@ -572,8 +586,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // The greeting renders as two lines: "Hello," then the first name.
-    expect(find.textContaining('Hello,'), findsOneWidget);
+    // The greeting follows the device clock ("Good morning", etc.) and sits
+    // above the farmer's name.
+    expect(
+      find.textContaining(RegExp('Good (morning|afternoon|evening|night)')),
+      findsOneWidget,
+    );
     expect(find.text('North Field'), findsWidgets);
     // The farm card shows a short readable address (village + district).
     expect(find.text('Ramapuram, Nellore'), findsOneWidget);
@@ -908,8 +926,11 @@ void main() {
 
     expect(find.text('FarmMate AI'), findsOneWidget);
     expect(find.text("Let's grow better today."), findsOneWidget);
-    // The greeting renders as two lines: "Hello," then the first name.
-    expect(find.textContaining('Hello,'), findsOneWidget);
+    // The greeting follows the device clock ("Good morning", etc.).
+    expect(
+      find.textContaining(RegExp('Good (morning|afternoon|evening|night)')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('My Farms section lists farms and opens farm details', (
@@ -1582,7 +1603,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('home_weather_details')));
+      await tester.tap(find.byKey(const Key('home_weather_card')));
       await tester.pumpAndSettle();
 
       expect(find.text('Weather Details'), findsOneWidget);
@@ -1621,7 +1642,7 @@ void main() {
     // The device context is selected on the card before opening details.
     expect(find.text('Current Location'), findsWidgets);
 
-    await tester.tap(find.byKey(const Key('home_weather_details')));
+    await tester.tap(find.byKey(const Key('home_weather_card')));
     await tester.pumpAndSettle();
 
     expect(find.text('Weather Details'), findsOneWidget);
@@ -1655,7 +1676,7 @@ void main() {
 
     // Details open from the active farm card; the device card has no GPS
     // in this harness.
-    await tester.tap(find.byKey(const Key('home_weather_details')));
+    await tester.tap(find.byKey(const Key('home_weather_card')));
     await tester.pumpAndSettle();
 
     expect(find.text('31°'), findsWidgets);

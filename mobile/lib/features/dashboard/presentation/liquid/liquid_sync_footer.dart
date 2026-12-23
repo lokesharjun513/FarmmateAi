@@ -86,7 +86,7 @@ class LiquidSyncFooter extends StatelessWidget {
               child: Text(
                 l10n.t('lhRetry'),
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
               ),

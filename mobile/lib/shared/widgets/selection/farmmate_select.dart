@@ -249,7 +249,7 @@ class _OptionRow<T> extends StatelessWidget {
                   option.description!,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 11),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
                 ),
             ],
           ),
@@ -581,7 +581,7 @@ class _SearchableSelectionSheetState<T>
                   option.description!,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 11.5),
+                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
                 ),
           trailing: isSelected || isConfirmed
               ? Icon(Icons.check_rounded, color: colors.primaryAction, size: 20)

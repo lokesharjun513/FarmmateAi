@@ -540,7 +540,7 @@ class _Header extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.textPrimary,
-                    fontSize: 19,
+                    fontSize: 21,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.3,
                   ),
@@ -552,7 +552,7 @@ class _Header extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 11.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -614,7 +614,7 @@ class _CropFilter extends StatelessWidget {
           showCheckmark: false,
           labelStyle: TextStyle(
             color: isSelected ? colors.onAccent : colors.textSecondary,
-            fontSize: 12,
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),
           selectedColor: colors.primaryAction,
@@ -764,7 +764,7 @@ class _MonthGrid extends StatelessWidget {
             day,
             style: TextStyle(
               color: colors.textTertiary,
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -817,7 +817,7 @@ class _MonthGrid extends StatelessWidget {
                     '$day',
                     style: TextStyle(
                       color: isToday ? colors.green : colors.textPrimary,
-                      fontSize: 12.5,
+                      fontSize: 13.5,
                       fontWeight: isToday || isSelected
                           ? FontWeight.w700
                           : FontWeight.w500,
@@ -825,7 +825,7 @@ class _MonthGrid extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   if (marker != null)
-                    Icon(marker.icon, size: 8, color: marker.color)
+                    Icon(marker.icon, size: 10, color: marker.color)
                   else
                     const SizedBox(height: 8),
                 ],
@@ -930,7 +930,7 @@ class _QuietNote extends StatelessWidget {
         text,
         style: TextStyle(
           color: colors.textSecondary,
-          fontSize: 12,
+          fontSize: 13.5,
           height: 1.4,
         ),
       ),
@@ -956,14 +956,14 @@ class _EmptyBlock extends StatelessWidget {
           Icon(
             Icons.event_available_rounded,
             color: colors.textTertiary,
-            size: 30,
+            size: 34,
           ),
           const SizedBox(height: 10),
           Text(
             context.l10n.t('noActivitiesPlanned'),
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 15,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -973,7 +973,7 @@ class _EmptyBlock extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
@@ -1001,12 +1001,12 @@ class _ErrorBlock extends StatelessWidget {
       ),
       child: Column(
         children: [
-          Icon(Icons.cloud_off_rounded, color: colors.critical, size: 28),
+          Icon(Icons.cloud_off_rounded, color: colors.critical, size: 32),
           const SizedBox(height: 8),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: TextStyle(color: colors.textSecondary, fontSize: 12.5),
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 12),
           OutlinedButton(
@@ -1096,7 +1096,7 @@ class _PendingStrip extends StatelessWidget {
         children: [
           Icon(
             isConflict ? Icons.compare_arrows_rounded : Icons.schedule_rounded,
-            size: 15,
+            size: 18,
             color: color,
           ),
           const SizedBox(width: 8),
@@ -1105,7 +1105,7 @@ class _PendingStrip extends StatelessWidget {
               label,
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11.5,
+                fontSize: 13,
                 height: 1.35,
               ),
             ),
@@ -1145,14 +1145,14 @@ class _TimezoneWarning extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.location_off_rounded, size: 15, color: colors.orange),
+          Icon(Icons.location_off_rounded, size: 18, color: colors.orange),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               context.l10n.t('farmLocationUnresolved'),
               style: TextStyle(
                 color: colors.textSecondary,
-                fontSize: 11,
+                fontSize: 12.5,
                 height: 1.35,
               ),
             ),

@@ -182,7 +182,7 @@ class _AddCropScreenState extends State<AddCropScreen> {
                 context.l10n.t('addCropSubtitle'),
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11.5,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -306,7 +306,7 @@ class _FarmSelectionSection extends StatelessWidget {
                         : l10n.t('addCropFarmCount', {'count': farms.length}),
                     style: TextStyle(
                       color: colors.primaryAction,
-                      fontSize: 11,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -348,7 +348,7 @@ class _FarmSelectionSection extends StatelessWidget {
                   child: Icon(
                     Icons.location_on_rounded,
                     color: colors.primaryAction,
-                    size: 17,
+                    size: 19,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -357,7 +357,7 @@ class _FarmSelectionSection extends StatelessWidget {
                     _fullAddress(context, farm),
                     style: TextStyle(
                       color: colors.textSecondary,
-                      fontSize: 12.5,
+                      fontSize: 14,
                       height: 1.45,
                     ),
                   ),
@@ -466,7 +466,7 @@ class _FarmCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textPrimary,
-                        fontSize: 15,
+                        fontSize: 16.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -477,7 +477,7 @@ class _FarmCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: colors.textSecondary,
-                        fontSize: 12,
+                        fontSize: 13.5,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -583,18 +583,18 @@ class _MetaPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: colors.primaryAction, size: 13),
+          Icon(icon, color: colors.primaryAction, size: 15),
           const SizedBox(width: 5),
           Flexible(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
+              constraints: const BoxConstraints(maxWidth: 150),
               child: Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: colors.textSecondary,
-                  fontSize: 11,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -646,7 +646,7 @@ class _FarmsError extends StatelessWidget {
               Icon(
                 Icons.warning_amber_rounded,
                 color: colors.warning,
-                size: 19,
+                size: 21,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -654,7 +654,7 @@ class _FarmsError extends StatelessWidget {
                   message,
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 12,
+                    fontSize: 13.5,
                     height: 1.4,
                   ),
                 ),
@@ -708,7 +708,7 @@ class _NoFarmsState extends StatelessWidget {
             l10n.t('addCropAddFarmFirst'),
             style: TextStyle(
               color: colors.textPrimary,
-              fontSize: 14,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -718,18 +718,18 @@ class _NoFarmsState extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(
               color: colors.textSecondary,
-              fontSize: 12,
+              fontSize: 13.5,
               height: 1.4,
             ),
           ),
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            height: 46,
+            height: 48,
             child: OutlinedButton.icon(
               key: const Key('add_crop_add_farm_button'),
               onPressed: onAddFarm,
-              icon: const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 20),
               label: Text(l10n.t('addCropAddFarm')),
             ),
           ),
@@ -824,7 +824,7 @@ class _SowingDateSection extends StatelessWidget {
               Icon(
                 Icons.info_outline_rounded,
                 color: colors.textSecondary,
-                size: 16,
+                size: 18,
               ),
               const SizedBox(width: 7),
               Expanded(
@@ -832,7 +832,7 @@ class _SowingDateSection extends StatelessWidget {
                   l10n.t('addCropSowingDateHint'),
                   style: TextStyle(
                     color: colors.textSecondary,
-                    fontSize: 11.5,
+                    fontSize: 13,
                     height: 1.4,
                   ),
                 ),
