@@ -48,7 +48,7 @@ class LiquidHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            const _BrandTile(),
+            const FarmMateBrandTile(),
             const SizedBox(width: DashboardMetrics.s3),
             Expanded(
               child: Column(
@@ -228,8 +228,8 @@ class _LiquidGreetingState extends State<LiquidGreeting>
   }
 }
 
-class _BrandTile extends StatelessWidget {
-  const _BrandTile();
+class FarmMateBrandTile extends StatelessWidget {
+  const FarmMateBrandTile({super.key});
 
   @override
   Widget build(BuildContext context) {

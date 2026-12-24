@@ -394,10 +394,11 @@ This is the most comprehensive functional documentation of the FarmMate AI proje
   9. Message stored in `ask_fm_messages` table
   10. Response returned with AI answer
 - **UI Pages**: AskFMScreen
+- **Mobile**: `mobile/lib/features/ask_fm/` provides FarmMate Intelligence, suggestions, Markdown, copy/share and retrying the latest question. Dictation returns editable text only after confirmation. Read aloud selects an installed voice by response script. The client sends a language preference, but the current server uses the farmer profile language.
 - **Backend Implementation**: `chat/router.py:ask_fm()`, `chat/service.py:ChatService.chat()`
 - **Database Models**: `ask_fm_sessions` (farmer_id FK), `ask_fm_messages` (session_id FK, message, ai_response)
 - **API Endpoints**: `POST /api/v1/ask-fm`
-- **Request Body**: `ChatRequest` (message, farm_id)
+- **Request Body**: `ChatRequest` (message, farm_id, optional language). Response priority: explicit request in the latest message → conversation selection → farmer preference → English.
 - **Response**: `ApiResponse[ChatResponse]` (answer)
 - **Error Behavior**:
   - Provider rate limit → `429` friendly message

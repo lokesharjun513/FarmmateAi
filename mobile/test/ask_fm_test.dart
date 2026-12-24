@@ -14,6 +14,7 @@ class FakeAskFmRepository extends AskFmRepository {
 
   int calls = 0;
   String? lastMessage;
+  String? lastLanguage;
 
   @override
   Future<String> sendMessage(
@@ -23,6 +24,7 @@ class FakeAskFmRepository extends AskFmRepository {
   }) async {
     calls++;
     lastMessage = message;
+    lastLanguage = language;
 
     if (completer != null) {
       return completer!.future;
@@ -60,11 +62,41 @@ Widget buildApp(
 
 Future<void> sendQuestion(WidgetTester tester, String question) async {
   await tester.enterText(find.byKey(const Key('ask_fm_input')), question);
+  await tester.pump(); // Rebuild the dynamically enabled send button.
   await tester.tap(find.byKey(const Key('ask_fm_send_button')));
   await tester.pump();
 }
 
 void main() {
+  testWidgets(
+    'language changes keep prior answers and regeneration repeats the latest request',
+    (tester) async {
+      setPhoneSize(tester);
+      final repo = FakeAskFmRepository();
+      await tester.pumpWidget(
+        buildApp(repo, farmRepository: FakeFarmRepository()),
+      );
+      await tester.pumpAndSettle();
+      await sendQuestion(tester, 'First question');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ask_fm_language')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Telugu').last);
+      await tester.pumpAndSettle();
+      expect(find.text('First question'), findsOneWidget);
+      repo.answer =
+          '## నీరు\n\n- ఉదయం\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```\nrice\n```';
+      await sendQuestion(tester, 'Second question');
+      await tester.pumpAndSettle();
+      expect(repo.lastLanguage, 'Telugu');
+      expect(find.byType(Table), findsOneWidget);
+      await tester.tap(find.byTooltip('Regenerate response'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, 3);
+      expect(repo.lastMessage, 'Second question');
+      expect(find.text('Second question'), findsOneWidget);
+    },
+  );
   testWidgets('sends a real question and renders the API answer', (
     tester,
   ) async {
@@ -78,7 +110,7 @@ void main() {
     );
     await tester.pumpAndSettle(); // Wait for farm loading
 
-    expect(find.text('Ask about your farm'), findsOneWidget);
+    expect(find.text('How can I help your farm?'), findsOneWidget);
     expect(find.textContaining('Hello'), findsNothing);
 
     await sendQuestion(tester, 'Should I irrigate today?');

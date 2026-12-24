@@ -1,5 +1,6 @@
 from app.modules.ai_engine.context import AIContext
 from app.modules.ai_engine.providers.ai_provider import AIProvider
+from app.modules.chat.language import response_language
 from app.modules.chat.prompts import (
     chat_system_prompt,
     chat_user_prompt,
@@ -17,14 +18,15 @@ class ChatPlanner:
         context: AIContext,
         history: str,
         question: str,
-        language: str = "English",
+        language: str | None = None,
     ) -> str:
         """
         Generate AI response using
         FarmMate chat context.
         """
 
-        system_prompt = chat_system_prompt()
+        language = response_language(question, language or context.language)
+        system_prompt = chat_system_prompt(language)
 
         user_prompt = chat_user_prompt(
             context=context,

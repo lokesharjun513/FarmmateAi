@@ -231,7 +231,7 @@ class DashboardMetrics {
   static const double navHeight = 68;
   static const double navSideMargin = 16;
   static const double navBottomOffset = 8;
-  static const double navRadius = 24;
+  static const double navRadius = 30;
   static const double navRaisedSize = 56;
   static const double navRaisedProtrusion = 24;
 
@@ -262,10 +262,12 @@ class DashboardMetrics {
     required double safeAreaBottom,
     double textScale = 1,
   }) {
-    return navBarHeight(textScale) +
-        navRaisedProtrusion +
-        navBottomOffset +
-        safeAreaBottom +
+    // Scaffold.extendBody reports the complete dock as bottom padding.
+    // Outside the shell only the system inset is present.
+    final dock = navBarHeight(textScale) + navRaisedProtrusion;
+    if (safeAreaBottom >= dock) return safeAreaBottom + 16;
+    return dock +
+        (safeAreaBottom > navBottomOffset ? safeAreaBottom : navBottomOffset) +
         16;
   }
 }

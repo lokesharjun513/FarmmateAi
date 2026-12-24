@@ -137,7 +137,7 @@ The system uses **rule-based AI** (not model training):
 **Current AI capabilities**:
 - Crop plan generation with scheduled activities
 - Daily AI advisor with weather integration
-- AI Q&A (Ask FM) with context-aware responses
+- AI Q&A (FarmMate Intelligence): farm-aware Markdown answers, editable dictation (`speech_to_text`) and opt-in playback (`flutter_tts`) in `mobile/lib/features/ask_fm/`.
 - Weather-based recommendations (rain probability, temperature thresholds)
 
 **Not implemented**: Model training, computer vision, predictive analytics, image-based disease detection

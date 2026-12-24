@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/localization/app_localizations.dart';
-import '../../app/theme/dashboard_tokens.dart';
-import '../../app/theme/farmmate_theme.dart';
+import '../../app/theme/intelligence_tokens.dart';
 import '../../core/session/auth_session.dart';
-import '../../shared/widgets/ios/ios_layout.dart';
 import '../../shared/widgets/selection/farmmate_select.dart';
 import '../farm/data/farm_repository.dart';
 import '../farm/data/models/farm_model.dart';
+import 'conversation.dart';
 import 'data/ask_fm_repository.dart';
+import 'intelligence_orb.dart';
+import 'read_aloud.dart';
+import 'voice_screen.dart';
 
 class AskFMScreen extends StatefulWidget {
   const AskFMScreen({
@@ -17,486 +20,250 @@ class AskFMScreen extends StatefulWidget {
     this.repository,
     this.farmRepository,
   });
-
   final bool embedded;
   final AskFmRepository? repository;
   final FarmRepository? farmRepository;
-
   @override
   State<AskFMScreen> createState() => _AskFMScreenState();
 }
 
+class _Question {
+  _Question(this.text, this.farmId, this.language);
+  final String text, farmId, language;
+  String? answer;
+}
+
+String preferredLanguage(String text, String fallback) {
+  final request = RegExp(
+    r'\b(?:reply|answer|respond|explain|write|say|tell me|translate)(?:\s+(?:it|this|that|me|only|please))*\s+(?:in|into)\s+(english|hindi|telugu)\b',
+    caseSensitive: false,
+  ).firstMatch(text);
+  final tag = request?.group(1)?.toLowerCase();
+  if (tag != null) return '${tag[0].toUpperCase()}${tag.substring(1)}';
+  if (RegExp('తెలుగులో|तेलुगु में').hasMatch(text)) return 'Telugu';
+  if (RegExp('हिंदी में|हिन्दी में|హిందీలో').hasMatch(text)) return 'Hindi';
+  if (RegExp('अंग्रेजी में|अंग्रेज़ी में|ఇంగ్లీషులో').hasMatch(text)) {
+    return 'English';
+  }
+  return fallback;
+}
+
 class _AskFMScreenState extends State<AskFMScreen> {
-  late final AskFmRepository _repository;
-  late final FarmRepository _farmRepository;
-
-  final TextEditingController _controller = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
-  final List<_AskFmMessage> _messages = [];
-
+  late final _repository = widget.repository ?? AskFmRepository();
+  late final _farmRepository = widget.farmRepository ?? FarmRepository();
+  final _controller = TextEditingController();
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
+  final _questions = <_Question>[];
+  late final _reader = ReadAloud(_notice);
+  late final AppLifecycleListener _lifecycle;
   List<FarmModel> _farms = [];
-  FarmModel? _selectedFarm;
-  String _selectedLanguage = 'English';
-  bool _isLoadingFarms = true;
-  bool _isSending = false;
-  String? _errorMessage;
-  String? _failedMessage;
-  String? _farmsError;
-  int _sessionToken = 0;
+  FarmModel? _farm;
+  String _language = 'English';
+  bool _loading = true, _sending = false;
+  String? _error, _farmsError;
+  _Question? _failed;
 
   @override
   void initState() {
     super.initState();
-
-    _repository = widget.repository ?? AskFmRepository();
-    _farmRepository = widget.farmRepository ?? FarmRepository();
-    AuthSession.instance.addListener(_onSessionInvalidated);
+    _lifecycle = AppLifecycleListener(onInactive: _reader.stop);
+    AuthSession.instance.addListener(_reset);
     _loadFarms();
   }
 
-  void _onSessionInvalidated() {
-    _sessionToken++;
-    if (!mounted) return;
-    _controller.clear();
-    setState(() {
-      _farms = [];
-      _selectedFarm = null;
-      _messages.clear();
-      _selectedLanguage = 'English';
-      _isLoadingFarms = false;
-      _isSending = false;
-      _errorMessage = null;
-      _failedMessage = null;
-      _farmsError = null;
-    });
-  }
-
-  bool _isSessionCurrent(int generation, int sessionToken) {
-    return sessionToken == _sessionToken &&
-        AuthSession.isCurrentGeneration(generation);
-  }
-
-  Future<void> _loadFarms() async {
-    final generation = AuthSession.currentGeneration;
-    final sessionToken = _sessionToken;
-
-    try {
-      final farms = await _farmRepository.getFarms();
-      if (!mounted || !_isSessionCurrent(generation, sessionToken)) return;
-      setState(() {
-        _farms = farms;
-        _isLoadingFarms = false;
-        _farmsError = null;
-        if (farms.isNotEmpty) _selectedFarm = farms.first;
-      });
-    } catch (e) {
-      if (!mounted || !_isSessionCurrent(generation, sessionToken)) return;
-      setState(() {
-        _isLoadingFarms = false;
-        _farmsError = _friendlyError(e);
-      });
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      _reader.stop();
+      _focus.unfocus();
     }
-  }
-
-  void _retryLoadFarms() {
-    setState(() {
-      _isLoadingFarms = true;
-      _farmsError = null;
-    });
-
-    _loadFarms();
-  }
-
-  void _retry() {
-    if (_failedMessage == null) return;
-    _sendMessage(retryText: _failedMessage);
   }
 
   @override
   void dispose() {
-    _sessionToken++;
-    AuthSession.instance.removeListener(_onSessionInvalidated);
+    AuthSession.instance.removeListener(_reset);
+    _lifecycle.dispose();
+    _reader.dispose();
+    _focus.dispose();
     _controller.dispose();
-    _scrollController.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _sendMessage({String? retryText}) async {
-    if (_isSending) {
-      return;
-    }
+  void _clear() {
+    _reader.stop();
+    _questions.clear();
+    _failed = null;
+    _error = null;
+  }
 
-    if (_selectedFarm == null) {
-      setState(() {
-        _errorMessage = context.l10n.t('selectFarmFirst');
-      });
-      return;
-    }
-
-    final message = (retryText ?? _controller.text).trim();
-
-    if (message.isEmpty) {
-      return;
-    }
-
-    final generation = AuthSession.currentGeneration;
-    final sessionToken = _sessionToken;
-    final farmId = _selectedFarm!.id;
-    final language = _selectedLanguage;
-
+  void _reset() {
+    _controller.clear();
     setState(() {
-      _isSending = true;
-      _errorMessage = null;
+      _clear();
+      _farm = null;
+      _farms = [];
+      _farmsError = null;
+      _language = 'English';
+      _loading = _sending = false;
+    });
+  }
 
-      if (retryText == null) {
-        _messages.add(_AskFmMessage(text: message, isUser: true));
-        _failedMessage = null;
+  void _notice(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  bool _current(int generation) =>
+      mounted && AuthSession.isCurrentGeneration(generation);
+  Future<void> _loadFarms() async {
+    final generation = AuthSession.currentGeneration;
+    if (!_loading) {
+      setState(() {
+        _loading = true;
+        _farmsError = null;
+      });
+    }
+    try {
+      final farms = await _farmRepository.getFarms();
+      if (!_current(generation)) return;
+      setState(() {
+        _farms = farms;
+        _farm = farms.firstOrNull;
+        _loading = false;
+      });
+    } catch (e) {
+      if (_current(generation)) {
+        setState(() {
+          _loading = false;
+          _farmsError = _friendlyError(e);
+        });
+      }
+    }
+  }
+
+  String _friendlyError(Object e) {
+    final text = e.toString().replaceFirst('Exception: ', '').trim();
+    if (text.isEmpty ||
+        RegExp(
+          'dioexception|socketexception|httpexception|formatexception|stacktrace|<html',
+          caseSensitive: false,
+        ).hasMatch(text)) {
+      return context.l10n.t('aiCouldNotAnswer');
+    }
+    return text;
+  }
+
+  Future<void> _send([_Question? retry]) async {
+    if (_sending || _farm == null) return;
+    final text = retry?.text ?? _controller.text.trim();
+    if (text.isEmpty || text.length > 2000) return;
+    final generation = AuthSession.currentGeneration;
+    final question =
+        retry ?? _Question(text, _farm!.id, preferredLanguage(text, _language));
+    HapticFeedback.selectionClick();
+    _reader.stop();
+    setState(() {
+      _sending = true;
+      _error = null;
+      _failed = null;
+      if (retry == null) {
+        _questions.add(question);
         _controller.clear();
       }
     });
-
-    _scrollToBottom();
-
+    _latest();
     try {
       final answer = await _repository.sendMessage(
-        message,
-        farmId,
-        language: language,
+        text,
+        question.farmId,
+        language: question.language,
       );
-
-      if (!mounted || !_isSessionCurrent(generation, sessionToken)) {
-        return;
-      }
-
+      if (!_current(generation)) return;
       setState(() {
-        _messages.add(_AskFmMessage(text: answer, isUser: false));
-        _isSending = false;
-        _failedMessage = null;
+        question.answer = answer;
+        _sending = false;
       });
     } catch (error) {
-      if (!mounted || !_isSessionCurrent(generation, sessionToken)) {
-        return;
-      }
-
-      final isTransportFailure = _isTransportError(error);
-
+      if (!_current(generation)) return;
+      final offline = RegExp(
+        'dioexception|socketexception|connection|timeout|timed out|unreachable|network',
+        caseSensitive: false,
+      ).hasMatch(error.toString());
       setState(() {
-        _isSending = false;
-        _errorMessage = isTransportFailure
+        _sending = false;
+        _error = offline
             ? context.l10n.t('askAiOffline')
             : _friendlyError(error);
-        _failedMessage = message;
-
-        // Preserve the unsent question across a connectivity failure.
-        if (isTransportFailure && _controller.text.trim().isEmpty) {
-          _controller.text = message;
+        _failed = question;
+        if (offline &&
+            question.answer == null &&
+            _controller.text.trim().isEmpty) {
+          _controller.text = text;
         }
       });
     }
-
-    _scrollToBottom();
+    _latest();
   }
 
-  /// Transport failures are the only errors that may indicate a connectivity
-  /// problem. Auth/validation/rate-limit messages stay as they are.
-  bool _isTransportError(Object error) {
-    final lower = error.toString().toLowerCase();
-
-    return lower.contains('dioexception') ||
-        lower.contains('socketexception') ||
-        lower.contains('connection') ||
-        lower.contains('timeout') ||
-        lower.contains('timed out') ||
-        lower.contains('unreachable') ||
-        lower.contains('network');
-  }
-
-  void _onFarmChanged(FarmModel newFarm) {
-    if (_selectedFarm?.id == newFarm.id) return;
-
-    if (_messages.isEmpty) {
-      setState(() => _selectedFarm = newFarm);
+  void _latest() {
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
       return;
     }
-
-    final l10n = context.l10n;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.t('switchFarm')),
-        content: Text(l10n.t('switchFarmQuestion', {'farm': newFarm.farmName})),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() => _selectedFarm = newFarm);
-            },
-            child: Text(l10n.t('continueConversation')),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() {
-                _selectedFarm = newFarm;
-                _messages.clear();
-              });
-            },
-            child: Text(l10n.t('startNewConversation')),
-          ),
-        ],
-      ),
+    _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
     );
   }
 
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) {
-        return;
-      }
-
-      _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-      );
-    });
-  }
-
-  String _friendlyError(Object error) {
-    final fallback = context.l10n.t('aiCouldNotAnswer');
-
-    final message = error.toString().replaceFirst('Exception: ', '').trim();
-
-    if (message.isEmpty) {
-      return fallback;
-    }
-
-    final lower = message.toLowerCase();
-
-    if (lower.contains('dioexception') ||
-        lower.contains('socketexception') ||
-        lower.contains('httpexception') ||
-        lower.contains('formatexception') ||
-        lower.contains('stacktrace') ||
-        lower.contains('<html')) {
-      return fallback;
-    }
-
-    return message;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.embedded) {
-      return _buildBody(context);
-    }
-
-    return IOSPage(
-      title: context.l10n.t('askFarmMate'),
-      bottomSafeArea: false,
-      actions: [
-        Icon(
-          Icons.auto_awesome_rounded,
-          color: context.colors.primaryAction,
-          size: 22,
-        ),
-        const SizedBox(width: 12),
-      ],
-      child: _buildBody(context),
+  void _draft(String text) {
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
     );
+    _focus.requestFocus();
+    _latest();
   }
 
-  Widget _buildBody(BuildContext context) {
-    // The floating navigation pill overlays the bottom of the shell body.
-    // Lift the composer above it; with the keyboard open the shell hides the
-    // pill and the composer already sits on the keyboard inset.
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final bottomClearance = keyboardOpen
-        ? 0.0
-        : DashboardMetrics.dashboardBottomClearance(
-            safeAreaBottom: MediaQuery.paddingOf(context).bottom,
-            textScale: MediaQuery.textScalerOf(context).scale(1),
-          );
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
-        child: Column(
-          children: [
-            if (widget.embedded) _buildEmbeddedHeader(),
-            if (_farmsError != null) _buildFarmsErrorBanner(),
-            if (!_isLoadingFarms && _farms.isEmpty && _farmsError == null)
-              _buildNoFarmsBanner(),
-            if (!_isLoadingFarms && _farms.isNotEmpty) _buildFarmSelector(),
-            Expanded(
-              child: _messages.isEmpty && !_isSending
-                  ? _buildEmptyState()
-                  : _buildMessageList(),
-            ),
-            if (_errorMessage != null) _buildErrorBanner(),
-            _buildComposer(),
-            SizedBox(height: bottomClearance),
-          ],
+  Future<void> _voice() async {
+    final generation = AuthSession.currentGeneration;
+    _focus.unfocus();
+    HapticFeedback.selectionClick();
+    await _reader.stop();
+    if (!mounted ||
+        !_current(generation) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => VoiceScreen(
+          language: _language,
+          farm: _farm?.farmName ?? 'FarmMate AI',
+          draft: _controller.text,
         ),
       ),
     );
-  }
-
-  Widget _buildFarmsErrorBanner() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: colors.warning.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.cloud_off_rounded, color: colors.warning, size: 21),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              '${l10n.t('couldNotLoadFarms')} ${_farmsError ?? ''}'.trim(),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 13.5,
-                height: 1.35,
-              ),
-            ),
-          ),
-          TextButton(
-            key: const Key('ask_fm_farms_retry'),
-            onPressed: _retryLoadFarms,
-            style: TextButton.styleFrom(foregroundColor: colors.primaryAction),
-            child: Text(l10n.t('retry')),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNoFarmsBanner() {
-    final colors = context.colors;
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.primaryAction.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.agriculture_outlined,
-            color: colors.primaryAction,
-            size: 22,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              context.l10n.t('addFarmFirstGuidance'),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 13.5,
-                height: 1.35,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFarmSelector() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.separator, width: 0.6)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.grass_rounded, color: colors.primaryAction, size: 22),
-          const SizedBox(width: 8),
-          Expanded(
-            child: InkWell(
-              key: const Key('ask_fm_farm_selector'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: _pickFarm,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _selectedFarm?.farmName ?? l10n.t('selectFarm'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textPrimary,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: colors.textSecondary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 132,
-            child: FarmMateSelectField<String>(
-              value: _selectedLanguage,
-              hint: l10n.t('language'),
-              menuMaxHeight: 220,
-              options: const [
-                FarmMateSelectOption(value: 'English', label: 'English'),
-                FarmMateSelectOption(value: 'Hindi', label: 'Hindi'),
-                FarmMateSelectOption(value: 'Telugu', label: 'Telugu'),
-              ],
-              onChanged: (lang) {
-                if (lang != null) {
-                  setState(() => _selectedLanguage = lang);
-                }
-              },
-            ),
-          ),
-        ],
-      ),
-    );
+    if (_current(generation) && result != null) _draft(result);
   }
 
   Future<void> _pickFarm() async {
-    if (_farms.isEmpty) {
-      return;
-    }
-
-    final l10n = context.l10n;
-
+    final generation = AuthSession.currentGeneration;
+    final l = context.l10n;
     final chosen = await showFarmMateSearchableSheet<FarmModel>(
       context,
-      title: l10n.t('selectFarmTitle'),
-      searchHint: l10n.t('searchFarms'),
-      selected: _selectedFarm,
+      title: l.t('selectFarmTitle'),
+      searchHint: l.t('searchFarms'),
+      selected: _farm,
       options: [
         for (final farm in _farms)
           FarmMateSelectOption(
@@ -509,321 +276,333 @@ class _AskFMScreenState extends State<AskFMScreen> {
           ),
       ],
     );
-
-    if (chosen != null) {
-      _onFarmChanged(chosen);
+    if (!mounted ||
+        !_current(generation) ||
+        chosen == null ||
+        chosen.id == _farm?.id) {
+      return;
     }
+    bool? fresh = false;
+    if (_questions.isNotEmpty) {
+      fresh = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(l.t('switchFarm')),
+          content: Text(l.t('switchFarmQuestion', {'farm': chosen.farmName})),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l.t('continueConversation')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l.t('startNewConversation')),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!_current(generation) || fresh == null) return;
+    setState(() {
+      _farm = chosen;
+      if (fresh == true) _clear();
+      _error = null;
+      _failed = null;
+    });
   }
 
-  Widget _buildEmbeddedHeader() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: colors.primaryAction.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              color: colors.primaryAction,
-              size: 24,
+  @override
+  Widget build(BuildContext context) {
+    final c = context.intelligence;
+    final content = Material(
+      color: c.background,
+      child: SafeArea(
+        top: !widget.embedded,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                // extendBody supplies the actual dock height via SafeArea. Scaffold
+                // removes that inset and resizes the viewport when the keyboard opens.
+                final compact = box.maxHeight < 380;
+                return Column(
+                  children: [
+                    if (!compact) _header(),
+                    Expanded(
+                      child: _questions.isEmpty
+                          ? _welcome(compact)
+                          : _conversation(compact),
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: box.maxHeight * .48,
+                      ),
+                      child: SingleChildScrollView(
+                        reverse: true,
+                        child: Composer(
+                          controller: _controller,
+                          focus: _focus,
+                          onVoice: _voice,
+                          onTap: _latest,
+                          onSend: _farm == null || _sending ? null : _send,
+                          compact: compact,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: compact ? 6 : 14),
+                  ],
+                );
+              },
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.t('askFarmMate'),
+        ),
+      ),
+    );
+    return widget.embedded
+        ? content
+        : Scaffold(backgroundColor: c.background, body: content);
+  }
+
+  Widget _header() {
+    final c = context.intelligence;
+    final l = context.l10n;
+    Widget selector(
+      String id,
+      IconData icon,
+      String text,
+      VoidCallback action,
+    ) => Expanded(
+      child: OutlinedButton(
+        key: Key(id),
+        onPressed: _sending ? null : action,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c.text,
+          backgroundColor: c.surface,
+          side: BorderSide(color: c.border),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(48, 46),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: c.accent),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+            Icon(Icons.expand_more_rounded, size: 19, color: c.caption),
+          ],
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (!widget.embedded && Navigator.canPop(context))
+                const BackButton(),
+              const BrandMark(32),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  'FarmMate Intelligence',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 22,
+                    color: c.text,
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
+                    letterSpacing: -.45,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.t('aiGuidanceForFarm'),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              if (_farm != null) ...[
+                selector(
+                  'ask_fm_farm_selector',
+                  Icons.grass_rounded,
+                  _farm!.farmName,
+                  _pickFarm,
                 ),
+                const SizedBox(width: 10),
               ],
-            ),
+              selector(
+                'ask_fm_language',
+                Icons.translate_rounded,
+                _language,
+                () async {
+                  final generation = AuthSession.currentGeneration;
+                  final language = await showFarmMateSearchableSheet<String>(
+                    context,
+                    title: l.t('language'),
+                    searchHint: l.t('language'),
+                    selected: _language,
+                    options: [
+                      for (final name in ['English', 'Hindi', 'Telugu'])
+                        FarmMateSelectOption(value: name, label: name),
+                    ],
+                  );
+                  if (_current(generation) && language != null) {
+                    setState(() => _language = language);
+                  }
+                },
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildEmptyState() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
+  Widget _welcome(bool compact) {
+    final c = context.intelligence;
+    final l = context.l10n;
+    final short = MediaQuery.sizeOf(context).height < 760;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: BoxDecoration(
-                color: colors.primaryAction.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.auto_awesome_rounded,
-                color: colors.primaryAction,
-                size: 36,
-              ),
+            if (compact) _header(),
+            IntelligenceOrb(
+              size: short ? 86 : 126,
+              state: _loading
+                  ? IntelligenceState.processing
+                  : _farmsError != null
+                  ? IntelligenceState.error
+                  : IntelligenceState.idle,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 10),
             Text(
-              l10n.t('askAboutFarm'),
+              'How can I help your farm?',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 22,
+                color: c.text,
+                fontSize: short ? 23 : 26,
+                height: 1.2,
+                letterSpacing: -.85,
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.3,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              l10n.t('askAboutFarmHint'),
+              'Your intelligent farming companion.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 15,
-                height: 1.45,
-              ),
+              style: TextStyle(color: c.caption, fontSize: 15),
             ),
+            if (_farmsError != null) ...[
+              Text(
+                '${l.t('couldNotLoadFarms')} $_farmsError',
+                style: TextStyle(color: c.text),
+              ),
+              TextButton(
+                key: const Key('ask_fm_farms_retry'),
+                onPressed: _loadFarms,
+                child: Text(l.t('retry')),
+              ),
+            ] else if (!_loading && _farms.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  l.t('addFarmFirstGuidance'),
+                  style: TextStyle(color: c.text),
+                ),
+              ),
+            SizedBox(height: short ? 16 : 28),
+            Suggestions(onTap: _draft),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildMessageList() {
-    final itemCount = _messages.length + (_isSending ? 1 : 0);
-
+  Widget _conversation(bool compact) {
+    final c = context.intelligence;
     return ListView.builder(
-      controller: _scrollController,
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      itemCount: itemCount,
+      controller: _scroll,
+      reverse: true,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+      itemCount: _questions.length,
       itemBuilder: (context, index) {
-        if (_isSending && index == _messages.length) {
-          return _ChatBubble(message: context.l10n.t('aiThinking'), isAI: true);
-        }
-
-        final message = _messages[index];
-
-        return _ChatBubble(message: message.text, isAI: !message.isUser);
+        final question = _questions[_questions.length - 1 - index];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (compact && index == _questions.length - 1) _header(),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * .79,
+                ),
+                margin: const EdgeInsets.symmetric(vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 17,
+                  vertical: 13,
+                ),
+                decoration: ShapeDecoration(
+                  color: c.tint,
+                  shape: ContinuousRectangleBorder(
+                    borderRadius: BorderRadius.circular(38),
+                  ),
+                ),
+                child: Text(
+                  question.text,
+                  style: TextStyle(fontSize: 16, height: 1.44, color: c.text),
+                ),
+              ),
+            ),
+            if (question.answer != null)
+              Answer(
+                key: ObjectKey(question),
+                message: question,
+                text: question.answer!,
+                reader: _reader,
+                regenerate:
+                    index == 0 && !_sending && question.farmId == _farm?.id
+                    ? () => _send(question)
+                    : null,
+              ),
+            if (index == 0 && _sending)
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  children: [
+                    const IntelligenceOrb(
+                      size: 56,
+                      state: IntelligenceState.thinking,
+                    ),
+                    Expanded(
+                      child: Text(
+                        context.l10n.t('aiThinking'),
+                        style: TextStyle(color: c.caption),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (index == 0 && _error != null) ...[
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+              TextButton(
+                key: const Key('ask_fm_retry_button'),
+                onPressed: () => _send(_failed),
+                child: Text(context.l10n.t('tryAgain')),
+              ),
+            ],
+          ],
+        );
       },
     );
   }
-
-  Widget _buildErrorBanner() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-      decoration: BoxDecoration(
-        color: colors.critical.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline_rounded, color: colors.critical),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _errorMessage ?? l10n.t('aiCouldNotAnswerShort'),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 13.5,
-                height: 1.35,
-              ),
-            ),
-          ),
-          TextButton(
-            key: const Key('ask_fm_retry_button'),
-            onPressed: _isSending ? null : _retry,
-            style: TextButton.styleFrom(
-              foregroundColor: colors.primaryAction,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            child: Text(
-              l10n.t('tryAgain'),
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildComposer() {
-    final colors = context.colors;
-    final l10n = context.l10n;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(top: BorderSide(color: colors.separator, width: 0.6)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('ask_fm_input'),
-                controller: _controller,
-                enabled: !_isSending,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: 2000,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) {
-                  if (!_isSending) {
-                    _sendMessage();
-                  }
-                },
-                style: TextStyle(color: colors.textPrimary, fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: l10n.t('askInputHint'),
-                  counterText: '',
-                  filled: true,
-                  fillColor: colors.fillSubtle,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              key: const Key('ask_fm_send_button'),
-              style: IconButton.styleFrom(
-                backgroundColor: colors.primaryAction,
-                foregroundColor: colors.onAccent,
-              ),
-              onPressed: _isSending
-                  ? null
-                  : () {
-                      _sendMessage();
-                    },
-              icon: _isSending
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.onAccent,
-                      ),
-                    )
-                  : const Icon(Icons.send_rounded),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Token-aware chat bubble: AI answers sit on the raised surface, the
-/// farmer's questions use the primary action colour.
-class _ChatBubble extends StatelessWidget {
-  const _ChatBubble({required this.message, required this.isAI});
-
-  final String message;
-  final bool isAI;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
-      child: Row(
-        mainAxisAlignment: isAI
-            ? MainAxisAlignment.start
-            : MainAxisAlignment.end,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (isAI) ...[
-            Container(
-              margin: const EdgeInsets.only(right: 8, bottom: 4),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: colors.primaryAction.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.psychology,
-                color: colors.primaryAction,
-                size: 20,
-              ),
-            ),
-          ],
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: isAI ? colors.surface : colors.primaryAction,
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(16),
-                  topRight: const Radius.circular(16),
-                  bottomLeft: Radius.circular(isAI ? 4 : 16),
-                  bottomRight: Radius.circular(isAI ? 16 : 4),
-                ),
-                border: isAI
-                    ? Border.all(color: colors.separator, width: 0.6)
-                    : null,
-              ),
-              child: Text(
-                message,
-                style: TextStyle(
-                  color: isAI ? colors.textPrimary : colors.onAccent,
-                  fontSize: 16,
-                  height: 1.4,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AskFmMessage {
-  final String text;
-  final bool isUser;
-
-  const _AskFmMessage({required this.text, required this.isUser});
 }

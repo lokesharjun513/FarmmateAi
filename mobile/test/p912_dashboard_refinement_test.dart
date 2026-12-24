@@ -67,6 +67,39 @@ Widget _buildShell({
 }
 
 void main() {
+  testWidgets('composer clears the dock once and follows the keyboard', (
+    tester,
+  ) async {
+    _setPhoneSize(tester, size: const Size(320, 680));
+    tester.view.padding = const FakeViewPadding(bottom: 24);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpWidget(_buildShell());
+    final ai = find.byKey(const Key('bottom_nav_ask_ai_raised'));
+    final composer = find.byKey(const Key('ai_composer'));
+    await tester.tap(ai);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(ai).dy - tester.getBottomLeft(composer).dy,
+      closeTo(14, .5),
+    );
+    await tester.enterText(
+      find.byKey(const Key('ask_fm_input')),
+      'Is it time\nto irrigate?',
+    );
+    tester.view.padding = FakeViewPadding.zero;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+    expect(ai, findsNothing);
+    expect(tester.getBottomLeft(composer).dy, inInclusiveRange(344, 356));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('bottom_nav_home')));
+    await tester.pumpAndSettle();
+    await tester.tap(ai);
+    await tester.pumpAndSettle();
+    expect(find.text('Is it time\nto irrigate?'), findsOneWidget);
+  });
   testWidgets(
     'navigation dock follows the approved order and raised geometry',
     (tester) async {

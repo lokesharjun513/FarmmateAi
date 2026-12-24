@@ -32,6 +32,7 @@
 | **Dashboard** | AI Advisor recommendations | ✅ AdvisorCard widget | ✅ `advisor/service.py:get_today_advice` | ✅ Inferred | ✅ Multi-model context (crop, weather, activities) | ✅ IMPLEMENTED | `advisor/service.py`, `advisor/router.py` |
 | **Dashboard** | Multi-farm portfolio + task summary | ✅ My Farms header, Today's Tasks | ✅ `dashboard/service.py` | ✅ `GET /dashboard` | ✅ `farms`, `crop_seasons`, `activities` | ✅ IMPLEMENTED | `dashboard/service.py`, `dashboard/schemas.py` |
 | **Ask FM** | AI-powered Q&A | ✅ ask_fm_screen.dart | ✅ `chat/router.py:ask_fm` | ✅ `POST /ask-fm` | ✅ `ask_fm_sessions`, `ask_fm_messages` | ✅ IMPLEMENTED | `chat/router.py`, `chat/service.py`, `chat/models.py` |
+| **Ask FM** | Dictation and read aloud | Native speech services (English, Hindi, Telugu where available) | — | — | — | Client implemented | `mobile/lib/features/ask_fm/dictation.dart`, `mobile/lib/features/ask_fm/read_aloud.dart` |
 | **Ask FM** | AI conversation sessions | ✅ Session management | ✅ `chat/session_service.py` | ✅ Inferred | ✅ `ask_fm_sessions` table | ✅ IMPLEMENTED | `chat/session_service.py`, `chat/models.py` |
 | **Ask FM** | Message history | ✅ Conversation history | ✅ `chat/message_repository.py` | ✅ Inferred | ✅ `ask_fm_messages` table | ✅ IMPLEMENTED | `chat/message_repository.py` |
 | **Weather** | Current weather by location | ✅ Weather carousel + details | ✅ `weather/service.py:get_current_weather` | ✅ `GET /weather/current` | ✅ Farm/device coordinates | ✅ IMPLEMENTED | `weather/service.py`, `weather/router.py` |

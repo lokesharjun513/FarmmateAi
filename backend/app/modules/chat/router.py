@@ -68,6 +68,7 @@ async def ask_fm(
         current_farmer=farmer,
         farm_id=request.farm_id,
         message=request.message,
+        language=request.language,
     )
 
     return ApiResponse(

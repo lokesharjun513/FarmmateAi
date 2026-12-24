@@ -113,7 +113,12 @@ query parameters resolve the greeting timezone from the device location only.
 
 | Method | Path | Purpose | Auth | Request Body | Response |
 |--------|------|---------|------|--------------|----------|
-| `POST` | `/ask-fm` | Send message to AI FarmMate | ✅ | `ChatRequest` (message, farm_id) | `ApiResponse[ChatResponse]` (answer) |
+| `POST` | `/ask-fm` | Send message to AI FarmMate | ✅ | `ChatRequest` (message, farm_id, optional language) | `ApiResponse[ChatResponse]` (answer) |
+
+`language` accepts English, Hindi, or Telugu; unsupported selections return `422`.
+An explicit language request in the latest message takes priority over the
+selection, then the farmer's preferred language, then English. This applies
+to the current response only and never updates the farmer profile.
 
 `/ask-fm` errors: `404` when the farmer profile is missing or the farm is
 not owned by the authenticated farmer; `429` when the AI provider rate

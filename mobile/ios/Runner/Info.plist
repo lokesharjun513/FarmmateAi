@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Dictate a question for FarmMate AI.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>Turn your spoken question into editable text.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
     <string>FarmMate AI uses your location to provide local weather information and better farming guidance.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

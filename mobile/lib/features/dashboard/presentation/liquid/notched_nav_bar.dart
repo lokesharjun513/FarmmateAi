@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/dashboard_tokens.dart';
 import '../widgets/dashboard_icons.dart';
+import 'press_scale.dart';
 
 /// One destination rendered by [NotchedNavBar].
 class NotchedNavItem {
@@ -24,7 +26,7 @@ class NotchedNavItem {
 /// surface, symmetric around the horizontal centre of [size].
 ///
 /// The cutout follows a circle of [DashboardMetrics.navNotchRadius] around the
-/// raised button's centre and joins the flat top edge through tangent lines,
+/// raised button's centre and joins the flat top edge through cubic shoulders,
 /// so the curve is smooth where it meets the bar. Because the path is used to
 /// clip the surface, the area inside the notch stays transparent and the
 /// screen behind the bar remains visible around the button.
@@ -37,7 +39,9 @@ Path buildNotchedNavPath(Size size) {
   const notchCenterY = DashboardMetrics.navNotchCenterY;
 
   final circleCenter = Offset(centerX, notchCenterY);
-  final tangentOrigin = Offset(centerX - notchRadius - 14, 0);
+  final tangentOrigin = Offset(centerX - notchRadius - 5, 0);
+  final shoulder = tangentOrigin.dx - 21;
+  const inset = cornerRadius * .34;
 
   // Tangent from the top edge to the clearance circle.
   final toOrigin = tangentOrigin - circleCenter;
@@ -66,35 +70,44 @@ Path buildNotchedNavPath(Size size) {
 
   return Path()
     ..moveTo(cornerRadius, 0)
-    ..lineTo(tangentOrigin.dx, 0)
-    ..lineTo(leftTangent.dx, leftTangent.dy)
+    ..lineTo(shoulder, 0)
+    ..cubicTo(
+      shoulder + 12,
+      0,
+      tangentOrigin.dx,
+      0,
+      leftTangent.dx,
+      leftTangent.dy,
+    )
     ..arcTo(
       Rect.fromCircle(center: circleCenter, radius: notchRadius),
       leftAngle,
       sweep,
       false,
     )
-    ..lineTo(2 * centerX - tangentOrigin.dx, 0)
-    ..lineTo(width - cornerRadius, 0)
-    ..arcToPoint(
-      Offset(width, cornerRadius),
-      radius: const Radius.circular(cornerRadius),
+    ..cubicTo(
+      width - tangentOrigin.dx,
+      0,
+      width - shoulder - 12,
+      0,
+      width - shoulder,
+      0,
     )
+    ..lineTo(width - cornerRadius, 0)
+    ..cubicTo(width - inset, 0, width, inset, width, cornerRadius)
     ..lineTo(width, height - cornerRadius)
-    ..arcToPoint(
-      Offset(width - cornerRadius, height),
-      radius: const Radius.circular(cornerRadius),
+    ..cubicTo(
+      width,
+      height - inset,
+      width - inset,
+      height,
+      width - cornerRadius,
+      height,
     )
     ..lineTo(cornerRadius, height)
-    ..arcToPoint(
-      Offset(0, height - cornerRadius),
-      radius: const Radius.circular(cornerRadius),
-    )
+    ..cubicTo(inset, height, 0, height - inset, 0, height - cornerRadius)
     ..lineTo(0, cornerRadius)
-    ..arcToPoint(
-      Offset(cornerRadius, 0),
-      radius: const Radius.circular(cornerRadius),
-    )
+    ..cubicTo(0, inset, inset, 0, cornerRadius, 0)
     ..close();
 }
 
@@ -167,11 +180,13 @@ class NotchedNavBar extends StatelessWidget {
                 ),
                 Positioned(
                   top: 0,
-                  child: _CenterButton(
-                    key: Key('bottom_nav_${centerItem.id}_raised'),
-                    label: centerItem.label,
-                    selected: selectedIndex == centerIndex,
-                    onTap: () => onSelected(centerIndex),
+                  child: PressScale(
+                    child: _CenterButton(
+                      key: Key('bottom_nav_${centerItem.id}_raised'),
+                      label: centerItem.label,
+                      selected: selectedIndex == centerIndex,
+                      onTap: () => onSelected(centerIndex),
+                    ),
                   ),
                 ),
               ],
@@ -195,7 +210,13 @@ class _NavSurface extends StatelessWidget {
       child: ClipPath(
         clipper: const _NotchedNavClipper(),
         clipBehavior: Clip.antiAlias,
-        child: child,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+          child: Material(
+            color: DashboardNavTokens.surface.withValues(alpha: .91),
+            child: child,
+          ),
+        ),
       ),
     );
   }
@@ -217,8 +238,7 @@ class _NavSurfacePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = buildNotchedNavPath(size);
-    canvas.drawShadow(path, DashboardNavTokens.shadow, 8, false);
-    canvas.drawPath(path, Paint()..color = DashboardNavTokens.surface);
+    canvas.drawShadow(path, DashboardNavTokens.shadow, 5, true);
   }
 
   @override
@@ -245,7 +265,13 @@ class _NavDestination extends StatelessWidget {
         ? DashboardNavTokens.active
         : DashboardNavTokens.inactive;
 
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : NotchedNavBar.animationDuration;
     return Semantics(
+      onTap: onTap,
+      excludeSemantics: true,
+      hidden: center,
       button: true,
       selected: selected,
       label: item.label,
@@ -264,7 +290,7 @@ class _NavDestination extends StatelessWidget {
                   child: center
                       ? null
                       : AnimatedSwitcher(
-                          duration: NotchedNavBar.animationDuration,
+                          duration: duration,
                           transitionBuilder:
                               (Widget child, Animation<double> animation) {
                                 return ScaleTransition(
@@ -287,7 +313,7 @@ class _NavDestination extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: AnimatedDefaultTextStyle(
-                    duration: NotchedNavBar.animationDuration,
+                    duration: duration,
                     style: TextStyle(
                       color: color,
                       fontSize: 11,
@@ -300,7 +326,7 @@ class _NavDestination extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 AnimatedContainer(
-                  duration: NotchedNavBar.animationDuration,
+                  duration: duration,
                   width: 5,
                   height: 5,
                   decoration: BoxDecoration(
@@ -337,6 +363,7 @@ class _CenterButton extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: SizedBox(
           width: DashboardMetrics.navRaisedSize,
@@ -348,10 +375,10 @@ class _CenterButton extends StatelessWidget {
               boxShadow: [
                 BoxShadow(
                   color: DashboardNavTokens.centerButton.withValues(
-                    alpha: 0.32,
+                    alpha: 0.20,
                   ),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),

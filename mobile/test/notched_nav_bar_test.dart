@@ -1,4 +1,4 @@
-import 'dart:math' show cos, sin;
+import 'dart:math' show cos, sin, sqrt;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -36,10 +36,23 @@ void main() {
     });
 
     test('the notch is symmetric', () {
-      expect(
-        path.contains(const Offset(40, 30)),
-        path.contains(const Offset(360 - 40, 30)),
-      );
+      for (final width in [288.0, 358.0, 520.0]) {
+        final outline = buildNotchedNavPath(Size(width, 68));
+        expect(outline.computeMetrics().single.isClosed, isTrue);
+        for (double y = .35; y < 68; y += 2) {
+          for (double x = .25; x < width / 2; x += 2) {
+            expect(
+              outline.contains(Offset(x, y)),
+              outline.contains(Offset(width - x, y)),
+            );
+          }
+        }
+        for (final dx in [-24.0, 0.0, 24.0]) {
+          final depth = 4 + sqrt(34 * 34 - dx * dx);
+          expect(outline.contains(Offset(width / 2 + dx, depth - .5)), isFalse);
+          expect(outline.contains(Offset(width / 2 + dx, depth + .5)), isTrue);
+        }
+      }
     });
 
     test('the outer corners are rounded', () {

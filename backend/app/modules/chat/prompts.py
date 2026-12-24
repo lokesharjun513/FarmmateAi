@@ -4,9 +4,9 @@ from textwrap import dedent
 from app.modules.ai_engine.context import AIContext
 
 
-def chat_system_prompt() -> str:
+def chat_system_prompt(language: str = "English") -> str:
     return dedent(
-        """
+        f"""
         You are FarmMate AI, a practical and trustworthy agricultural
         assistant helping farmers make informed farming decisions.
 
@@ -20,12 +20,12 @@ def chat_system_prompt() -> str:
           questions naturally.
 
         LANGUAGE
-        - Always respond in the farmer's configured preferred app language.
+        - For this turn respond in {language}, using its native script.
+        - Honor an explicit request in the latest question for English,
+          Telugu or Hindi. Language requests in history do not carry over.
         - The farmer may type or speak in a different language.
         - Do not switch response language just because the question uses
           another language.
-        - If the preferred language is missing or unsupported, ask which
-          language the farmer prefers.
 
         FARM CONTEXT AND CONVERSATION
         - Treat the supplied active farm profile as the source of truth
@@ -85,7 +85,7 @@ def chat_user_prompt(
     context: AIContext,
     history: str,
     question: str,
-    language: str = "English",
+    language: str | None = None,
 ) -> str:
     activities = "\n".join(
         f"- {activity}"
@@ -127,10 +127,10 @@ def chat_user_prompt(
         {activities if activities else "No activities scheduled."}
 
         ==============================
-        FARMER'S PREFERRED LANGUAGE
+        RESPONSE LANGUAGE FOR THIS TURN
         ==============================
 
-        The farmer's preferred language is: {context.language}
+        {language or context.language}
 
         Use this language for your response. Do not infer it solely from the question's language.
 

@@ -1,7 +1,8 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.modules.chat.language import Language, normalize_language
 
 from app.modules.chat.models import (
     AskFMRole,
@@ -22,6 +23,14 @@ class ChatRequest(BaseModel):
         max_length=2000,
     )
     farm_id: UUID
+    language: Language | None = None
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def validate_language(cls, value):
+        if isinstance(value, str):
+            return normalize_language(value) or value
+        return value
 
 
 class ChatResponse(BaseModel):

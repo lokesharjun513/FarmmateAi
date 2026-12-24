@@ -64,6 +64,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (project.findProperty("isolatedDev") == "true") {
+                applicationIdSuffix = ".dev"
+            }
+        }
         release {
             // Uses the owner upload keystore when key.properties is present;
             // debug signing remains the fallback for local/QA builds.

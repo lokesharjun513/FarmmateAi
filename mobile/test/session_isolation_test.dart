@@ -311,6 +311,7 @@ void main() {
       find.byKey(const Key('ask_fm_input')),
       'Old account question',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('ask_fm_send_button')));
     await tester.pump();
     expect(find.text('FarmMate AI is thinking…'), findsOneWidget);
@@ -325,7 +326,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Old account private answer'), findsNothing);
-    expect(find.text('Ask about your farm'), findsOneWidget);
+    expect(find.text('How can I help your farm?'), findsOneWidget);
   });
 
   test(

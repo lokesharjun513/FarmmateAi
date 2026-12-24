@@ -6,6 +6,7 @@ from app.modules.activity.repository import ActivityRepository
 from app.modules.ai_engine.context_builder import AIContextBuilder
 from app.modules.ai_engine.providers.ai_provider import AIProviderError
 from app.modules.chat.chat_planner import ChatPlanner
+from app.modules.chat.language import Language
 from app.modules.chat.message_repository import MessageRepository
 from app.modules.chat.session_repository import SessionRepository
 from app.modules.chat.session_service import SessionService
@@ -55,6 +56,7 @@ class ChatService:
         current_farmer: Farmer,
         message: str,
         farm_id: UUID | None = None,
+        language: Language | None = None,
     ) -> str:
         """
         Complete Ask FM workflow.
@@ -127,6 +129,9 @@ class ChatService:
                 if farm is not None
                 else await self.context_builder.build(current_farmer)
             )
+            if language is not None:
+                # The builder creates a fresh context per exchange. Never mutate Farmer.
+                context = context.model_copy(update={"language": language})
             t_context = time.perf_counter() - t0
 
             # --- Step 5: Ask AI ---
