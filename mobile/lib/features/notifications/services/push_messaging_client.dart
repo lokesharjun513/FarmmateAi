@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 
 import 'push_message.dart';
 
@@ -17,7 +18,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 }
 
 abstract interface class PushMessagingClient {
-  Future<bool> requestPermission();
+  Future<bool> notificationsAllowed();
 
   Future<String?> registerForFid();
 
@@ -44,12 +45,16 @@ class FirebasePushMessagingClient implements PushMessagingClient {
       _injected ?? FirebaseMessaging.instance;
 
   @override
-  Future<bool> requestPermission() async {
-    final settings = await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+  Future<bool> notificationsAllowed() async {
+    // Android prompts belong to the startup sequence or an explicit settings
+    // action. Login, token refresh and lifecycle resumes must only check.
+    final settings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+        ? await _messaging.getNotificationSettings()
+        : await _messaging.requestPermission(
+            alert: true,
+            badge: true,
+            sound: true,
+          );
 
     return settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional;

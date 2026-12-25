@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farmmate_theme.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -7,11 +8,11 @@ import '../presentation/weather_visual_theme.dart';
 /// Premium frosted-glass surface for the Weather Details screen.
 ///
 /// Real glassmorphism per the Phase 2.1 design spec:
-///   - ClipRRect + BackdropFilter with `ImageFilter.blur` (sigma 24)
+///   - ClipRRect + BackdropFilter with `ImageFilter.blur` (shared sigma)
 ///   - diagonal translucent white gradient fill (8–16% opacity)
 ///   - thin 1 logical-pixel light border (20–30% opacity)
 ///   - 22–24dp corner radius
-///   - soft outer shadow: black ~10% opacity, blur 24, offset (0, 6)
+///   - soft outer shadow: shared tinted elevation
 ///   - internal padding 16dp
 ///
 /// The blur is clipped to the card bounds; sibling cards never overlap
@@ -25,7 +26,7 @@ class WeatherGlassCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.borderRadius = const BorderRadius.all(Radius.circular(22)),
-    this.blurSigma = 24,
+    this.blurSigma = FarmMateMetrics.glassSigma,
     this.fillOpacity = 0.12,
     this.borderOpacity = 0.26,
   });
@@ -81,10 +82,8 @@ class WeatherGlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: radius,
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 24,
-            offset: const Offset(0, 6),
+          FarmMateMetrics.shadow(
+            Theme.of(context).brightness == Brightness.dark,
           ),
         ],
       ),

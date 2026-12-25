@@ -8,7 +8,13 @@ The backend is a FastAPI application Python 3.11+ with PostgreSQL, and the front
 
 ## Architecture Summary
 
+Shared Flutter presentation: `mobile/lib/app/theme/farmmate_theme.dart` and `dashboard_tokens.dart` own visual tokens; `mobile/lib/app/theme/farm_motion.dart` and `mobile/lib/shared/widgets/press_scale.dart` own transitions and touch feedback. Use `mobile/lib/shared/farm_numbers.dart` for display values only.
+
+Android startup permissions are sequenced by `mobile/lib/core/startup_permissions.dart`. Keep push registration and automatic weather refresh non-interactive. The shared dashboard mark is `mobile/lib/shared/widgets/farm_mate_brand_tile.dart`; the native splash references the existing Android `@mipmap/ic_launcher`.
+
 ### High-Level Layers
+
+Android uses edge-to-edge in `mobile/lib/main.dart`. The splash temporarily requests immersive mode and restores edge-to-edge on disposal. Non-splash routes wait for auth restoration and startup permission decisions in `mobile/lib/app/router/app_router.dart`. See the [Phase 1 report](../reports/FarmMate_AI_1.0.4_8_OPEN_UI_PHASE1.md) for evidence and device limitations.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐

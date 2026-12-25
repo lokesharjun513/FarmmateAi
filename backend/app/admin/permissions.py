@@ -37,6 +37,8 @@ PERMISSIONS: dict[str, str] = {
     "users.revoke_sessions": "Revoke all existing farmer JWTs.",
     "audit.view": "Read the administrative audit log.",
     "admins.manage": "Manage administrator accounts and roles.",
+    "ai_gateway.view": "View AI gateway providers, models and health.",
+    "ai_gateway.manage": "Refresh discovery, benchmark and toggle AI gateway eligibility.",
 }
 
 ALL_PERMISSIONS = tuple(PERMISSIONS)

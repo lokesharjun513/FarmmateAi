@@ -1,5 +1,5 @@
 from app.modules.ai_engine.context import AIContext
-from app.modules.ai_engine.providers.ai_provider import AIProvider
+from app.modules.ai_engine.providers.ai_provider import AIProvider, AIProviderError
 from app.modules.chat.language import response_language
 from app.modules.chat.prompts import (
     chat_system_prompt,
@@ -35,9 +35,14 @@ class ChatPlanner:
             language=language,
         )
 
-        response = await self.provider.generate(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-        )
+        try:
+            response = await self.provider.generate(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                language=language,
+            )
+        except AIProviderError as exc:
+            exc.language=language
+            raise
 
         return response.strip()

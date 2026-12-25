@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -203,14 +204,17 @@ class _FarmHistoryScreenState extends State<FarmHistoryScreen> {
                             itemCount: group.value.length,
                             itemBuilder: (context, index) {
                               final activity = group.value[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: ActivityTile(
-                                  activity: activity,
-                                  onTap: () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => ActivityDetailsScreen(
-                                        activity: activity,
+                              return ListEntrance(
+                                index: index,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: ActivityTile(
+                                    activity: activity,
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => ActivityDetailsScreen(
+                                          activity: activity,
+                                        ),
                                       ),
                                     ),
                                   ),

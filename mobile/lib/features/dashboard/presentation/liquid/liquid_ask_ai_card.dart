@@ -50,7 +50,7 @@ class LiquidAskAiCard extends StatelessWidget {
                 ),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x33101A2C),
+                    color: Color(0x1C101A2C),
                     blurRadius: 24,
                     spreadRadius: -10,
                     offset: Offset(0, 12),

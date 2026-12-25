@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -142,7 +143,9 @@ class _CropCardListState extends State<_CropCardList> {
               for (var i = 0; i < crops.length; i++)
                 AnimatedContainer(
                   key: Key('crop_page_indicator_$i'),
-                  duration: const Duration(milliseconds: 280),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
                   curve: Curves.easeOutCubic,
                   width: i == _page ? 18 : 6,
                   height: 6,
@@ -460,7 +463,9 @@ class _PlanProgress extends StatelessWidget {
         : l10n.t('lfPlanProgress');
     final percentLabel = value == null
         ? null
-        : l10n.t('lfProgressValue', {'value': value});
+        : l10n.t('lfProgressValue', {
+            'value': FarmNumbers.of(context).whole(value),
+          });
 
     return Semantics(
       label: percentLabel == null ? label : '$label $percentLabel',

@@ -1,3 +1,6 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -267,24 +270,29 @@ class _FarmPortfolioView extends StatelessWidget {
                   itemCount: farms.length,
                   itemBuilder: (context, index) {
                     final farm = farms[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _FarmCard(
-                        farm: farm,
-                        expanded: expandedFarmIds.contains(farm.id),
-                        isSettingPrimary: provider.isSettingPrimaryFor(farm.id),
-                        onToggle: () {
-                          onToggleFarm(farm.id);
-                        },
-                        onSetPrimary: () {
-                          onSetPrimary(farm);
-                        },
-                        onUpdateLocation: () {
-                          onUpdateLocation(farm);
-                        },
-                        onViewDetails: () {
-                          onViewDetails(farm);
-                        },
+                    return ListEntrance(
+                      index: index,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _FarmCard(
+                          farm: farm,
+                          expanded: expandedFarmIds.contains(farm.id),
+                          isSettingPrimary: provider.isSettingPrimaryFor(
+                            farm.id,
+                          ),
+                          onToggle: () {
+                            onToggleFarm(farm.id);
+                          },
+                          onSetPrimary: () {
+                            onSetPrimary(farm);
+                          },
+                          onUpdateLocation: () {
+                            onUpdateLocation(farm);
+                          },
+                          onViewDetails: () {
+                            onViewDetails(farm);
+                          },
+                        ),
                       ),
                     );
                   },
@@ -352,20 +360,23 @@ class _AddFarmButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Material(
-      color: colors.fillSubtle,
-      shape: const CircleBorder(),
-      child: InkWell(
-        key: const Key('farm_tab_add_button'),
-        customBorder: const CircleBorder(),
-        onTap: enabled ? onTap : null,
-        child: SizedBox(
-          width: 48,
-          height: 48,
-          child: Icon(
-            Icons.add_rounded,
-            size: 24,
-            color: enabled ? colors.primaryAction : colors.textTertiary,
+    return PressScale(
+      enabled: enabled,
+      child: Material(
+        color: colors.fillSubtle,
+        shape: const CircleBorder(),
+        child: InkWell(
+          key: const Key('farm_tab_add_button'),
+          customBorder: const CircleBorder(),
+          onTap: enabled ? onTap : null,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: Icon(
+              Icons.add_rounded,
+              size: 24,
+              color: enabled ? colors.primaryAction : colors.textTertiary,
+            ),
           ),
         ),
       ),
@@ -566,122 +577,124 @@ class _FarmCard extends StatelessWidget {
         children: [
           Material(
             color: Colors.transparent,
-            child: InkWell(
-              key: Key('farm_card_toggle_${farm.id}'),
-              onTap: onToggle,
-              borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.primaryAction.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+            child: PressScale(
+              child: InkWell(
+                key: Key('farm_card_toggle_${farm.id}'),
+                onTap: onToggle,
+                borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.primaryAction.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.agriculture_rounded,
+                          color: colors.primaryAction,
+                          size: 22,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.agriculture_rounded,
-                        color: colors.primaryAction,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  farm.farmName.trim().isEmpty
-                                      ? context.l10n.t('farmUnnamed')
-                                      : farm.farmName.trim(),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: colors.textPrimary,
-                                    fontSize: 17.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.2,
-                                    height: 1.25,
-                                  ),
-                                ),
-                              ),
-                              if (farm.isPrimary) ...[
-                                const SizedBox(width: 8),
-                                const _PrimaryBadge(),
-                              ],
-                            ],
-                          ),
-                          if (location.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 1),
-                                  child: Icon(
-                                    Icons.location_on_outlined,
-                                    color: colors.textSecondary,
-                                    size: 16,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                Expanded(
+                                Flexible(
                                   child: Text(
-                                    location,
+                                    farm.farmName.trim().isEmpty
+                                        ? context.l10n.t('farmUnnamed')
+                                        : farm.farmName.trim(),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: colors.textSecondary,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w400,
-                                      height: 1.35,
+                                      color: colors.textPrimary,
+                                      fontSize: 17.5,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.2,
+                                      height: 1.25,
                                     ),
                                   ),
                                 ),
+                                if (farm.isPrimary) ...[
+                                  const SizedBox(width: 8),
+                                  const _PrimaryBadge(),
+                                ],
                               ],
                             ),
-                          ],
-                          if (hasLand) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              '${_formatNumber(farm.landArea)} ${_landUnit(context, farm)}',
-                              style: TextStyle(
-                                color: colors.textSecondary,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w400,
-                                height: 1.35,
+                            if (location.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 1),
+                                    child: Icon(
+                                      Icons.location_on_outlined,
+                                      color: colors.textSecondary,
+                                      size: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      location,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: colors.textSecondary,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w400,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
+                            ],
+                            if (hasLand) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                '${FarmNumbers.of(context).area(farm.landArea)} ${_landUnit(context, farm)}',
+                                style: TextStyle(
+                                  color: colors.textSecondary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    AnimatedRotation(
-                      turns: expanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: colors.textTertiary,
-                        size: 26,
+                      const SizedBox(width: 8),
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: colors.textTertiary,
+                          size: 26,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
+            duration: FarmMotion.duration(context),
+            curve: expanded ? FarmMotion.enter : FarmMotion.exit,
             alignment: Alignment.topCenter,
             child: expanded
                 ? Container(
@@ -1291,12 +1304,4 @@ String _cleanError(BuildContext context, Object error) {
   }
 
   return message.isEmpty ? context.l10n.t('farmSetPrimaryError') : message;
-}
-
-String _formatNumber(double value) {
-  if (value == value.roundToDouble()) {
-    return value.toInt().toString();
-  }
-
-  return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
 }

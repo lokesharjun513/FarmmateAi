@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -260,7 +261,7 @@ class DashboardWeatherCarouselState extends State<DashboardWeatherCarousel>
       _pageController.animateToPage(
         next,
         duration: _scrollTransition,
-        curve: Curves.easeInOut,
+        curve: Curves.easeOutCubic,
       );
     });
   }
@@ -918,7 +919,7 @@ class _CarouselContentCard extends StatelessWidget {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         display.hasTemperature
-                            ? '${display.temperature.round()}°C'
+                            ? '${FarmNumbers.of(context).whole(display.temperature)}°C'
                             : '--',
                         style: const TextStyle(
                           color: Colors.white,
@@ -949,7 +950,9 @@ class _CarouselContentCard extends StatelessWidget {
                         if (display.feelsLike != null)
                           Text(
                             l10n.t('feelsLikeTemp', {
-                              'temp': display.feelsLike!.round(),
+                              'temp': FarmNumbers.of(
+                                context,
+                              ).whole(display.feelsLike!),
                             }),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -1002,7 +1005,7 @@ class _CarouselContentCard extends StatelessWidget {
                       icon: DashboardIconRole.metricHumidity,
                       label: l10n.t('humidity'),
                       value: display.humidity != null
-                          ? '${display.humidity}%'
+                          ? FarmNumbers.of(context).percent(display.humidity!)
                           : '--',
                     ),
                   ),
@@ -1012,7 +1015,9 @@ class _CarouselContentCard extends StatelessWidget {
                       icon: DashboardIconRole.metricRainChance,
                       label: l10n.t('rainChance'),
                       value: display.rainProbability != null
-                          ? '${display.rainProbability}%'
+                          ? FarmNumbers.of(
+                              context,
+                            ).percent(display.rainProbability!)
                           : '--',
                     ),
                   ),
@@ -1104,7 +1109,7 @@ class _PaginationIndicator extends StatelessWidget {
         for (var i = 0; i < count; i++)
           AnimatedContainer(
             duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
+            curve: Curves.easeOutCubic,
             margin: const EdgeInsets.symmetric(horizontal: 3),
             width: i == activeIndex ? 18 : 6,
             height: 6,

@@ -11,6 +11,7 @@ class BaseAIProvider(ABC):
         user_prompt: str,
         temperature: float | None = None,
         max_tokens: int | None = None,
+        language: str | None = None,
     ) -> str:
 
         raise NotImplementedError

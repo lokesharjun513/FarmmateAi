@@ -17,3 +17,8 @@ class DailyAdvisorResponse(BaseModel):
     recommendations: list[str]
 
     priority: AdvicePriority
+
+    # Dashboard cache freshness (internal; mapped to AdvisorCard fields).
+    generated_at: str | None = None
+
+    is_stale: bool = False

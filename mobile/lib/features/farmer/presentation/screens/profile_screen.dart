@@ -342,7 +342,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   });
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: selected ? Curves.easeOutCubic : Curves.easeIn,
                   width: selected ? 44 : 32,
                   height: selected ? 44 : 32,
                   decoration: BoxDecoration(

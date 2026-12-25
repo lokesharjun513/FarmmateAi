@@ -1,3 +1,5 @@
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -440,7 +442,9 @@ class _ExperienceRow extends StatelessWidget {
               _StepButton(icon: Icons.remove_rounded, onTap: onDecrease),
               const SizedBox(width: 24),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
+                duration: FarmMotion.duration(context),
+                switchInCurve: FarmMotion.enter,
+                switchOutCurve: FarmMotion.exit.flipped,
                 transitionBuilder: (child, animation) {
                   return ScaleTransition(
                     scale: animation,
@@ -500,21 +504,23 @@ class _StepButton extends StatelessWidget {
     final colors = context.colors;
     final enabled = onTap != null;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: colors.fillSubtle,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            icon,
-            color: enabled ? colors.primaryAction : colors.textTertiary,
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(22),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: colors.fillSubtle,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: enabled ? colors.primaryAction : colors.textTertiary,
+            ),
           ),
         ),
       ),

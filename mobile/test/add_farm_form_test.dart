@@ -265,6 +265,10 @@ class FakeLocationService extends LocationService {
   const FakeLocationService();
 
   @override
+  Future<DeviceLocationAccess> checkAccess() async =>
+      DeviceLocationAccess.granted;
+
+  @override
   Future<LocationData?> getCurrentLocation() async {
     return const LocationData(
       latitude: 14.9167,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mobile/app/theme/app_theme.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:mobile/core/session/auth_session.dart';
 import 'package:mobile/features/auth/data/models/user_model.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
@@ -82,9 +83,7 @@ class FakeOnboardingAuthProvider extends ChangeNotifier
   }
 
   @override
-  Future<Map<String, dynamic>> resendResetOtp({
-    required String email,
-  }) async {
+  Future<Map<String, dynamic>> resendResetOtp({required String email}) async {
     return {'status': 'success'};
   }
 
@@ -138,9 +137,7 @@ class FakeOnboardingAuthProvider extends ChangeNotifier
   }
 
   @override
-  Future<Map<String, dynamic>> resendEmailOtp({
-    required String email,
-  }) async {
+  Future<Map<String, dynamic>> resendEmailOtp({required String email}) async {
     return {'status': 'success'};
   }
 
@@ -360,9 +357,8 @@ Widget buildApp({
       ),
       GoRoute(
         path: '/dashboard',
-        builder: (_, _) => const Scaffold(
-          body: Center(child: Text('Dashboard Route')),
-        ),
+        builder: (_, _) =>
+            const Scaffold(body: Center(child: Text('Dashboard Route'))),
       ),
     ],
   );
@@ -371,10 +367,7 @@ Widget buildApp({
 
   return ChangeNotifierProvider<AuthProvider>.value(
     value: authProvider,
-    child: MaterialApp.router(
-      theme: AppTheme.lightTheme,
-      routerConfig: router,
-    ),
+    child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
   );
 }
 
@@ -406,6 +399,74 @@ void main() {
   setUp(() {
     AuthSession.reset();
   });
+
+  testWidgets(
+    'system and toolbar Back leave earlier choices visible and reusable',
+    (tester) async {
+      setPhoneSize(tester);
+      final repo = FakeFarmerRepository();
+      await tester.pumpWidget(
+        buildApp(
+          farmerRepository: repo,
+          authProvider: FakeOnboardingAuthProvider(),
+          locationService: FakeLocationService(location: detectedLocation),
+        ),
+      );
+      await reachFarmStep(tester);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1–3 years'), findsOneWidget);
+      final fade = find
+          .descendant(
+            of: find.byType(FarmEntrance),
+            matching: find.byType(FadeTransition),
+          )
+          .first;
+      expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('English'), findsOneWidget);
+      expect(tester.widget<FadeTransition>(fade).opacity.value, 1);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+      }
+      await finishSkippingFarm(tester);
+      expect(repo.createCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'onboarding choices have accessible targets at double text size',
+    (tester) async {
+      setPhoneSize(tester);
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: buildApp(
+            farmerRepository: FakeFarmerRepository(),
+            authProvider: FakeOnboardingAuthProvider(),
+            locationService: FakeLocationService(location: detectedLocation),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final label in ['English', '1–3 years']) {
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add My Farm'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add My Farm').hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('new account completes onboarding through the backend', (
     tester,
@@ -582,11 +643,12 @@ void main() {
     expect(find.text('Try Again'), findsOneWidget);
     expect(find.text('Continue Without Location'), findsOneWidget);
     expect(find.textContaining('Which language'), findsNothing);
+    expect(locationService.calls, 0);
 
     await tester.tap(find.text('Try Again'));
     await tester.pumpAndSettle();
 
-    expect(locationService.calls, 2);
+    expect(locationService.calls, 1);
 
     await tester.tap(find.text('Continue Without Location'));
     await tester.pumpAndSettle();
@@ -621,7 +683,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(locationService.appSettingsCalls, 1);
-    expect(locationService.calls, 1);
+    expect(locationService.calls, 0);
   });
 
   testWidgets('disabled location services offer settings', (tester) async {

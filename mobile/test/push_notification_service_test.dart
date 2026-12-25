@@ -46,7 +46,7 @@ class FakeMessagingClient implements PushMessagingClient {
   final _opened = StreamController<PushMessage>.broadcast();
 
   @override
-  Future<bool> requestPermission() async {
+  Future<bool> notificationsAllowed() async {
     permissionRequests += 1;
     return permissionGranted;
   }

@@ -1,12 +1,11 @@
-"""Standalone AI provider smoke test - no database access.
+"""AI gateway smoke test. Requires the migrated registry and owner approval.
 
 Usage (from ``backend/``)::
 
     python scripts/ai_smoke_test.py
 
-Reads the same environment configuration as the API (``AI_API_URL``,
-``AI_API_KEY``, ``AI_MODEL``) and sends one minimal chat-completion request
-through the centralized :class:`AIProvider`.
+Uses the API configuration and may send multiple eligible upstream attempts
+for one synthetic request. This writes gateway metrics.
 
 It reports the provider hostname, model, whether a key is configured, the
 HTTP status, duration, parsing result and a friendly failure reason.
@@ -82,7 +81,11 @@ def friendly_reason(error: BaseException) -> str:
 
 
 def _print_header() -> None:
-    api_key = settings.AI_API_KEY.get_secret_value().strip()
+    if settings.AI_MODEL==settings.AI_GATEWAY_COMBO_NAME or not settings.AI_API_URL:
+        print("Virtual model     : farmmate-auto")
+        print("Enabled providers :",sum(p.enabled for p in settings.ai_providers))
+        return
+    api_key = settings.AI_API_KEY.get_secret_value().strip() if settings.AI_API_KEY else ""
 
     print("FarmMate AI provider smoke test")
     print("--------------------------------")

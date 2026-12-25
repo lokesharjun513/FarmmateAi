@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -378,31 +380,36 @@ class _RecommendedCropsScreenState extends State<RecommendedCropsScreen> {
               padding: EdgeInsets.only(
                 bottom: index == crops.length - 1 ? 0 : 12,
               ),
-              child: _RecommendationCard(
-                crop: crops[index],
+              child: ListEntrance(
                 index: index,
-                localName: _localNameFor(crops[index].cropName),
-                // The first recommendation is the highest-ranked one from the
-                // AI response; the badge reflects that ranking, never the
-                // user's selection.
-                showTopPick: index == 0,
-                isSelected:
-                    _selectedRecommendation?.cropName.trim() ==
-                    crops[index].cropName.trim(),
-                onSelect: () {
-                  final selected = _selectedRecommendation;
+                child: PressScale(
+                  child: _RecommendationCard(
+                    crop: crops[index],
+                    index: index,
+                    localName: _localNameFor(crops[index].cropName),
+                    // The first recommendation is the highest-ranked one from the
+                    // AI response; the badge reflects that ranking, never the
+                    // user's selection.
+                    showTopPick: index == 0,
+                    isSelected:
+                        _selectedRecommendation?.cropName.trim() ==
+                        crops[index].cropName.trim(),
+                    onSelect: () {
+                      final selected = _selectedRecommendation;
 
-                  if (selected?.cropName.trim() ==
-                      crops[index].cropName.trim()) {
-                    setState(() {
-                      _selectedRecommendation = null;
-                    });
-                  } else {
-                    setState(() {
-                      _selectedRecommendation = crops[index];
-                    });
-                  }
-                },
+                      if (selected?.cropName.trim() ==
+                          crops[index].cropName.trim()) {
+                        setState(() {
+                          _selectedRecommendation = null;
+                        });
+                      } else {
+                        setState(() {
+                          _selectedRecommendation = crops[index];
+                        });
+                      }
+                    },
+                  ),
+                ),
               ),
             ),
           if (provider.hasError)
@@ -936,8 +943,8 @@ class _RecommendationCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         child: AnimatedContainer(
           key: Key('crop_recommendation_card_$index'),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
+          duration: FarmMotion.duration(context),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: isSelected
@@ -998,7 +1005,9 @@ class _RecommendationCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 200),
+                          duration: FarmMotion.duration(context),
+                          switchInCurve: FarmMotion.enter,
+                          switchOutCurve: FarmMotion.exit.flipped,
                           child: Icon(
                             isSelected
                                 ? Icons.check_circle_rounded

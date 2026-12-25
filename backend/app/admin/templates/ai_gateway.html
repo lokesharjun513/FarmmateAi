@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}AI Gateway{% endblock %}
+{% block page_title %}AI Gateway{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI Gateway</h1>
+    <p class="muted">Virtual model <strong>{{ combo_name }}</strong> resolves dynamically across approved providers. API keys are managed only through environment configuration and are never shown here.</p>
+  </div>
+  {% if can_manage %}
+  <div>
+    <form method="post" action="{{ base_path }}/ai-gateway/discovery" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-primary" type="submit">Refresh model inventory</button>
+    </form>
+    <form method="post" action="{{ base_path }}/ai-gateway/benchmark" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-ghost" type="submit">Run bounded benchmark</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if config_warnings %}
+<section class="card">
+  <h2>Configuration warnings</h2>
+  <ul>
+    {% for warning in config_warnings %}<li>{{ warning }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Runtime</h2>
+  <p>Approval permits commercial use and farmer data processing. Free verification confirms the free inventory claims for this account. Check terms, quotas and privacy first. Disabling a model removes it from routing and testing.</p>
+  <p class="muted">
+    Active requests: {{ runtime.get('active_requests', 'n/a') }} ·
+    Queue depth: {{ runtime.get('queue_depth', 'n/a') }} ·
+    Benchmark calls today: {{ runtime.get('benchmark_calls_today', 'n/a') }}
+  </p>
+</section>
+
+<section class="card">
+  <h2>Providers</h2>
+  {% if providers %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Provider</th><th>Host</th><th>Enabled</th><th>Approved</th>
+          <th>Free-tier verified</th><th>Health</th><th>Discovery</th>
+          <th>Last discovery</th><th>Next refresh</th><th>Models (active/total)</th>
+          {% if can_manage %}<th>Actions</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in providers %}
+        <tr>
+          <td>{{ p.name }}</td>
+          <td>{{ p.api_url_host }}</td>
+          <td>{{ 'yes' if p.enabled else 'no' }}</td>
+          <td>{{ 'yes' if p.approved else 'no' }}</td>
+          <td>{{ 'yes' if p.free_tier_verified else 'no' }}</td>
+          <td>{{ p.health_status }}{% if p.last_error_code %} ({{ p.last_error_code }}){% endif %}
+            {% set live = runtime.get('providers', {}).get(p.name) %}
+            {% if live %}<br>{{ live.circuit }} · {{ live.active }} active
+            <br>RPM / TPM / RPD: {{ live.rpm or '?' }} / {{ live.tpm or '?' }} / {{ live.rpd or '?' }}
+            <br>Used today (process): {{ live.used_today }}
+            {% if live.blocked_until %}<br>Rate limit reset (epoch): {{ live.blocked_until }}{% endif %}{% endif %}
+            <br>Eligible: {{ members|selectattr('provider','equalto',p.name)|list|length }}</td>
+          <td>{{ p.discovery_status }}</td>
+          <td>{{ p.last_discovery_at | dt if p.last_discovery_at else '—' }}</td>
+          <td>{{ p.next_refresh_at | dt if p.next_refresh_at else '—' }}</td>
+          <td>{{ p.models_active }}/{{ p.models_total }}</td>
+          {% if can_manage %}
+          <td>
+            <form method="post" action="{{ base_path }}/ai-gateway/providers/approval">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="provider_name" value="{{ p.name }}">
+              <label><input type="checkbox" name="approved" {% if p.approved %}checked{% endif %}> Approved</label>
+              <label><input type="checkbox" name="free_tier_verified" {% if p.free_tier_verified %}checked{% endif %}> Free verified</label>
+              <button class="btn btn-ghost" type="submit">Save</button>
+            </form>
+            <form method="post" action="{{ base_path }}/ai-gateway/providers/reset-circuit">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="provider_name" value="{{ p.name }}">
+              <button class="btn btn-ghost" type="submit">Reset circuit</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No providers registered yet. Run a discovery refresh after configuring environment variables.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>Active combo members ({{ combo_name }})</h2>
+  {% if members %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Model</th><th>Provider</th><th>Languages</th><th>Benchmarks (en/te/hi)</th>
+          <th>Weight</th><th>Requests 7d</th><th>Success 7d</th>
+          <th>Avg latency</th><th>p95 latency</th>
+          {% if can_manage %}<th>Eligibility</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in members %}
+        <tr>
+          <td>{{ m.upstream_model_id }}</td>
+          <td>{{ m.provider }}</td>
+          <td>{{ m.languages | join(', ') }}</td>
+          <td>
+            {{ 'pass' if m.benchmark_by_language.get('en') else '—' }} /
+            {{ 'pass' if m.benchmark_by_language.get('te') else '—' }} /
+            {{ 'pass' if m.benchmark_by_language.get('hi') else '—' }}
+          </td>
+          <td>{{ m.weight }}</td>
+          <td>{{ m.requests_7d }}</td>
+          <td>{{ ('%.0f%% / %.0f%% failed' % (m.success_rate_7d * 100,100-m.success_rate_7d*100)) if m.success_rate_7d is not none else '—' }}</td>
+          <td>{{ m.avg_latency_ms if m.avg_latency_ms is not none else '—' }}</td>
+          <td>{{ m.p95_latency_ms if m.p95_latency_ms is not none else '—' }}</td>
+          {% if can_manage %}
+          <td>
+            <form method="post" action="{{ base_path }}/ai-gateway/models/toggle">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="qualified_id" value="{{ m.qualified_id }}">
+              <input type="hidden" name="enabled" value="false">
+              <button class="btn btn-ghost" type="submit">Disable</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No eligible models in the combo yet. Models join only after approval, free-tier verification and a passing benchmark.</p>
+  {% endif %}
+</section>
+<section class="card">
+  <h2>Inventory and quality review</h2>
+  <p>Latest synthetic checks per language. Script and relevance checks do not establish agricultural correctness. Usage is per attempt; missing values are unknown. Runtime statistics above cover up to 500 recent attempts per member.</p>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Requested identity</th><th>Availability</th><th>Last runtime attempt</th><th>Benchmark evidence</th><th>Owner control</th></tr></thead>
+    <tbody>
+    {% for m in models %}
+    <tr>
+      <td>{{ m.qualified_id }}</td>
+      <td>{{ availability[m.id] | replace('_', ' ') }} · {{ 'present' if m.active else 'absent' }} · {{ 'enabled' if m.enabled else 'disabled' }}
+        · {{ 'free verified' if m.free_tier_verified else 'cost unverified' }}
+        · {{ (m.model_metadata or {}).get('exclude_reason') or '' }}
+        {% set suggestion = replacements[m.id] %}
+        {% if suggestion %}<br>Suggested: {{ suggestion[0] }} ({{ suggestion[1] }}){% endif %}
+      </td>
+      <td>{{ (m.model_metadata or {}).get('circuit','—') }}
+        {% set upstream = (m.model_metadata or {}).get('last_upstream_error') %}
+        {% if upstream %}<br>HTTP {{ upstream.http_status }} · {{ upstream.provider_status or upstream.provider_code or '—' }} · {{ upstream.provider_message or '—' }}
+        <br>{{ upstream.timestamp }}{% if upstream.request_id %} · Request {{ upstream.request_id }}{% endif %}{% endif %}
+        {% set usage=(m.model_metadata or {}).get('last_usage') %}
+        {% if usage %}<br>Returned: {{ usage.returned_model }}<br>Prompt / completion / reasoning: {{ usage.prompt_tokens }} / {{ usage.completion_tokens }} / {{ usage.reasoning_tokens }}<br>Reported cost: {{ usage.reported_cost }}{% endif %}
+      </td>
+      <td>{% for lang,b in evidence.get(m.id,{}).items() %}
+        <p>{{ lang }} · {{ b.ran_at|dt }} · {{ 'pass' if b.success else b.error_category }} · {{ b.latency_ms|round(1) if b.latency_ms else '—' }} ms<br>
+        Returned: {{ (b.evidence or {}).get('returned_model') }} · tokens (input/output/reasoning): {{ (b.evidence or {}).get('prompt_tokens') }}/{{ (b.evidence or {}).get('completion_tokens') }}/{{ (b.evidence or {}).get('reasoning_tokens') }} · cost: {{ (b.evidence or {}).get('reported_cost') }}</p>
+      {% endfor %}</td>
+      <td>{% if can_manage %}
+      <form method="post" action="{{ base_path }}/ai-gateway/models/toggle">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="qualified_id" value="{{ m.qualified_id }}">
+        <input type="hidden" name="enabled" value="{{ 'false' if m.enabled else 'true' }}">
+        <button class="btn btn-ghost">{{ 'Disable' if m.enabled else 'Enable' }}</button>
+      </form>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

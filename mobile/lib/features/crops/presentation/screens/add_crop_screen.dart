@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -487,7 +488,7 @@ class _FarmCard extends StatelessWidget {
                       children: [
                         _MetaPill(
                           icon: Icons.landscape_outlined,
-                          label: _areaLabel(farm),
+                          label: _areaLabel(context, farm),
                         ),
                         if (farm.soilType != null &&
                             farm.soilType!.trim().isNotEmpty)
@@ -548,16 +549,11 @@ class _FarmCard extends StatelessWidget {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
-  static String _areaLabel(FarmModel farm) {
+  static String _areaLabel(BuildContext context, FarmModel farm) {
     final unit = farm.landUnit.trim();
     final area = farm.landArea;
 
-    String text;
-    if (area == area.roundToDouble()) {
-      text = area.toInt().toString();
-    } else {
-      text = area.toString();
-    }
+    final text = FarmNumbers.of(context).area(area);
 
     return '$text $unit';
   }

@@ -43,7 +43,8 @@ class AIGreetingCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Text('🌱 ', style: TextStyle(fontSize: 18)),
+                    const Icon(Icons.eco_rounded, size: 20),
+                    const SizedBox(width: 4),
                     Flexible(
                       child: Text(
                         '${context.l10n.t('goodMorning')}, $farmerName',

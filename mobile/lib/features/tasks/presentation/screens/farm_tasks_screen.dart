@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -73,7 +75,8 @@ class _FarmTasksScreenState extends State<FarmTasksScreen> {
 
       Scrollable.ensureVisible(
         target,
-        duration: const Duration(milliseconds: 350),
+        duration: FarmMotion.duration(target),
+        curve: FarmMotion.enter,
         alignment: 0.1,
       );
     });
@@ -319,15 +322,18 @@ class _FarmTasksScreenState extends State<FarmTasksScreen> {
     Widget tiles(List<FarmActivityItemModel> items, {bool isToday = false}) =>
         SliverList.builder(
           itemCount: items.length,
-          itemBuilder: (_, index) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: ActivityTile(
-              activity: items[index],
-              isToday: isToday,
-              pendingOperation: context
-                  .read<TaskProvider>()
-                  .pendingOperationForActivity(items[index].id),
-              onTap: () => _openActivity(items[index]),
+          itemBuilder: (_, index) => ListEntrance(
+            index: index,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: ActivityTile(
+                activity: items[index],
+                isToday: isToday,
+                pendingOperation: context
+                    .read<TaskProvider>()
+                    .pendingOperationForActivity(items[index].id),
+                onTap: () => _openActivity(items[index]),
+              ),
             ),
           ),
         );
@@ -793,42 +799,44 @@ class _MonthGrid extends StatelessWidget {
           button: true,
           selected: isSelected,
           label: _daySemantics(context, date, dayActivities, isToday),
-          child: InkWell(
-            key: Key('calendar_day_$day'),
-            onTap: () => onSelect(date),
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              margin: const EdgeInsets.all(1.5),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? colors.primaryAction.withValues(alpha: 0.14)
-                    : isToday
-                    ? colors.green.withValues(alpha: 0.10)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                border: isSelected
-                    ? Border.all(color: colors.primaryAction, width: 1.2)
-                    : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '$day',
-                    style: TextStyle(
-                      color: isToday ? colors.green : colors.textPrimary,
-                      fontSize: 13.5,
-                      fontWeight: isToday || isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
+          child: PressScale(
+            child: InkWell(
+              key: Key('calendar_day_$day'),
+              onTap: () => onSelect(date),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                margin: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? colors.primaryAction.withValues(alpha: 0.14)
+                      : isToday
+                      ? colors.green.withValues(alpha: 0.10)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(12),
+                  border: isSelected
+                      ? Border.all(color: colors.primaryAction, width: 1.2)
+                      : null,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '$day',
+                      style: TextStyle(
+                        color: isToday ? colors.green : colors.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: isToday || isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  if (marker != null)
-                    Icon(marker.icon, size: 10, color: marker.color)
-                  else
-                    const SizedBox(height: 8),
-                ],
+                    const SizedBox(height: 2),
+                    if (marker != null)
+                      Icon(marker.icon, size: 10, color: marker.color)
+                    else
+                      const SizedBox(height: 8),
+                  ],
+                ),
               ),
             ),
           ),

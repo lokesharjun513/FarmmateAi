@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -472,43 +473,45 @@ class _TimeRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: () async {
-        final picked = await _pickTime(context, hour);
+    return PressScale(
+      child: InkWell(
+        onTap: () async {
+          final picked = await _pickTime(context, hour);
 
-        if (picked != null) {
-          onChanged(picked.$1);
-        }
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
+          if (picked != null) {
+            onChanged(picked.$1);
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(
+                _formatHour(hour),
                 style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
+                  color: colors.textSecondary,
+                  fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-            ),
-            Text(
-              _formatHour(hour),
-              style: TextStyle(
-                color: colors.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: colors.textTertiary,
               ),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 19,
-              color: colors.textTertiary,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -531,33 +534,35 @@ class _ValueRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
+    return PressScale(
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
-            Text(
-              value,
-              style: TextStyle(color: colors.textSecondary, fontSize: 13),
-            ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 19,
-              color: colors.textTertiary,
-            ),
-          ],
+              Text(
+                value,
+                style: TextStyle(color: colors.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: colors.textTertiary,
+              ),
+            ],
+          ),
         ),
       ),
     );

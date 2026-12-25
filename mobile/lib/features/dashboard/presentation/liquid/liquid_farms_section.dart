@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -325,6 +326,7 @@ class _FarmCard extends StatelessWidget {
                 ),
                 const SizedBox(width: DashboardMetrics.s1),
                 PopupMenuButton<String>(
+                  popUpAnimationStyle: FarmMotion.menu(context),
                   tooltip: l10n.t('lfFarmMenu'),
                   icon: Icon(
                     Icons.more_vert_rounded,

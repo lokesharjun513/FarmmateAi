@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -268,75 +269,83 @@ class _NavDestination extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : NotchedNavBar.animationDuration;
-    return Semantics(
-      onTap: onTap,
-      excludeSemantics: true,
-      hidden: center,
-      button: true,
-      selected: selected,
-      label: item.label,
-      child: ExcludeSemantics(
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const StadiumBorder(),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Column(
-              children: [
-                const SizedBox(height: DashboardMetrics.navItemTopPadding),
-                SizedBox(
-                  height: 24,
-                  width: 24,
-                  child: center
-                      ? null
-                      : AnimatedSwitcher(
-                          duration: duration,
-                          transitionBuilder:
-                              (Widget child, Animation<double> animation) {
-                                return ScaleTransition(
-                                  scale: animation,
-                                  child: FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
-                                );
-                              },
-                          child: DashboardGlyph(
-                            selected ? item.activeIcon : item.icon,
-                            key: ValueKey(selected),
-                            size: 24,
-                            color: color,
+    return PressScale(
+      child: Semantics(
+        onTap: onTap,
+        excludeSemantics: true,
+        hidden: center,
+        button: true,
+        selected: selected,
+        label: item.label,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const StadiumBorder(),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Column(
+                children: [
+                  const SizedBox(height: DashboardMetrics.navItemTopPadding),
+                  SizedBox(
+                    height: 24,
+                    width: 24,
+                    child: center
+                        ? null
+                        : AnimatedSwitcher(
+                            switchInCurve: FarmMotion.enter,
+                            switchOutCurve: FarmMotion.exit.flipped,
+                            duration: duration,
+                            transitionBuilder:
+                                (Widget child, Animation<double> animation) {
+                                  return ScaleTransition(
+                                    scale: animation,
+                                    child: FadeTransition(
+                                      opacity: animation,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                            child: DashboardGlyph(
+                              selected ? item.activeIcon : item.icon,
+                              key: ValueKey(selected),
+                              size: 24,
+                              color: color,
+                            ),
                           ),
-                        ),
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: AnimatedDefaultTextStyle(
-                    duration: duration,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      letterSpacing: 0,
-                      height: 1.15,
+                  ),
+                  const SizedBox(height: 3),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedDefaultTextStyle(
+                      curve: FarmMotion.enter,
+                      duration: duration,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 11,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        letterSpacing: 0,
+                        height: 1.15,
+                      ),
+                      child: Text(item.label, maxLines: 1, softWrap: false),
                     ),
-                    child: Text(item.label, maxLines: 1, softWrap: false),
                   ),
-                ),
-                const SizedBox(height: 4),
-                AnimatedContainer(
-                  duration: duration,
-                  width: 5,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: selected
-                        ? DashboardNavTokens.active
-                        : Colors.transparent,
+                  const SizedBox(height: 4),
+                  AnimatedContainer(
+                    duration: duration,
+                    curve: selected ? FarmMotion.enter : FarmMotion.exit,
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? DashboardNavTokens.active
+                          : Colors.transparent,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

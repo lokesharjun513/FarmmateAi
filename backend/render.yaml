@@ -20,9 +20,13 @@ services:
         sync: false
       - key: JWT_SECRET_KEY
         sync: false
-      - key: AI_API_URL
+      # Universal AI gateway. Secrets are sync:false; non-secret AI
+      # settings are set with `value` in the Render dashboard (see
+      # docs/AI_GATEWAY_RENDER_DEPLOYMENT.md). Legacy AI_API_URL /
+      # AI_API_KEY remain supported by the code during migration.
+      - key: AI_PROVIDER_1_KEY
         sync: false
-      - key: AI_API_KEY
+      - key: AI_PROVIDER_2_KEY
         sync: false
       - key: AI_MODEL
         sync: false
@@ -71,9 +75,14 @@ services:
 # Set these in the Render dashboard (or via `render blueprint apply`):
 #   DATABASE_URL        — PostgreSQL connection string (external URL recommended)
 #   JWT_SECRET_KEY      — long random string used to sign access/reset tokens
-#   AI_API_URL          — provider base URL (e.g. https://openrouter.ai/api/v1)
-#   AI_API_KEY          — provider API key
-#   AI_MODEL            — model id
+#   AI_PROVIDER_1_NAME/URL/KEY/ENABLED + AI_PROVIDER_2_* — numbered
+#                       OpenAI-compatible providers (keys sync:false above)
+#   AI_MODEL            — farmmate-auto (virtual combo model)
+#   AI_AUTO_DISCOVERY, AI_AUTO_BENCHMARK, AI_FREE_ONLY,
+#   AI_ROUTING_STRATEGY, AI_MAX_ATTEMPTS, AI_CONNECT_TIMEOUT,
+#   AI_ATTEMPT_TIMEOUT, AI_REQUEST_TIMEOUT, AI_MODEL_REFRESH_HOURS,
+#   AI_BENCHMARK_INTERVAL_HOURS, AI_FAILURE_THRESHOLD, AI_MODEL_COOLDOWN,
+#   AI_MAX_CONCURRENT_REQUESTS, AI_MAX_QUEUE_SIZE, AI_QUEUE_TIMEOUT
 #   SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM
 #                       — SMTP for password-reset emails
 #   ALLOWED_ORIGINS     — comma-separated production web origins (e.g. https://farmmate.example.com)

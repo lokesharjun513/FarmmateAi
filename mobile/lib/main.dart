@@ -1,8 +1,11 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +19,7 @@ import 'app/localization/locale_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/network/api_client.dart';
+import 'core/startup_permissions.dart';
 import 'core/offline/offline_cache_store.dart';
 import 'core/connectivity/connectivity_controller.dart';
 import 'core/connectivity/connectivity_gate.dart';
@@ -98,6 +102,9 @@ Future<void> _initializePush(PushNotificationService service) async {
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  // Edge-to-edge on Android 13+ (target SDK 36): let app backgrounds extend
+  // behind the status and navigation bars; routes supply contrast styles.
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   registerMeteoconsLicense();
   final themeModeProvider = ThemeModeProvider();
   final localeProvider = LocaleProvider();
@@ -307,7 +314,12 @@ Future<void> main() async {
   // START APPLICATION
   // ============================================================
 
-  final router = createRouter(authProvider, restoration: restored);
+  final permissionsReady = Completer<void>();
+  final startup = Future.wait([
+    restored,
+    permissionsReady.future,
+  ]).then<void>((_) {});
+  final router = createRouter(authProvider, restoration: startup);
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   final notificationNavigation = NotificationNavigationController();
@@ -322,7 +334,7 @@ Future<void> main() async {
           authProvider.status == AuthStatus.loading,
       accountId: authProvider.user?.id,
     ),
-    restoration: restored,
+    restoration: startup,
   );
 
   try {
@@ -369,6 +381,7 @@ Future<void> main() async {
 
   runApp(
     FarmMateApp(
+      permissionsReady: permissionsReady,
       authProvider: authProvider,
       onboardingProvider: onboardingProvider,
       weatherProvider: weatherProvider,
@@ -390,7 +403,7 @@ Future<void> main() async {
 
   binding.addPostFrameCallback((_) async {
     try {
-      await Future.wait([pushReady, restored]);
+      await Future.wait([pushReady, startup]);
     } catch (error) {
       debugPrint('Post-startup initialization failed: ${error.runtimeType}');
       return;
@@ -440,6 +453,7 @@ class _PushLifecycleObserver extends WidgetsBindingObserver {
 class FarmMateApp extends StatelessWidget {
   const FarmMateApp({
     super.key,
+    required this.permissionsReady,
     required this.authProvider,
     required this.onboardingProvider,
     required this.weatherProvider,
@@ -458,6 +472,7 @@ class FarmMateApp extends StatelessWidget {
     required this.scaffoldMessengerKey,
   });
 
+  final Completer<void> permissionsReady;
   final AuthProvider authProvider;
   final OnboardingProvider onboardingProvider;
   final WeatherProvider weatherProvider;
@@ -545,6 +560,8 @@ class FarmMateApp extends StatelessWidget {
       child: Consumer2<ThemeModeProvider, LocaleProvider>(
         builder: (context, appearance, language, _) {
           return MaterialApp.router(
+            themeAnimationCurve: FarmMotion.enter,
+            themeAnimationDuration: FarmMotion.duration(context),
             debugShowCheckedModeBanner: false,
             title: 'FarmMate AI',
             theme: FarmMateTheme.light,
@@ -560,24 +577,49 @@ class FarmMateApp extends StatelessWidget {
             ],
             scaffoldMessengerKey: scaffoldMessengerKey,
             routerConfig: router,
-            builder: (context, child) => ConnectivityGate(
-              onReconnected: () {
-                unawaited(taskProvider.onConnectivityRestored());
-                unawaited(notificationProvider.refreshBadge());
-                // Existing throttle decides whether weather actually refreshes.
-                unawaited(weatherCarouselProvider.refreshActiveIfDue());
-                if (dashboardProvider.hasDashboard) {
-                  unawaited(dashboardProvider.refreshDashboard());
-                }
-                if (farmProvider.hasLoaded) {
-                  unawaited(farmProvider.refreshFarms());
-                }
-                if (cropProvider.hasLoaded) {
-                  unawaited(cropProvider.refreshCrops());
-                }
-              },
-              child: child ?? const SizedBox.shrink(),
-            ),
+            builder: (context, child) {
+              // Resolve from the app's ThemeMode, not the enclosing theme:
+              // MaterialApp's own theme is not visible in its builder yet.
+              final brightness = switch (appearance.mode) {
+                ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+                ThemeMode.dark => Brightness.dark,
+                ThemeMode.light => Brightness.light,
+              };
+              final icons =
+                  brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: icons,
+                  systemStatusBarContrastEnforced: false,
+                  systemNavigationBarColor: Colors.transparent,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: icons,
+                  systemNavigationBarContrastEnforced: false,
+                ),
+                child: StartupPermissionGate(
+                  ready: permissionsReady,
+                  child: ConnectivityGate(
+                    onReconnected: () {
+                      unawaited(taskProvider.onConnectivityRestored());
+                      unawaited(notificationProvider.refreshBadge());
+                      // Existing throttle decides whether weather actually refreshes.
+                      unawaited(weatherCarouselProvider.refreshActiveIfDue());
+                      if (dashboardProvider.hasDashboard) {
+                        unawaited(dashboardProvider.refreshDashboard());
+                      }
+                      if (farmProvider.hasLoaded) {
+                        unawaited(farmProvider.refreshFarms());
+                      }
+                      if (cropProvider.hasLoaded) {
+                        unawaited(cropProvider.refreshCrops());
+                      }
+                    },
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                ),
+              );
+            },
           );
         },
       ),

@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -167,7 +168,7 @@ class _TaskProgress extends StatelessWidget {
                 ),
               ),
               Text(
-                '$percentage%',
+                FarmNumbers.of(context).percent(percentage),
                 style: TextStyle(
                   color: colors.primaryAction,
                   fontSize: 12.5,

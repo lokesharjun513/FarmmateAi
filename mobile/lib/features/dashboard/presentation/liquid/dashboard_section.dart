@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farmmate_theme.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/dashboard_tokens.dart';
@@ -51,13 +52,7 @@ class DashboardSection extends StatelessWidget {
           color: border,
           width: DashboardMetrics.sectionBorderWidth,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: tokens.isDark ? 0.16 : 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: [FarmMateMetrics.shadow(tokens.isDark)],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

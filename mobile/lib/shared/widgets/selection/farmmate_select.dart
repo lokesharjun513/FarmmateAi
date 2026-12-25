@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/widgets/press_scale.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../app/theme/farmmate_theme.dart';
@@ -544,48 +546,63 @@ class _SearchableSelectionSheetState<T>
         final isSelected = option.value == _pending;
         final isConfirmed = option.value == widget.selected;
 
-        return ListTile(
-          enabled: option.enabled,
-          onTap: option.enabled
-              ? () {
-                  if (widget.requireConfirmation) {
-                    setState(() => _pending = option.value);
-                  } else {
-                    Navigator.of(context).pop(option.value);
-                  }
-                }
-              : null,
-          tileColor: isSelected
-              ? colors.primaryAction.withValues(alpha: 0.10)
-              : null,
-          leading: option.icon == null
-              ? null
-              : Icon(
-                  option.icon,
-                  size: 21,
-                  color: isSelected
-                      ? colors.primaryAction
-                      : colors.textSecondary,
+        return ListEntrance(
+          index: index,
+          child: PressScale(
+            enabled: option.enabled,
+            child: ListTile(
+              enabled: option.enabled,
+              onTap: option.enabled
+                  ? () {
+                      if (widget.requireConfirmation) {
+                        setState(() => _pending = option.value);
+                      } else {
+                        Navigator.of(context).pop(option.value);
+                      }
+                    }
+                  : null,
+              tileColor: isSelected
+                  ? colors.primaryAction.withValues(alpha: 0.10)
+                  : null,
+              leading: option.icon == null
+                  ? null
+                  : Icon(
+                      option.icon,
+                      size: 21,
+                      color: isSelected
+                          ? colors.primaryAction
+                          : colors.textSecondary,
+                    ),
+              title: Text(
+                option.label,
+                style: TextStyle(
+                  color: option.enabled
+                      ? colors.textPrimary
+                      : colors.textTertiary,
+                  fontSize: 14.5,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                 ),
-          title: Text(
-            option.label,
-            style: TextStyle(
-              color: option.enabled ? colors.textPrimary : colors.textTertiary,
-              fontSize: 14.5,
-              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+              ),
+              subtitle: option.description == null
+                  ? null
+                  : Text(
+                      option.description!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 13,
+                      ),
+                    ),
+              trailing: isSelected || isConfirmed
+                  ? Icon(
+                      Icons.check_rounded,
+                      color: colors.primaryAction,
+                      size: 20,
+                    )
+                  : null,
             ),
           ),
-          subtitle: option.description == null
-              ? null
-              : Text(
-                  option.description!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                ),
-          trailing: isSelected || isConfirmed
-              ? Icon(Icons.check_rounded, color: colors.primaryAction, size: 20)
-              : null,
         );
       },
     );

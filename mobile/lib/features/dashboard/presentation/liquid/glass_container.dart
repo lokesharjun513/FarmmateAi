@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farmmate_theme.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,7 @@ class GlassContainer extends StatelessWidget {
     required this.child,
     this.borderRadius,
     this.padding = const EdgeInsets.all(16),
-    this.blurSigma = 25,
+    this.blurSigma = FarmMateMetrics.glassSigma,
     this.fill,
     this.borderColor,
     this.gradient,

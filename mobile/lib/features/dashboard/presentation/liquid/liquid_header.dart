@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/dashboard_tokens.dart';
+import '../../../../shared/widgets/farm_mate_brand_tile.dart';
 import '../widgets/dashboard_icons.dart';
 import 'glass_container.dart';
 import 'greeting_period.dart';
@@ -228,42 +229,6 @@ class _LiquidGreetingState extends State<LiquidGreeting>
   }
 }
 
-class FarmMateBrandTile extends StatelessWidget {
-  const FarmMateBrandTile({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.dash;
-
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tokens.paddyGradientStart, tokens.paddyGradientEnd],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: tokens.paddy.withValues(alpha: 0.28),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: const Center(
-        child: DashboardGlyph(
-          DashboardIconRole.brandLogo,
-          color: Colors.white,
-          size: 24,
-        ),
-      ),
-    );
-  }
-}
-
 class _NotificationButton extends StatelessWidget {
   const _NotificationButton({
     super.key,
@@ -299,7 +264,6 @@ class _NotificationButton extends StatelessWidget {
       onTap: handleTap,
       child: ExcludeSemantics(
         child: PressScale(
-          pressedScale: 0.94,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
@@ -312,9 +276,9 @@ class _NotificationButton extends StatelessWidget {
                   boxShadow: [
                     BoxShadow(
                       color: tokens.isDark
-                          ? Colors.black.withValues(alpha: 0.50)
-                          : const Color(0x332C2410),
-                      blurRadius: 12,
+                          ? Colors.black.withValues(alpha: 0.20)
+                          : const Color(0x1A2C2410),
+                      blurRadius: 16,
                       offset: const Offset(0, 5),
                     ),
                     BoxShadow(

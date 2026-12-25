@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/farm_mate_brand_tile.dart';
 
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/farmmate_theme.dart';
@@ -66,19 +67,7 @@ class DashboardHeader extends StatelessWidget {
         // ------------------------------------------------------
         Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.primaryAction,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: DashboardGlyph(
-                DashboardIconRole.brandLogo,
-                color: colors.onAccent,
-                size: 22,
-              ),
-            ),
+            const FarmMateBrandTile(size: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

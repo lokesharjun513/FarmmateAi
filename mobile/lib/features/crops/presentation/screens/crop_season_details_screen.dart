@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -158,7 +160,7 @@ class _CropSeasonDetailsScreenState extends State<CropSeasonDetailsScreen> {
 
     if (exceedsFarmArea(farm: farm, area: area, unit: _landUnit)) {
       return context.l10n.t('cropLandAreaExceeds', {
-        'area': formatNumber(farm.landArea),
+        'area': FarmNumbers.of(context).area(farm.landArea),
         'unit': farm.landUnit,
       });
     }
@@ -766,52 +768,57 @@ class _DateEditRow extends StatelessWidget {
     final colors = context.colors;
     final date = value;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
-          suffixIcon: showClear && onClear != null
-              ? IconButton(
-                  key: const Key('crop_details_harvest_clear_button'),
-                  onPressed: onClear,
-                  tooltip: context.l10n.t('cropCreateClearDate'),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                )
-              : null,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                date == null
-                    ? context.l10n.t('cropCreateNotSet')
-                    : formatDate(date),
-                style: TextStyle(
-                  color: date == null
-                      ? colors.textTertiary
-                      : colors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+    return PressScale(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: const Icon(Icons.calendar_today_outlined, size: 18),
+            suffixIcon: showClear && onClear != null
+                ? IconButton(
+                    key: const Key('crop_details_harvest_clear_button'),
+                    onPressed: onClear,
+                    tooltip: context.l10n.t('cropCreateClearDate'),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  )
+                : null,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  date == null
+                      ? context.l10n.t('cropCreateNotSet')
+                      : formatDate(date),
+                  style: TextStyle(
+                    color: date == null
+                        ? colors.textTertiary
+                        : colors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: date == null
+                        ? FontWeight.w400
+                        : FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            if (onTap != null) ...[
-              const SizedBox(width: 10),
-              Text(
-                date == null
-                    ? context.l10n.t('setDate')
-                    : context.l10n.t('changeDate'),
-                style: TextStyle(
-                  color: colors.primaryAction,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              if (onTap != null) ...[
+                const SizedBox(width: 10),
+                Text(
+                  date == null
+                      ? context.l10n.t('setDate')
+                      : context.l10n.t('changeDate'),
+                  style: TextStyle(
+                    color: colors.primaryAction,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

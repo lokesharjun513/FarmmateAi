@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/farmmate_theme.dart';
@@ -178,7 +179,7 @@ class IOSGroupedSection extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -243,65 +244,68 @@ class IOSSettingsRow extends StatelessWidget {
 
     final foreground = destructive ? colors.critical : colors.textPrimary;
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            if (icon != null) ...[
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: (iconColor ?? colors.primaryAction).withValues(
-                    alpha: 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(9),
-                ),
-                child: Icon(
-                  icon,
-                  size: 20,
-                  color: iconColor ?? colors.primaryAction,
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: foreground,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
+    return PressScale(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: (iconColor ?? colors.primaryAction).withValues(
+                      alpha: 0.12,
                     ),
+                    borderRadius: BorderRadius.circular(9),
                   ),
-                  if ((subtitle ?? '').isNotEmpty) ...[
-                    const SizedBox(height: 1),
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: iconColor ?? colors.primaryAction,
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      title,
                       style: TextStyle(
-                        color: colors.textSecondary,
-                        fontSize: 13,
+                        color: foreground,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
+                    if ((subtitle ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            ?trailing,
-            if (trailing == null && showChevron)
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
-                color: colors.textTertiary,
-              ),
-          ],
+              ?trailing,
+              if (trailing == null && showChevron)
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: colors.textTertiary,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -444,7 +448,9 @@ class IOSCard extends StatelessWidget {
           ? content
           : Material(
               color: Colors.transparent,
-              child: InkWell(onTap: onTap, child: content),
+              child: PressScale(
+                child: InkWell(onTap: onTap, child: content),
+              ),
             ),
     );
   }

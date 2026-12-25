@@ -1,3 +1,7 @@
+import '../crop_form_utils.dart' show dateOnly, formatDate;
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -15,7 +19,6 @@ import '../../data/models/crop_plan_models.dart';
 import '../../data/models/crop_journey_summary.dart';
 import '../../data/models/crop_season_model.dart';
 import '../../providers/crop_provider.dart';
-import '../crop_form_utils.dart';
 import 'edit_crop_screen.dart';
 
 enum _ActivityAction { view }
@@ -625,6 +628,7 @@ class _CropDetailScreenState extends State<CropDetailScreen> {
       actions: [
         if (hasMenu)
           PopupMenuButton<String>(
+            popUpAnimationStyle: FarmMotion.menu(context),
             key: const Key('crop_detail_actions_button'),
             enabled: !_isBusy,
             onSelected: (value) {
@@ -878,7 +882,7 @@ class _JourneySummaryCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             l10n.t('journeyCompletion', {
-              'percent': summary.percentage.toStringAsFixed(1),
+              'percent': FarmNumbers.of(context).tenths(summary.percentage),
             }),
           ),
           const SizedBox(height: 8),
@@ -1125,7 +1129,8 @@ class _CropHeaderCard extends StatelessWidget {
               if (crop.landArea > 0)
                 _InfoPill(
                   icon: Icons.straighten_rounded,
-                  label: '${formatNumber(crop.landArea)} ${crop.landUnit}',
+                  label:
+                      '${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
                 ),
             ],
           ),
@@ -1578,82 +1583,90 @@ class _ActivityRow extends StatelessWidget {
     final colors = context.colors;
     final l10n = context.l10n;
     final color = _activityStatusColor(colors, activity.status);
-    return InkWell(
-      key: Key('crop_activity_${activity.id}'),
-      onTap: () => onAction(activity, _ActivityAction.view),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 7,
-              height: 7,
-              margin: const EdgeInsets.only(top: 5),
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          activity.title,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          formatDate(activity.scheduledDate),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.right,
-                          style: TextStyle(
-                            color: colors.textTertiary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded, size: 20),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.t('activityMeta', {
-                      'status': _activityStatusLabel(context, activity.status),
-                      'timing': _activityTimingLabel(context, activity),
-                      'priority': _priorityLabel(context, activity.priority),
-                    }),
-                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
-                  ),
-                  if (activity.status == CropActivityStatus.completed &&
-                      activity.completedDate != null)
-                    Text(
-                      l10n.t('journeyActualEnd', {
-                        'date': l10n.formatDate(activity.completedDate!),
-                      }),
-                    ),
-                  if (activity.status == CropActivityStatus.skipped)
-                    Text(
-                      _SkipReasons.of(context)[activity.id] ??
-                          activity.skipReasonNote ??
-                          activity.skipReason ??
-                          l10n.t('skipped'),
-                    ),
-                ],
+    return PressScale(
+      child: InkWell(
+        key: Key('crop_activity_${activity.id}'),
+        onTap: () => onAction(activity, _ActivityAction.view),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(top: 5),
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            activity.title,
+                            style: TextStyle(
+                              color: colors.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            formatDate(activity.scheduledDate),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: colors.textTertiary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 20),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.t('activityMeta', {
+                        'status': _activityStatusLabel(
+                          context,
+                          activity.status,
+                        ),
+                        'timing': _activityTimingLabel(context, activity),
+                        'priority': _priorityLabel(context, activity.priority),
+                      }),
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    if (activity.status == CropActivityStatus.completed &&
+                        activity.completedDate != null)
+                      Text(
+                        l10n.t('journeyActualEnd', {
+                          'date': l10n.formatDate(activity.completedDate!),
+                        }),
+                      ),
+                    if (activity.status == CropActivityStatus.skipped)
+                      Text(
+                        _SkipReasons.of(context)[activity.id] ??
+                            activity.skipReasonNote ??
+                            activity.skipReason ??
+                            l10n.t('skipped'),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

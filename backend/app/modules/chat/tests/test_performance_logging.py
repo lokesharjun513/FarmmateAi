@@ -76,7 +76,7 @@ async def test_chat_logs_step_timings_without_message_content(caplog):
     ):
         assert field in messages
 
-    assert f"farmer_id={farmer.id}" in messages
+    assert str(farmer.id) not in messages
     assert f"message_len={len(secret_message)}" in messages
     assert secret_message not in messages
     assert "SENSITIVE-ASSISTANT-ANSWER" not in messages

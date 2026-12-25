@@ -122,8 +122,6 @@ def crop_planner_user_prompt(
         District:
         {district}
 
-        Village:
-        {village}
 
         Land Area:
         {land_area} {land_unit}

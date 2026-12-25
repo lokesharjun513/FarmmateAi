@@ -17,7 +17,7 @@ class AIDashboardScreen extends StatelessWidget {
             const AIGreetingCard(
               farmerName: "Lokesh",
               message: "Your paddy is 17 days old and in healthy condition.",
-              subtitle: "🌧 Rain expected this evening. Don't irrigate today.",
+              subtitle: "Rain expected this evening. Don't irrigate today.",
             ),
             const SizedBox(height: 20),
 

@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -309,94 +311,98 @@ class _WeatherCardSurface extends StatelessWidget {
             lastUpdated: weather.lastUpdated,
           );
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(DashboardMetrics.weatherRadius),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: 20,
-            spreadRadius: -10,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(DashboardMetrics.weatherRadius),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                key: Key('weather_card_gradient_${loc.key}'),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: palette.colors,
-                  ),
-                ),
-              ),
+    return PressScale(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(DashboardMetrics.weatherRadius),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0x1A102B24),
+              blurRadius: 20,
+              spreadRadius: -10,
+              offset: const Offset(0, 10),
             ),
-            if (palette.scrimOpacity > 0)
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(DashboardMetrics.weatherRadius),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
               Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          Colors.white.withValues(alpha: 0),
-                          Colors.black.withValues(alpha: palette.scrimOpacity),
-                        ],
-                      ),
+                child: DecoratedBox(
+                  key: Key('weather_card_gradient_${loc.key}'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: palette.colors,
                     ),
                   ),
                 ),
               ),
-            Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                key: _activeKey('home_weather_card'),
-                onTap: onOpenDetails,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _CardHeader(
-                        data: data,
-                        activeKey: _activeKey,
-                        onRefresh: onRefresh,
-                        tint: palette.colors.first,
-                      ),
-                      const SizedBox(height: 8),
-                      if (weather == null)
-                        Expanded(
-                          child: _UnavailableContent(
-                            data: data,
-                            activeKey: _activeKey,
-                            onRetry: onRetry,
-                            onOpenLocationSettings: onOpenLocationSettings,
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: _AvailableContent(
-                            data: data,
-                            weather: weather,
-                            animationsActive: animationsActive,
-                            index: index,
-                          ),
+              if (palette.scrimOpacity > 0)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0),
+                            Colors.black.withValues(
+                              alpha: palette.scrimOpacity,
+                            ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
+                  ),
+                ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  key: _activeKey('home_weather_card'),
+                  onTap: onOpenDetails,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _CardHeader(
+                          data: data,
+                          activeKey: _activeKey,
+                          onRefresh: onRefresh,
+                          tint: palette.colors.first,
+                        ),
+                        const SizedBox(height: 8),
+                        if (weather == null)
+                          Expanded(
+                            child: _UnavailableContent(
+                              data: data,
+                              activeKey: _activeKey,
+                              onRetry: onRetry,
+                              onOpenLocationSettings: onOpenLocationSettings,
+                            ),
+                          )
+                        else
+                          Expanded(
+                            child: _AvailableContent(
+                              data: data,
+                              weather: weather,
+                              animationsActive: animationsActive,
+                              index: index,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -600,12 +606,8 @@ class _NeumorphicRefreshButtonState extends State<_NeumorphicRefreshButton> {
           width: 48,
           height: 48,
           child: Center(
-            child: AnimatedScale(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 90),
-              curve: Curves.easeOut,
-              scale: _pressed ? 0.96 : 1,
+            child: PressScale(
+              enabled: enabled,
               child: CustomPaint(
                 painter: _NeumorphicCirclePainter(
                   tint: widget.tint,
@@ -678,7 +680,7 @@ class _NeumorphicCirclePainter extends CustomPainter {
 
     // Dark inner shadow along the upper-left edge.
     final dark = Paint()
-      ..color = Colors.black.withValues(alpha: pressed ? 0.40 : 0.26)
+      ..color = Colors.black.withValues(alpha: pressed ? 0.24 : 0.14)
       ..style = PaintingStyle.stroke
       ..strokeWidth = pressed ? 7 : 5
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
@@ -786,7 +788,7 @@ class _AvailableContent extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '${temperature.round()}°C',
+                          '${FarmNumbers.of(context).whole(temperature)}°C',
                           maxLines: 1,
                           style: DashboardType.weatherTemperature(Colors.white)
                               .copyWith(
@@ -822,7 +824,9 @@ class _AvailableContent extends StatelessWidget {
                     if (feelsLike != null) ...[
                       const SizedBox(height: 2),
                       Text(
-                        l10n.t('lwFeelsLike', {'temp': feelsLike.round()}),
+                        l10n.t('lwFeelsLike', {
+                          'temp': FarmNumbers.of(context).whole(feelsLike),
+                        }),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -927,7 +931,9 @@ class _MetricsRow extends StatelessWidget {
 
     final windValue = windSpeed < 1
         ? l10n.t('lwCalm')
-        : l10n.t('lwWindValue', {'value': windSpeed.round()});
+        : l10n.t('lwWindValue', {
+            'value': FarmNumbers.of(context).whole(windSpeed),
+          });
 
     return Row(
       children: [
@@ -935,7 +941,9 @@ class _MetricsRow extends StatelessWidget {
           child: _MetricChip(
             iconSlug: meteoconsHumiditySlug,
             label: l10n.t('lwHumidity'),
-            value: humidity == null ? null : '$humidity%',
+            value: humidity == null
+                ? null
+                : FarmNumbers.of(context).percent(humidity),
             unavailableLabel: l10n.t('lwUnavailable'),
           ),
         ),
@@ -944,7 +952,9 @@ class _MetricsRow extends StatelessWidget {
           child: _MetricChip(
             iconSlug: meteoconsRaindropSlug,
             label: l10n.t('lwRainChance'),
-            value: rainChance == null ? null : '$rainChance%',
+            value: rainChance == null
+                ? null
+                : FarmNumbers.of(context).percent(rainChance),
             unavailableLabel: l10n.t('lwUnavailable'),
           ),
         ),
@@ -1167,7 +1177,9 @@ class _UnavailableContent extends StatelessWidget {
     final l10n = context.l10n;
     final (title, hint) = _issueCopy(l10n, data);
     final showSettings =
-        (data.locationIssue == WeatherLocationIssue.permissionDeniedForever ||
+        (data.locationIssue == WeatherLocationIssue.permissionDenied ||
+            data.locationIssue ==
+                WeatherLocationIssue.permissionDeniedForever ||
             data.locationIssue == WeatherLocationIssue.serviceDisabled) &&
         onOpenLocationSettings != null;
 

@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'advisor_strip.dart';
 import 'dart:async';
 
@@ -258,6 +259,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     final carousel = context.read<WeatherCarouselProvider>();
 
     try {
+      if (!timerTick) await carousel.refreshAfterLocationGrant();
       await carousel.refreshActiveIfDue(timerTick: timerTick);
     } catch (_) {
       // Cached weather stays visible.
@@ -606,7 +608,9 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   }
 
   String _landLabel(FarmModel farm) {
-    final area = farm.landArea <= 0 ? '0' : formatAreaNumber(farm.landArea);
+    final area = farm.landArea <= 0
+        ? '0'
+        : FarmNumbers.of(context).area(farm.landArea);
     final unit = farm.landUnit.trim();
     final unitLabel = switch (unit.toLowerCase()) {
       'acres' => context.l10n.t('farmAcres'),
@@ -732,9 +736,17 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     final dashboard = dashboardProvider.dashboard;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: tokens.isDark
-          ? SystemUiOverlayStyle.light
-          : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: tokens.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: tokens.isDark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
       child: ColoredBox(
         color: tokens.background,
         child: Stack(

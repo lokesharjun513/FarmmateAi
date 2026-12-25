@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -967,7 +968,7 @@ class _AddFarmFormState extends State<AddFarmForm> {
                 const SizedBox(height: 15),
 
                 Text(
-                  '${_formatNumber(farm.landArea)} ${farm.landUnit}',
+                  '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 14,
@@ -1067,13 +1068,5 @@ class _AddFarmFormState extends State<AddFarmForm> {
     }
 
     return message.isEmpty ? context.l10n.t('farmAddError') : message;
-  }
-
-  String _formatNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-
-    return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
   }
 }

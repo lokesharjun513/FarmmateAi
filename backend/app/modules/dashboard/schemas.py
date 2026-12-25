@@ -169,6 +169,12 @@ class AdvisorCard(BaseModel):
 
     available: bool = True
 
+    # Freshness of cached advice (ISO timestamp + stale flag). Older
+    # clients ignore these additive fields.
+    generated_at: str | None = None
+
+    stale: bool = False
+
     # Machine-readable context reason when advice is unavailable:
     # no_farm | no_active_crop | farm_location_required |
     # farm_timezone_required | unavailable. None when advice is available.

@@ -1,4 +1,7 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -27,6 +30,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
   late FarmActivityItemModel _activity;
 
   bool _busy = false;
+  bool _choosingCompletion = false;
 
   @override
   void initState() {
@@ -141,22 +145,23 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
     }
   }
 
-  Future<bool> _run(Future<bool> Function() action) {
-    return _runGuarded(action);
-  }
-
   /// Runs a provider action and reports honestly:
   /// - success + still queued => "saved on this device" (never "synced");
   /// - success + confirmed => no banner (the screen reflects the server);
   /// - failure => the provider's error message.
   Future<bool> _runGuarded(Future<bool> Function() action) async {
+    if (_busy) return false;
     setState(() => _busy = true);
-
-    final success = await action();
+    bool success;
+    try {
+      success = await action();
+    } on Exception {
+      success = false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
 
     if (!mounted) return success;
-
-    setState(() => _busy = false);
 
     final provider = context.read<TaskProvider>();
 
@@ -184,23 +189,38 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
   }
 
   Future<void> _complete() async {
+    if (_busy || _choosingCompletion) return;
     _adoptLatest();
-    final date = await _pickDate(
-      context,
-      title: context.l10n.t('whenCompleted'),
-      initial: _activity.completedDate ?? DateTime.now(),
-      allowFuture: false,
-    );
-
-    if (date == null || !mounted) return;
+    if (!_activity.isOpen) return;
+    _choosingCompletion = true;
+    final DateTime? date;
+    try {
+      date = await _pickDate(
+        context,
+        title: context.l10n.t('whenCompleted'),
+        initial: _activity.completedDate ?? DateTime.now(),
+        allowFuture: false,
+      );
+    } finally {
+      _choosingCompletion = false;
+    }
+    if (date == null || !mounted || _busy) return;
+    _adoptLatest();
+    if (!_activity.isOpen) return;
 
     final saved = await _runGuarded(() async {
       final provider = context.read<TaskProvider>();
       return provider.completeActivity(_activity, completedDate: date);
     });
 
-    if (!mounted || !saved) return;
+    if (!mounted) return;
+    if (!saved) {
+      HapticFeedback.heavyImpact();
+      return;
+    }
 
+    // Local enqueue is enough for feedback; server sync may still be pending.
+    HapticFeedback.mediumImpact();
     setState(() {
       _activity = _activity.copyWith(
         status: TaskActivityStatus.completed,
@@ -266,9 +286,10 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
 
   Future<void> _restore() async {
     _adoptLatest();
-    await _run(() => context.read<TaskProvider>().restoreActivity(_activity));
-
-    if (!mounted) return;
+    final saved = await _runGuarded(
+      () => context.read<TaskProvider>().restoreActivity(_activity),
+    );
+    if (!mounted || !saved) return;
 
     setState(() {
       _activity = _activity.copyWith(
@@ -289,11 +310,11 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
 
     if (note == null || !mounted) return;
 
-    await _run(
+    final saved = await _runGuarded(
       () => context.read<TaskProvider>().reopenActivity(_activity, note: note),
     );
 
-    if (!mounted) return;
+    if (!mounted || !saved) return;
 
     setState(() {
       _activity = _activity.copyWith(
@@ -322,7 +343,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
 
     if (note == null || !mounted) return;
 
-    await _run(
+    final saved = await _runGuarded(
       () => context.read<TaskProvider>().correctActivity(
         _activity,
         completedDate: date,
@@ -330,7 +351,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
       ),
     );
 
-    if (!mounted) return;
+    if (!mounted || !saved) return;
 
     setState(() {
       _activity = _activity.copyWith(completedDate: date);
@@ -347,7 +368,7 @@ class _ActivityDetailsScreenState extends State<ActivityDetailsScreen> {
 
     if (picked == null || !mounted) return;
 
-    final saved = await _run(
+    final saved = await _runGuarded(
       () => context.read<TaskProvider>().setActivityReminderTime(
         _activity,
         hour: picked.$1,
@@ -454,10 +475,20 @@ class _Hero extends StatelessWidget {
                   color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(
-                  activityTypeIcon(activity.activityType),
-                  color: accent,
-                  size: 23,
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(activity.isCompleted),
+                  tween: Tween(begin: activity.isCompleted ? 0.82 : 1, end: 1),
+                  duration: FarmMotion.duration(context),
+                  curve: FarmMotion.enter,
+                  builder: (_, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Icon(
+                    activity.isCompleted
+                        ? Icons.check_rounded
+                        : activityTypeIcon(activity.activityType),
+                    color: accent,
+                    size: 23,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1057,60 +1088,63 @@ class _HistorySheetState extends State<_HistorySheet> {
                     itemBuilder: (context, index) {
                       final event = events[index];
 
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              _eventIcon(event.eventType),
-                              size: 18,
-                              color: colors.primaryAction,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _eventTypeLabel(context, event.eventType),
-                                    style: TextStyle(
-                                      color: colors.textPrimary,
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _eventDescription(context, event),
-                                    style: TextStyle(
-                                      color: colors.textSecondary,
-                                      fontSize: 13,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                  if ((event.note ?? '').isNotEmpty) ...[
-                                    const SizedBox(height: 3),
+                      return ListEntrance(
+                        index: index,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                _eventIcon(event.eventType),
+                                size: 18,
+                                color: colors.primaryAction,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      event.note!,
+                                      _eventTypeLabel(context, event.eventType),
                                       style: TextStyle(
-                                        color: colors.textTertiary,
-                                        fontSize: 12.5,
-                                        fontStyle: FontStyle.italic,
+                                        color: colors.textPrimary,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _eventDescription(context, event),
+                                      style: TextStyle(
+                                        color: colors.textSecondary,
+                                        fontSize: 13,
+                                        height: 1.4,
+                                      ),
+                                    ),
+                                    if ((event.note ?? '').isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        event.note!,
+                                        style: TextStyle(
+                                          color: colors.textTertiary,
+                                          fontSize: 12.5,
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            ),
-                            Text(
-                              _localizedDate(context, event.createdAt),
-                              style: TextStyle(
-                                color: colors.textTertiary,
-                                fontSize: 12,
+                              Text(
+                                _localizedDate(context, event.createdAt),
+                                style: TextStyle(
+                                  color: colors.textTertiary,
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       );
                     },
@@ -1371,30 +1405,32 @@ class _ReasonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_off_rounded,
-              size: 19,
-              color: selected ? colors.primaryAction : colors.textTertiary,
-            ),
-            const SizedBox(width: 10),
-            Text(
-              label,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 13.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    return PressScale(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 9),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 19,
+                color: selected ? colors.primaryAction : colors.textTertiary,
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

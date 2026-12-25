@@ -1,10 +1,15 @@
 /// Onboarding strings.
 const Map<String, Map<String, String>> onboardingStrings = {
   'en': {
+    'startupLocation':
+        'FarmMate uses your location while you use the app for nearby weather and local farming guidance. Approximate location is enough.',
+    'startupNotificationsOff':
+        'Notifications are off. You can enable them in Settings for farm reminders and alerts.',
+    'startupSkip': 'Not now',
     'onboardingContinue': 'Continue',
     'onboardingTryAgain': 'Try Again',
-    'onboardingStepLanguage': 'STEP 1 OF 3',
-    'onboardingStepExperience': 'STEP 2 OF 3',
+    'onboardingStepLanguage': 'STEP 2 OF 4',
+    'onboardingStepExperience': 'STEP 3 OF 4',
     'onboardingLocationTitle': 'Let’s get your location',
     'onboardingLocationBody':
         'Your location helps FarmMate provide more relevant weather insights and local farming guidance.',
@@ -70,10 +75,15 @@ const Map<String, Map<String, String>> onboardingStrings = {
         'Your profile was saved, but onboarding could not be completed. Please try again.',
   },
   'te': {
+    'startupLocation':
+        'మీరు యాప్ ఉపయోగిస్తున్నప్పుడు స్థానిక వాతావరణం, వ్యవసాయ సూచనల కోసం FarmMate మీ స్థానాన్ని ఉపయోగిస్తుంది. సుమారు స్థానం సరిపోతుంది.',
+    'startupNotificationsOff':
+        'నోటిఫికేషన్‌లు ఆఫ్‌లో ఉన్నాయి. వ్యవసాయ రిమైండర్‌లు, హెచ్చరికల కోసం సెట్టింగ్‌లలో ఆన్ చేయవచ్చు.',
+    'startupSkip': 'ఇప్పుడు వద్దు',
     'onboardingContinue': 'కొనసాగించండి',
     'onboardingTryAgain': 'మళ్లీ ప్రయత్నించండి',
-    'onboardingStepLanguage': 'దశ 1 / 3',
-    'onboardingStepExperience': 'దశ 2 / 3',
+    'onboardingStepLanguage': 'దశ 2 / 4',
+    'onboardingStepExperience': 'దశ 3 / 4',
     'onboardingLocationTitle': 'మీ స్థానాన్ని తెలుసుకుందాం',
     'onboardingLocationBody':
         'మీ స్థానం ఆధారంగా FarmMate మరింత సంబంధిత వాతావరణ సమాచారం మరియు స్థానిక వ్యవసాయ మార్గదర్శనం అందిస్తుంది.',
@@ -139,10 +149,15 @@ const Map<String, Map<String, String>> onboardingStrings = {
         'మీ ప్రొఫైల్ సేవ్ అయింది, కానీ ఆన్‌బోర్డింగ్ పూర్తి కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.',
   },
   'hi': {
+    'startupLocation':
+        'ऐप का उपयोग करते समय FarmMate स्थानीय मौसम और खेती की सलाह के लिए आपके स्थान का उपयोग करता है। अनुमानित स्थान पर्याप्त है।',
+    'startupNotificationsOff':
+        'सूचनाएँ बंद हैं। खेती से जुड़े रिमाइंडर और अलर्ट के लिए इन्हें सेटिंग्स में चालू कर सकते हैं।',
+    'startupSkip': 'अभी नहीं',
     'onboardingContinue': 'जारी रखें',
     'onboardingTryAgain': 'पुनः प्रयास करें',
-    'onboardingStepLanguage': 'चरण 1 / 3',
-    'onboardingStepExperience': 'चरण 2 / 3',
+    'onboardingStepLanguage': 'चरण 2 / 4',
+    'onboardingStepExperience': 'चरण 3 / 4',
     'onboardingLocationTitle': 'आइए आपका स्थान प्राप्त करें',
     'onboardingLocationBody':
         'आपका स्थान FarmMate को अधिक प्रासंगिक मौसम जानकारी और स्थानीय कृषि मार्गदर्शन देने में मदद करता है।',

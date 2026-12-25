@@ -1,4 +1,7 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/farm_mate_brand_tile.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -25,7 +28,8 @@ class AuthScaffold extends StatelessWidget {
             ? Brightness.light
             : Brightness.dark,
         statusBarBrightness: colors.isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: colors.systemBackground,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
         systemNavigationBarIconBrightness: colors.isDark
             ? Brightness.light
             : Brightness.dark,
@@ -125,62 +129,7 @@ class _Glow extends StatelessWidget {
   }
 }
 
-/// FarmMate brand mark built from semantic tokens.
-class AuthBrandMark extends StatelessWidget {
-  const AuthBrandMark({super.key, this.size = 68});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-
-    return Semantics(
-      label: 'FarmMate AI',
-      image: true,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(size * 0.3),
-          border: Border.all(color: colors.separator),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: size * 0.7,
-              height: size * 0.7,
-              decoration: BoxDecoration(
-                color: colors.primaryAction.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(size * 0.22),
-              ),
-            ),
-            Icon(
-              Icons.eco_rounded,
-              size: size * 0.4,
-              color: colors.primaryAction,
-            ),
-            Positioned(
-              top: size * 0.17,
-              right: size * 0.17,
-              child: Container(
-                width: size * 0.11,
-                height: size * 0.11,
-                decoration: BoxDecoration(
-                  color: colors.orange,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: colors.surface, width: 2),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+typedef AuthBrandMark = FarmMateBrandTile;
 
 /// Compact header used by the secondary auth flows: back chevron, brand mark
 /// and brand name.
@@ -231,26 +180,28 @@ class AuthCircleBackButton extends StatelessWidget {
     final colors = context.colors;
     final enabled = onPressed != null;
 
-    return Semantics(
-      button: true,
-      label: context.l10n.t('authGoBack'),
-      child: Material(
-        color: colors.surface,
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: colors.separator),
-            ),
-            child: Icon(
-              Icons.chevron_left_rounded,
-              size: 26,
-              color: enabled ? colors.textPrimary : colors.textTertiary,
+    return PressScale(
+      child: Semantics(
+        button: true,
+        label: context.l10n.t('authGoBack'),
+        child: Material(
+          color: colors.surface,
+          shape: const CircleBorder(),
+          child: InkWell(
+            onTap: onPressed,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.separator),
+              ),
+              child: Icon(
+                Icons.chevron_left_rounded,
+                size: 26,
+                color: enabled ? colors.textPrimary : colors.textTertiary,
+              ),
             ),
           ),
         ),
@@ -434,9 +385,9 @@ class AuthPrimaryButton extends StatelessWidget {
         textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
       ),
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOut,
-        switchOutCurve: Curves.easeIn,
+        duration: FarmMotion.duration(context),
+        switchInCurve: FarmMotion.enter,
+        switchOutCurve: FarmMotion.exit.flipped,
         child: isLoading
             ? Row(
                 key: const ValueKey('auth-loading'),

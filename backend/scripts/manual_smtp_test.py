@@ -5,10 +5,8 @@ from email.message import EmailMessage
 import sys
 import argparse
 
-# Load .env
-load_dotenv()
-
 def send_test_email(recipient):
+    load_dotenv()
     host = os.getenv("SMTP_HOST")
     port = os.getenv("SMTP_PORT")
     username = os.getenv("SMTP_USER")

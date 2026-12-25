@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -77,7 +78,7 @@ class WeatherHero extends StatelessWidget {
         duration: Duration(milliseconds: animate ? 700 : 0),
         curve: Curves.easeOutCubic,
         builder: (context, value, _) => Text(
-          '${value.round()}°',
+          '${FarmNumbers.of(context).whole(value)}°',
           style: TextStyle(
             fontSize: 72,
             fontWeight: FontWeight.w300,
@@ -105,7 +106,9 @@ class WeatherHero extends StatelessWidget {
     final feelsLikeText = feelsLike == null
         ? null
         : Text(
-            context.l10n.t('feelsLikeTemp', {'temp': feelsLike!.round()}),
+            context.l10n.t('feelsLikeTemp', {
+              'temp': FarmNumbers.of(context).whole(feelsLike!),
+            }),
             style: TextStyle(
               color: theme.secondaryForeground,
               fontSize: 13,
@@ -533,28 +536,32 @@ class _DaylightTimeline extends StatelessWidget {
 
     return Column(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              formatSunTime(sunrise, timezone),
-              style: TextStyle(
-                color: theme.secondaryForeground,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Text(
+                formatSunTime(sunrise, timezone),
+                style: TextStyle(
+                  color: theme.secondaryForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-            Text(
-              formatSunTime(sunset, timezone),
-              style: TextStyle(
-                color: theme.secondaryForeground,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
+              Text(
+                formatSunTime(sunset, timezone),
+                style: TextStyle(
+                  color: theme.secondaryForeground,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: 4),
         Text(

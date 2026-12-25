@@ -15,6 +15,20 @@ This is the most comprehensive functional documentation of the FarmMate AI proje
 
 ## 1. Authentication & Onboarding
 
+### Android startup and identity
+
+On first use, FarmMate explains nearby weather and optional foreground location. Approximate or precise access works. After the location decision, Android can request notifications. Choices are stored per installation, independent of the login session. Users can skip access, retry from weather or notification preferences, or open Settings. Returning with location enabled refreshes a previously blocked weather card. Microphone access is requested by voice input only.
+
+The native splash uses the Android launcher resource. Flutter uses the original dashboard tile across authentication, onboarding, the dashboard, Intelligence and the About dialog. See `mobile/lib/core/startup_permissions.dart` and `mobile/lib/shared/widgets/farm_mate_brand_tile.dart`.
+
+### Shared presentation
+
+The splash shows the brand on the first Flutter frame. With reduced motion it skips the entrance. The router waits for startup decisions, then sends returning users with a completed profile to the dashboard. Setup shows location, language, experience and farm choice; Back keeps previous selections. The optional farm form handles its own discard confirmation.
+
+In [Open UI Phase 1](../reports/FarmMate_AI_1.0.4_8_OPEN_UI_PHASE1.md), vertical weather scrolling shades the pinned header, weather metrics adapt to text size, and the Intelligence composer keeps its draft across keyboard resizing. Task feedback distinguishes saving on the device from server synchronization.
+
+Android page transitions, popup menus and staggered rows use `mobile/lib/app/theme/farm_motion.dart`. Interactive surfaces use `mobile/lib/shared/widgets/press_scale.dart` for spring feedback with a reduced-motion bypass. `mobile/lib/shared/farm_numbers.dart` formats localised area, weather and progress labels independently of stored values. See the [build 7 audit](../reports/FarmMate_AI_1.0.4_7_REFINEMENT.md).
+
 ### Feature: User Registration
 - **Purpose**: Allow new users to create accounts
 - **Description**: Users register with full name, mobile number, email, and password. Mobile and email must be unique.

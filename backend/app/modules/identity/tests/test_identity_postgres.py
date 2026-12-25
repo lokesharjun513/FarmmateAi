@@ -224,7 +224,7 @@ def test_migrated_schema_uses_uuid_timezone_fk_and_indexes(pg_engine):
             conn.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
-            == "b3c4d5e6f7a8"
+            == "e9f0a1b2c3d4"
         )
 
 

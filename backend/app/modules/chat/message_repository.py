@@ -4,6 +4,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.modules.chat.models import (
+    AskFMSession,
     AskFMMessage,
     AskFMRole,
 )
@@ -117,6 +118,7 @@ class MessageRepository:
         Persist the user question and assistant answer in one
         transaction, computing the next message order once.
         """
+        self.db.query(AskFMSession.id).filter(AskFMSession.id==session_id).with_for_update().one()
 
         message_order = self._get_next_message_order(
             session_id,

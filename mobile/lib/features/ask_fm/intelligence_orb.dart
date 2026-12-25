@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../app/theme/intelligence_tokens.dart';
-import '../dashboard/presentation/liquid/liquid_header.dart';
+import '../../shared/widgets/farm_mate_brand_tile.dart';
 
 enum IntelligenceState {
   idle,
@@ -18,10 +18,7 @@ class BrandMark extends StatelessWidget {
   const BrandMark(this.size, {super.key});
   final double size;
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: const FittedBox(child: FarmMateBrandTile()),
-  );
+  Widget build(BuildContext context) => FarmMateBrandTile(size: size);
 }
 
 class IntelligenceOrb extends StatefulWidget {

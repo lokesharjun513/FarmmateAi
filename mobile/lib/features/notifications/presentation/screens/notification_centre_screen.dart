@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -295,35 +297,40 @@ class _NotificationCentreScreenState extends State<NotificationCentreScreen> {
         final notification = group.value[i];
         final last = i == group.value.length - 1;
         const radius = Radius.circular(18);
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.vertical(
-              top: i == 0 ? radius : Radius.zero,
-              bottom: last ? radius : Radius.zero,
-            ),
-          ),
-          child: Column(
-            children: [
-              _NotificationRow(
-                notification: notification,
-                onTap: () async {
-                  await provider.markRead(notification);
-
-                  final activityId = notification.activityId;
-                  final open = widget.onOpenActivity;
-
-                  if (activityId != null &&
-                      activityId.isNotEmpty &&
-                      open != null &&
-                      mounted) {
-                    await open(activityId);
-                  }
-                },
+        return ListEntrance(
+          index: index,
+          child: PressScale(
+            child: Container(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.vertical(
+                  top: i == 0 ? radius : Radius.zero,
+                  bottom: last ? radius : Radius.zero,
+                ),
               ),
-              if (!last)
-                Divider(height: 0.6, indent: 58, color: colors.separator),
-            ],
+              child: Column(
+                children: [
+                  _NotificationRow(
+                    notification: notification,
+                    onTap: () async {
+                      await provider.markRead(notification);
+
+                      final activityId = notification.activityId;
+                      final open = widget.onOpenActivity;
+
+                      if (activityId != null &&
+                          activityId.isNotEmpty &&
+                          open != null &&
+                          mounted) {
+                        await open(activityId);
+                      }
+                    },
+                  ),
+                  if (!last)
+                    Divider(height: 0.6, indent: 58, color: colors.separator),
+                ],
+              ),
+            ),
           ),
         );
       },

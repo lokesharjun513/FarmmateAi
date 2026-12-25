@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/localization/app_localizations.dart';
 import '../../app/theme/intelligence_tokens.dart';
+import '../../app/theme/farm_motion.dart';
 import '../../core/session/auth_session.dart';
 import '../../shared/widgets/selection/farmmate_select.dart';
 import '../farm/data/farm_repository.dart';
@@ -68,6 +69,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onInactive: _reader.stop);
+    _focus.addListener(_onFocusChange);
     AuthSession.instance.addListener(_reset);
     _loadFarms();
   }
@@ -85,6 +87,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
   @override
   void dispose() {
     AuthSession.instance.removeListener(_reset);
+    _focus.removeListener(_onFocusChange);
     _lifecycle.dispose();
     _reader.dispose();
     _focus.dispose();
@@ -210,16 +213,22 @@ class _AskFMScreenState extends State<AskFMScreen> {
     _latest();
   }
 
-  void _latest() {
+  void _onFocusChange() {
+    // Snap to the newest message as the keyboard opens; no 220 ms delay
+    // between focus and the latest conversation becoming visible.
+    if (_focus.hasFocus) _latest(immediate: true);
+  }
+
+  void _latest({bool immediate = false}) {
     if (!_scroll.hasClients) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (immediate || MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(0);
       return;
     }
     _scroll.animateTo(
       0,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
+      duration: FarmMotion.standard,
+      curve: FarmMotion.enter,
     );
   }
 
@@ -326,17 +335,21 @@ class _AskFMScreenState extends State<AskFMScreen> {
                 // extendBody supplies the actual dock height via SafeArea. Scaffold
                 // removes that inset and resizes the viewport when the keyboard opens.
                 final compact = box.maxHeight < 380;
+                // The resizing Scaffold consumes MediaQuery's bottom inset.
+                final keyboardOpen = View.of(context).viewInsets.bottom > 0;
                 return Column(
                   children: [
-                    if (!compact) _header(),
+                    if (!compact && !keyboardOpen) _header(),
                     Expanded(
                       child: _questions.isEmpty
-                          ? _welcome(compact)
-                          : _conversation(compact),
+                          ? _welcome(compact && !keyboardOpen)
+                          : _conversation(compact && !keyboardOpen),
                     ),
+                    // Fixed cap keeps the composer from resizing itself as the
+                    // viewport shrinks around the keyboard.
                     ConstrainedBox(
                       constraints: BoxConstraints(
-                        maxHeight: box.maxHeight * .48,
+                        maxHeight: compact ? 112 : 176,
                       ),
                       child: SingleChildScrollView(
                         reverse: true,
@@ -381,7 +394,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
           backgroundColor: c.surface,
           side: BorderSide(color: c.border),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          minimumSize: const Size(48, 46),
+          minimumSize: const Size(48, 48),
         ),
         child: Row(
           children: [
@@ -461,7 +474,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
     );
   }
 
-  Widget _welcome(bool compact) {
+  Widget _welcome(bool inlineHeader) {
     final c = context.intelligence;
     final l = context.l10n;
     final short = MediaQuery.sizeOf(context).height < 760;
@@ -470,7 +483,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
         child: Column(
           children: [
-            if (compact) _header(),
+            if (inlineHeader) _header(),
             IntelligenceOrb(
               size: short ? 86 : 126,
               state: _loading
@@ -523,7 +536,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
     );
   }
 
-  Widget _conversation(bool compact) {
+  Widget _conversation(bool inlineHeader) {
     final c = context.intelligence;
     return ListView.builder(
       controller: _scroll,
@@ -536,7 +549,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (compact && index == _questions.length - 1) _header(),
+            if (inlineHeader && index == _questions.length - 1) _header(),
             Align(
               alignment: Alignment.centerRight,
               child: Container(

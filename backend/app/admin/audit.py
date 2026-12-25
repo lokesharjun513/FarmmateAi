@@ -49,6 +49,12 @@ USER_EMAIL_DELIVERY = "user.email_delivery"
 
 USERS_EXPORTED = "users.exported"
 
+AI_GATEWAY_DISCOVERY_REFRESHED = "ai_gateway.discovery_refreshed"
+AI_GATEWAY_BENCHMARK_RUN = "ai_gateway.benchmark_run"
+AI_GATEWAY_MODEL_TOGGLED = "ai_gateway.model_toggled"
+AI_GATEWAY_PROVIDER_APPROVAL_CHANGED = "ai_gateway.provider_approval_changed"
+AI_GATEWAY_CIRCUIT_RESET = "ai_gateway.circuit_reset"
+
 UNAUTHORIZED_ACTION = "admin.unauthorized_action"
 
 ACTION_LABELS: dict[str, str] = {
@@ -75,6 +81,11 @@ ACTION_LABELS: dict[str, str] = {
     USER_SESSIONS_REVOKED: "Authentication sessions revoked",
     USER_EMAIL_DELIVERY: "Account email delivery",
     USERS_EXPORTED: "User records exported",
+    AI_GATEWAY_DISCOVERY_REFRESHED: "AI gateway model inventory refresh requested",
+    AI_GATEWAY_BENCHMARK_RUN: "AI gateway benchmark requested",
+    AI_GATEWAY_MODEL_TOGGLED: "AI gateway model eligibility toggled",
+    AI_GATEWAY_PROVIDER_APPROVAL_CHANGED: "AI gateway provider approval changed",
+    AI_GATEWAY_CIRCUIT_RESET: "AI gateway circuit breaker reset",
     UNAUTHORIZED_ACTION: "Unauthorized action attempted",
 }
 

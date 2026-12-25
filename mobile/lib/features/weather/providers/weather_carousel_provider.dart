@@ -576,6 +576,29 @@ class WeatherCarouselProvider extends ChangeNotifier
     await _loadFor(loc, forceRefresh: false);
   }
 
+  /// A denied result is cached. Only retry that lookup when access has
+  /// actually become available after returning from system settings.
+  Future<void> refreshAfterLocationGrant() async {
+    if (_deviceResolving ||
+        !const {
+          WeatherLocationIssue.permissionDenied,
+          WeatherLocationIssue.permissionDeniedForever,
+          WeatherLocationIssue.serviceDisabled,
+        }.contains(_deviceIssue)) {
+      return;
+    }
+    final generation = AuthSession.currentGeneration;
+    final session = _sessionToken;
+    if (await _locationService?.checkAccess() != DeviceLocationAccess.granted ||
+        !_isCurrent(generation, session)) {
+      return;
+    }
+    final fix = await resolveDeviceLocation(force: true, prompt: false);
+    if (fix == null || !_isCurrent(generation, session)) return;
+    final index = _locations.indexWhere((item) => item.isDeviceLocation);
+    if (index >= 0) await loadCard(index);
+  }
+
   /// Automatic refresh never initiates GPS or fetches neighboring pages.
   Future<void> refreshActiveIfDue({bool timerTick = false}) async {
     if (_locations.isEmpty) return;

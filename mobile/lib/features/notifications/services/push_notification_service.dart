@@ -119,7 +119,7 @@ class PushNotificationService {
     _registering = true;
 
     try {
-      final permissionGranted = await _messaging.requestPermission();
+      final permissionGranted = await _messaging.notificationsAllowed();
       _permissionGranted = permissionGranted;
 
       if (!permissionGranted) {

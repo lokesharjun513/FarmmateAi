@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -183,12 +184,12 @@ class _RegisterScreenState extends State<RegisterScreen>
     if (_animationController == null) {
       _animationController = AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 580),
+        duration: FarmMotion.standard,
       );
 
       _headerFade = CurvedAnimation(
         parent: _animationController!,
-        curve: const Interval(0, 0.6, curve: Curves.easeOut),
+        curve: const Interval(0, 0.6, curve: Curves.easeOutCubic),
       );
 
       _headerSlide =
@@ -201,7 +202,7 @@ class _RegisterScreenState extends State<RegisterScreen>
 
       _formFade = CurvedAnimation(
         parent: _animationController!,
-        curve: const Interval(0.12, 0.9, curve: Curves.easeOut),
+        curve: const Interval(0.12, 0.9, curve: Curves.easeOutCubic),
       );
 
       _formSlide =
@@ -217,7 +218,7 @@ class _RegisterScreenState extends State<RegisterScreen>
 
       _footerFade = CurvedAnimation(
         parent: _animationController!,
-        curve: const Interval(0.5, 1, curve: Curves.easeOut),
+        curve: const Interval(0.26, 1, curve: Curves.easeOutCubic),
       );
 
       _animationController!.forward();
@@ -655,7 +656,7 @@ class _RegisterScreenState extends State<RegisterScreen>
               borderRadius: BorderRadius.circular(4),
             ),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: FarmMotion.duration(context),
               curve: Curves.easeOutCubic,
               width: score * 4.8, // 5 bars * ~4.8px each with slight gap
               decoration: BoxDecoration(

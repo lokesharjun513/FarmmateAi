@@ -2,6 +2,9 @@
 
 | Feature | Subfeature | Frontend | Backend | API | Database | Status | Source Files |
 |---------|-----------|----------|---------|-----|----------|--------|-------------|
+| **Android presentation** | Edge-to-edge bars, branded launch and retained onboarding selections | Flutter / Android | Existing auth and farmer services | Existing | Existing | Implemented | `mobile/lib/main.dart`, `mobile/lib/features/auth/presentation/screens/splash_screen.dart`, `mobile/lib/features/onboarding/screens/post_login_onboarding_screen.dart` |
+| **Presentation** | Shared motion, press feedback, tinted themes and Indian numeric grouping | Flutter | N/A | N/A | N/A | Implemented | `mobile/lib/app/theme/farm_motion.dart`, `mobile/lib/shared/widgets/press_scale.dart`, `mobile/lib/shared/farm_numbers.dart` |
+| **Android startup** | Optional foreground location, then notifications; shared branding and About | Flutter and Android resources | N/A | N/A | Device preferences | Implemented | `mobile/lib/core/startup_permissions.dart`, `mobile/lib/shared/widgets/farm_mate_brand_tile.dart` |
 | **Authentication** | User registration | ✅ LoginScreen, RegisterScreen | ✅ `identity/router.py:register` | ✅ `POST /auth/register` | ✅ `users` table (User model) | ✅ IMPLEMENTED | `identity/service.py`, `identity/router.py`, `identity/models.py` |
 | **Authentication** | User login | ✅ LoginScreen | ✅ `identity/router.py:login` | ✅ `POST /auth/login` | ✅ `users` table (User model) | ✅ IMPLEMENTED | `identity/service.py`, `identity/router.py` |
 | **Authentication** | Get current user | ✅ Protected screens | ✅ `identity/router.py:get_me` | ✅ `GET /auth/me` | ✅ `users` table (User model) | ✅ IMPLEMENTED | `identity/router.py`, `identity/models.py` |

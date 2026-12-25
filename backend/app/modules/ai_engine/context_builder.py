@@ -140,7 +140,7 @@ class AIContextBuilder:
             crop_variety=crop_variety,
             crop_age_days=crop_age_days,
             soil_type=farm.soil_type,
-            location=location,
+            location=", ".join(filter(None, (farm.district, farm.state))) or "Unknown",
             weather=weather_condition,
             temperature=temperature,
             humidity=humidity,

@@ -36,12 +36,6 @@ from dotenv import load_dotenv
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_CSV = PROJECT_ROOT / "app" / "data" / "lgd_villages_pincodes.csv"
 
-# Explicitly load backend/.env.test (the developer-configured env file for
-# this script). load_dotenv never overrides existing os.environ entries.
-# APP_ENV drives config selection elsewhere; .env.test is the canonical
-# location for the DATA_GOV_API_KEY used here.
-load_dotenv(PROJECT_ROOT / ".env.test")
-
 # API Configuration
 DATA_GOV_API_BASE = "https://api.data.gov.in"
 RESOURCE_ID = "f17a1608-5f10-4610-bb50-a63c80d83974"
@@ -590,6 +584,7 @@ def _write_csv(records: list[dict[str, Any]], output_path: Path) -> int:
 
 
 def main() -> None:
+    global API_KEY
     parser = argparse.ArgumentParser(
         description="Download LGD Villages with PIN Codes from data.gov.in"
     )
@@ -626,6 +621,9 @@ def main() -> None:
     )
 
     args = parser.parse_args()
+
+    load_dotenv(PROJECT_ROOT / ".env.test")
+    API_KEY = os.environ.get("DATA_GOV_API_KEY")
 
     # Get API key (validates it exists)
     try:

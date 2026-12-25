@@ -75,7 +75,7 @@ class DashboardTokens extends ThemeExtension<DashboardTokens> {
     glassBorder: Color(0x80FFFFFF),
     glassHighlight: Color(0x33FFFFFF),
     contactShadow: Color(0x0D101A2C),
-    ambientShadow: Color(0x33101A2C),
+    ambientShadow: Color(0x17112E22),
     isDark: false,
   );
 
@@ -96,8 +96,8 @@ class DashboardTokens extends ThemeExtension<DashboardTokens> {
     glassFill: Color(0x1AFFFFFF), // 10% white on dark
     glassBorder: Color(0x29FFFFFF),
     glassHighlight: Color(0x1FFFFFFF),
-    contactShadow: Color(0x33000000),
-    ambientShadow: Color(0x66000000),
+    contactShadow: Color(0x19000000),
+    ambientShadow: Color(0x29000000),
     isDark: true,
   );
 
@@ -219,7 +219,7 @@ class DashboardMetrics {
   static const double sectionRadius = 24;
   static const double sectionPadding = 16;
   static const double sectionBorderWidth = 1;
-  static const double innerCardRadius = 16;
+  static const double innerCardRadius = sectionRadius - s2;
   static const double innerCardGap = 12;
 
   static const double weatherRadius = 32;

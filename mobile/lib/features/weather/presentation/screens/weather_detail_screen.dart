@@ -1,3 +1,5 @@
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -70,6 +72,10 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
 
   late final AnimationController _spinController;
 
+  /// Scroll-linked header scrim progress. A ValueNotifier avoids rebuilding
+  /// the weather route on every scroll frame.
+  final ValueNotifier<double> _headerScrim = ValueNotifier(0);
+
   DateTime Function() get _now => widget.now ?? utcNow;
 
   Timer? _phaseBoundaryTimer;
@@ -98,6 +104,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
     WidgetsBinding.instance.removeObserver(this);
     _phaseBoundaryTimer?.cancel();
     _spinController.dispose();
+    _headerScrim.dispose();
     super.dispose();
   }
 
@@ -248,6 +255,9 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
       value: SystemUiOverlayStyle(
         statusBarIconBrightness: theme.statusBarIconBrightness,
         statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarIconBrightness: theme.statusBarIconBrightness,
+        systemNavigationBarContrastEnforced: false,
       ),
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -258,8 +268,10 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
             Positioned.fill(
               child: AnimatedContainer(
                 key: const Key('weather_gradient_background'),
-                duration: Duration(milliseconds: animate ? 500 : 0),
-                curve: Curves.easeInOut,
+                duration: animate
+                    ? FarmMotion.duration(context)
+                    : Duration.zero,
+                curve: FarmMotion.enter,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
@@ -283,9 +295,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(
-                        alpha: theme.scrimTopAlpha * 0.35,
-                      ),
+                      Colors.black.withValues(alpha: theme.scrimTopAlpha),
                       Colors.transparent,
                       Colors.black.withValues(
                         alpha: theme.scrimBottomAlpha * 0.25,
@@ -297,11 +307,34 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
               ),
             ),
             // Content.
-            CustomScrollView(
-              slivers: [
-                _buildSliverAppBar(context, theme),
-                SliverToBoxAdapter(child: _buildBody(context, weather, theme)),
-              ],
+            NotificationListener<ScrollNotification>(
+              onNotification: (notification) {
+                if (notification.depth != 0 ||
+                    notification.metrics.axis != Axis.vertical) {
+                  return false;
+                }
+                if (notification is ScrollUpdateNotification ||
+                    notification is ScrollStartNotification) {
+                  final progress = FarmMotion.enter.transform(
+                    (notification.metrics.pixels / 140).clamp(0.0, 1.0),
+                  );
+                  if ((_headerScrim.value - progress).abs() > 0.01) {
+                    _headerScrim.value = progress;
+                  }
+                }
+                return false;
+              },
+              child: CustomScrollView(
+                slivers: [
+                  _buildSliverAppBar(context, theme),
+                  SliverSafeArea(
+                    top: false,
+                    sliver: SliverToBoxAdapter(
+                      child: _buildBody(context, weather, theme),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -314,53 +347,66 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
     final provider = hasContext ? null : context.watch<WeatherProvider>();
     final refreshing = hasContext ? _isLoading : (provider?.isLoading ?? false);
     final l10n = context.l10n;
+    final top = theme.gradientColors.first;
+    final header = top.computeLuminance() > .15
+        ? Color.alphaBlend(Colors.black38, top)
+        : top;
 
-    return SliverAppBar(
-      backgroundColor: Colors.transparent,
-      surfaceTintColor: Colors.transparent,
-      pinned: true,
-      expandedHeight: 0,
-      titleSpacing: 4,
-      leading: _GlassIconButton(
-        theme: theme,
-        tooltip: l10n.t('back'),
-        icon: Icons.arrow_back_rounded,
-        onPressed: () => context.pop(),
-      ),
-      title: Text(
-        l10n.t('weatherDetails'),
-        style: TextStyle(
-          color: theme.primaryForeground,
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
+    return ValueListenableBuilder<double>(
+      valueListenable: _headerScrim,
+      builder: (_, progress, _) => SliverAppBar(
+        // Scroll-linked tinted scrim behind the title and glass controls:
+        // prevents scrolled content from showing through, without blur.
+        backgroundColor: header.withValues(alpha: 0.96 * progress),
+        systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: theme.statusBarIconBrightness,
         ),
-      ),
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: _GlassIconButton(
-            theme: theme,
-            buttonKey: const Key('weather_detail_refresh'),
-            tooltip: refreshing
-                ? l10n.t('refreshingEllipsis')
-                : l10n.t('refreshWeather'),
-            icon: Icons.refresh_rounded,
-            iconChild: RotationTransition(
-              turns: _spinController,
-              child: Icon(
-                Icons.refresh_rounded,
-                size: 22,
-                color: theme.iconColor,
-              ),
-            ),
-            onPressed: refreshing
-                ? null
-                : hasContext
-                ? () => _refreshForContext(widget.initialContext!)
-                : () => context.read<WeatherProvider>().loadCurrentWeather(),
+        surfaceTintColor: Colors.transparent,
+        pinned: true,
+        expandedHeight: 0,
+        titleSpacing: 4,
+        leading: _GlassIconButton(
+          theme: theme,
+          tooltip: l10n.t('back'),
+          icon: Icons.arrow_back_rounded,
+          onPressed: () => context.pop(),
+        ),
+        title: Text(
+          l10n.t('weatherDetails'),
+          style: TextStyle(
+            color: theme.primaryForeground,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
           ),
         ),
-      ],
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: _GlassIconButton(
+              theme: theme,
+              buttonKey: const Key('weather_detail_refresh'),
+              tooltip: refreshing
+                  ? l10n.t('refreshingEllipsis')
+                  : l10n.t('refreshWeather'),
+              icon: Icons.refresh_rounded,
+              iconChild: RotationTransition(
+                turns: _spinController,
+                child: Icon(
+                  Icons.refresh_rounded,
+                  size: 22,
+                  color: theme.iconColor,
+                ),
+              ),
+              onPressed: refreshing
+                  ? null
+                  : hasContext
+                  ? () => _refreshForContext(widget.initialContext!)
+                  : () => context.read<WeatherProvider>().loadCurrentWeather(),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -722,38 +768,60 @@ class _WeatherDetailContent extends StatelessWidget {
         theme: theme,
         padding: const EdgeInsets.symmetric(vertical: 12),
         borderRadius: const BorderRadius.all(Radius.circular(22)),
-        child: Row(
-          children: [
-            Expanded(
-              child: _PrimaryMetric(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final scale = MediaQuery.textScalerOf(context).scale(1);
+            final metrics = <Widget>[
+              _PrimaryMetric(
                 theme: theme,
                 icon: Icons.water_drop_outlined,
                 label: l10n.t('humidity'),
-                value: weather.humidity?.toString(),
+                value: weather.humidity == null
+                    ? null
+                    : FarmNumbers.of(context).whole(weather.humidity!),
                 unit: weather.humidity != null ? '%' : '',
               ),
-            ),
-            Container(width: 1, height: 52, color: theme.dividerColor),
-            Expanded(
-              child: _PrimaryMetric(
+              _PrimaryMetric(
                 theme: theme,
                 icon: Icons.air_rounded,
                 label: l10n.t('wind'),
-                value: '${weather.windSpeed.round()}',
+                value: FarmNumbers.of(context).whole(weather.windSpeed),
                 unit: 'km/h',
               ),
-            ),
-            Container(width: 1, height: 52, color: theme.dividerColor),
-            Expanded(
-              child: _PrimaryMetric(
+              _PrimaryMetric(
                 theme: theme,
                 icon: Icons.umbrella_rounded,
                 label: l10n.t('rainChance'),
-                value: weather.rainProbability?.toString(),
+                value: weather.rainProbability == null
+                    ? null
+                    : FarmNumbers.of(context).whole(weather.rainProbability!),
                 unit: weather.rainProbability != null ? '%' : '',
               ),
-            ),
-          ],
+            ];
+            if (constraints.maxWidth < 340 * scale) {
+              return Column(
+                children: [
+                  for (var i = 0; i < metrics.length; i++) ...[
+                    metrics[i],
+                    if (i != metrics.length - 1)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Container(height: 1, color: theme.dividerColor),
+                      ),
+                  ],
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: metrics[0]),
+                Container(width: 1, height: 52, color: theme.dividerColor),
+                Expanded(child: metrics[1]),
+                Container(width: 1, height: 52, color: theme.dividerColor),
+                Expanded(child: metrics[2]),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -768,14 +836,15 @@ class _WeatherDetailContent extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 340;
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final narrow = constraints.maxWidth < 360 * scale;
 
           Widget pressureCard() => _ConditionCard(
             theme: theme,
             icon: Icons.compress_rounded,
             label: l10n.t('pressure'),
             value: weather.pressure != null
-                ? '${weather.pressure!.round()}'
+                ? FarmNumbers.of(context).whole(weather.pressure!)
                 : null,
             unit: weather.pressure != null ? 'mb' : '',
           );
@@ -784,7 +853,7 @@ class _WeatherDetailContent extends StatelessWidget {
             icon: Icons.wb_sunny_outlined,
             label: l10n.t('uvIndex'),
             value: weather.uvIndex != null
-                ? '${weather.uvIndex!.round()}'
+                ? FarmNumbers.of(context).whole(weather.uvIndex!)
                 : null,
             unit: '',
           );
@@ -793,7 +862,7 @@ class _WeatherDetailContent extends StatelessWidget {
             icon: Icons.visibility_outlined,
             label: l10n.t('visibility'),
             value: weather.visibility != null
-                ? '${weather.visibility!.round()}'
+                ? FarmNumbers.of(context).whole(weather.visibility!)
                 : null,
             unit: weather.visibility != null ? 'km' : '',
           );
@@ -804,6 +873,22 @@ class _WeatherDetailContent extends StatelessWidget {
                 pressureCard(),
                 const SizedBox(height: 8),
                 uvCard(),
+                const SizedBox(height: 8),
+                visibilityCard(),
+              ],
+            );
+          }
+
+          if (constraints.maxWidth < 440 * scale) {
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: pressureCard()),
+                    const SizedBox(width: 8),
+                    Expanded(child: uvCard()),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 visibilityCard(),
               ],
@@ -844,8 +929,8 @@ class _WeatherDetailContent extends StatelessWidget {
           icon: Icons.thermostat_rounded,
           label: l10n.t('highLow'),
           value: [
-            if (high != null) '${high.round()}°',
-            if (low != null) '${low.round()}°',
+            if (high != null) '${FarmNumbers.of(context).whole(high)}°',
+            if (low != null) '${FarmNumbers.of(context).whole(low)}°',
           ].join(' / '),
           unit: '',
         ),
@@ -862,7 +947,7 @@ class _WeatherDetailContent extends StatelessWidget {
           theme: theme,
           icon: Icons.water_outlined,
           label: l10n.t('rainfall'),
-          value: rainfall.toStringAsFixed(1),
+          value: FarmNumbers.of(context).tenths(rainfall),
           unit: 'mm',
         ),
     ];
@@ -875,7 +960,9 @@ class _WeatherDetailContent extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 340) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final width = constraints.maxWidth;
+          if (width < 360 * scale) {
             return Column(
               children: [
                 for (final card in cards) ...[
@@ -886,13 +973,21 @@ class _WeatherDetailContent extends StatelessWidget {
             );
           }
 
-          return Row(
+          // Three equal columns only when each localized label and value
+          // have room. Otherwise wrap the third card onto its own row.
+          final wrapLast = cards.length == 3 && width < 440 * scale;
+          final row = Row(
             children: [
-              for (final card in cards) ...[
+              for (final card in cards.take(wrapLast ? 2 : cards.length)) ...[
+                if (card != cards.first) const SizedBox(width: 8),
                 Expanded(child: card),
-                if (card != cards.last) const SizedBox(width: 8),
               ],
             ],
+          );
+          if (!wrapLast) return row;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [row, const SizedBox(height: 8), cards.last],
           );
         },
       ),
@@ -1217,29 +1312,31 @@ class _PrimaryMetric extends StatelessWidget {
           color: theme.secondaryForeground.withValues(alpha: 0.85),
         ),
         const SizedBox(height: 8),
-        Text.rich(
-          TextSpan(
-            text: value ?? '--',
-            style: TextStyle(
-              color: theme.primaryForeground,
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-            children: [
-              if (unit.isNotEmpty)
-                TextSpan(
-                  text: ' $unit',
-                  style: TextStyle(
-                    color: theme.secondaryForeground,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text.rich(
+            TextSpan(
+              text: value ?? '--',
+              style: TextStyle(
+                color: theme.primaryForeground,
+                fontSize: 22,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+              children: [
+                if (unit.isNotEmpty)
+                  TextSpan(
+                    text: ' $unit',
+                    style: TextStyle(
+                      color: theme.secondaryForeground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
+            textAlign: TextAlign.center,
           ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
         ),
         const SizedBox(height: 3),
         Text(
@@ -1356,7 +1453,7 @@ class _HourlyForecastSection extends StatelessWidget {
                       weatherCondition: hour.weatherCondition,
                     ),
                     Text(
-                      '${hour.temperature.round()}°',
+                      '${FarmNumbers.of(context).whole(hour.temperature)}°',
                       style: TextStyle(
                         color: theme.primaryForeground,
                         fontSize: 14.5,
@@ -1365,7 +1462,9 @@ class _HourlyForecastSection extends StatelessWidget {
                     ),
                     Text(
                       hour.rainProbability != null
-                          ? '${hour.rainProbability}%'
+                          ? FarmNumbers.of(
+                              context,
+                            ).percent(hour.rainProbability!)
                           : '--',
                       style: TextStyle(
                         color: theme.secondaryForeground,
@@ -1496,13 +1595,13 @@ class _DailyForecastRow extends StatelessWidget {
           ),
           if (day.rainProbability != null) ...[
             Text(
-              '${day.rainProbability}%',
+              FarmNumbers.of(context).percent(day.rainProbability!),
               style: TextStyle(color: theme.secondaryForeground, fontSize: 12),
             ),
             const SizedBox(width: 8),
           ],
           Text(
-            '${day.minTemperature.round()}° / ${day.maxTemperature.round()}°',
+            '${FarmNumbers.of(context).whole(day.minTemperature)}° / ${FarmNumbers.of(context).whole(day.maxTemperature)}°',
             style: TextStyle(
               color: theme.primaryForeground,
               fontSize: 13.5,
@@ -1559,34 +1658,36 @@ class _ConditionCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text.rich(
-                  TextSpan(
-                    text: value ?? '--',
-                    style: TextStyle(
-                      color: theme.primaryForeground,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    children: [
-                      if (unit.isNotEmpty)
-                        TextSpan(
-                          text: ' $unit',
-                          style: TextStyle(
-                            color: theme.secondaryForeground,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w400,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(
+                    TextSpan(
+                      text: value ?? '--',
+                      style: TextStyle(
+                        color: theme.primaryForeground,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      children: [
+                        if (unit.isNotEmpty)
+                          TextSpan(
+                            text: ' $unit',
+                            style: TextStyle(
+                              color: theme.secondaryForeground,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w400,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                  maxLines: 1,
                 ),
                 const SizedBox(height: 2),
                 Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
                   style: TextStyle(
                     color: theme.secondaryForeground,
                     fontSize: 14,

@@ -1,3 +1,6 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -173,224 +176,226 @@ class DashboardFarmCard extends StatelessWidget {
     final pendingTasks =
         context.watch<DashboardProvider>().dashboard?.stats.pendingTasks ?? 0;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('farm_card_${farm.id}'),
-        borderRadius: BorderRadius.circular(20),
-        onTap: onViewDetails,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.primaryAction.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: Key('farm_card_${farm.id}'),
+          borderRadius: BorderRadius.circular(20),
+          onTap: onViewDetails,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.primaryAction.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: DashboardGlyph(
+                          DashboardIconRole.farm,
+                          color: colors.primaryAction,
+                          size: 22,
+                        ),
                       ),
-                      child: DashboardGlyph(
-                        DashboardIconRole.farm,
-                        color: colors.primaryAction,
-                        size: 22,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  farm.farmName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: colors.textPrimary,
-                                    fontSize: 15.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -0.2,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    farm.farmName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.textPrimary,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: -0.2,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (farm.isPrimary) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  l10n.t('primary'),
-                                  style: TextStyle(
-                                    color: colors.primaryAction,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
+                                if (farm.isPrimary) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    l10n.t('primary'),
+                                    style: TextStyle(
+                                      color: colors.primaryAction,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                DashboardGlyph(
+                                  DashboardIconRole.locationPin,
+                                  color: colors.textSecondary,
+                                  size: 13,
+                                ),
+                                const SizedBox(width: 3),
+                                Expanded(
+                                  child: Text(
+                                    _locationText(context),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: colors.textSecondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w400,
+                                    ),
                                   ),
                                 ),
                               ],
-                            ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      PopupMenuButton<String>(
+                        popUpAnimationStyle: FarmMotion.menu(context),
+                        icon: DashboardGlyph(
+                          DashboardIconRole.farmOverflow,
+                          color: colors.textTertiary,
+                          size: 20,
+                        ),
+                        onSelected: (value) {
+                          switch (value) {
+                            case 'view':
+                              onViewDetails();
+                              break;
+                            case 'edit':
+                              onEditFarm();
+                              break;
+                            case 'delete':
+                              onDeleteFarm();
+                              break;
+                          }
+                        },
+                        itemBuilder: (ctx) => [
+                          PopupMenuItem(
+                            value: 'view',
+                            child: Row(
+                              children: [
+                                DashboardGlyph(
+                                  DashboardIconRole.farmView,
+                                  size: 18,
+                                  color: colors.textPrimary,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  l10n.t('viewDetails'),
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              DashboardGlyph(
-                                DashboardIconRole.locationPin,
-                                color: colors.textSecondary,
-                                size: 13,
-                              ),
-                              const SizedBox(width: 3),
-                              Expanded(
-                                child: Text(
-                                  _locationText(context),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                          PopupMenuItem(
+                            value: 'edit',
+                            child: Row(
+                              children: [
+                                DashboardGlyph(
+                                  DashboardIconRole.farmEdit,
+                                  size: 18,
+                                  color: colors.textPrimary,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  l10n.t('editFarm'),
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuDivider(),
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Row(
+                              children: [
+                                DashboardGlyph(
+                                  DashboardIconRole.farmDelete,
+                                  size: 18,
+                                  color: colors.critical,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  l10n.t('deleteFarm'),
                                   style: TextStyle(
-                                    color: colors.textSecondary,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w400,
+                                    fontSize: 14,
+                                    color: colors.critical,
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    PopupMenuButton<String>(
-                      icon: DashboardGlyph(
-                        DashboardIconRole.farmOverflow,
-                        color: colors.textTertiary,
-                        size: 20,
-                      ),
-                      onSelected: (value) {
-                        switch (value) {
-                          case 'view':
-                            onViewDetails();
-                            break;
-                          case 'edit':
-                            onEditFarm();
-                            break;
-                          case 'delete':
-                            onDeleteFarm();
-                            break;
-                        }
-                      },
-                      itemBuilder: (ctx) => [
-                        PopupMenuItem(
-                          value: 'view',
-                          child: Row(
-                            children: [
-                              DashboardGlyph(
-                                DashboardIconRole.farmView,
-                                size: 18,
-                                color: colors.textPrimary,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                l10n.t('viewDetails'),
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(height: 1, thickness: 0.6, color: colors.separator),
+                  const SizedBox(height: 10),
+                  // Three equal metric columns: land area | crops | tasks.
+                  // Each column is Expanded + FittedBox so the trio scales
+                  // down together on narrow screens / large text scales
+                  // instead of overflowing (e.g. 320dp at 1.5x).
+                  Row(
+                    children: [
+                      if (farm.landArea > 0) ...[
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: _MetricColumn(
+                              value: FarmNumbers.of(
+                                context,
+                              ).area(farm.landArea),
+                              unit: farm.landUnit,
+                              label: l10n.t('land'),
+                            ),
                           ),
                         ),
-                        PopupMenuItem(
-                          value: 'edit',
-                          child: Row(
-                            children: [
-                              DashboardGlyph(
-                                DashboardIconRole.farmEdit,
-                                size: 18,
-                                color: colors.textPrimary,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                l10n.t('editFarm'),
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        PopupMenuItem(
-                          value: 'delete',
-                          child: Row(
-                            children: [
-                              DashboardGlyph(
-                                DashboardIconRole.farmDelete,
-                                size: 18,
-                                color: colors.critical,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                l10n.t('deleteFarm'),
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: colors.critical,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        const SizedBox(width: 12),
                       ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Divider(height: 1, thickness: 0.6, color: colors.separator),
-                const SizedBox(height: 10),
-                // Three equal metric columns: land area | crops | tasks.
-                // Each column is Expanded + FittedBox so the trio scales
-                // down together on narrow screens / large text scales
-                // instead of overflowing (e.g. 320dp at 1.5x).
-                Row(
-                  children: [
-                    if (farm.landArea > 0) ...[
                       Expanded(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: _MetricColumn(
-                            value:
-                                farm.landArea == farm.landArea.roundToDouble()
-                                ? farm.landArea.round().toString()
-                                : farm.landArea.toString(),
-                            unit: farm.landUnit,
-                            label: l10n.t('land'),
+                            value: '$activeCrops',
+                            label: l10n.t('crops'),
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _MetricColumn(
+                            value: '$pendingTasks',
+                            label: l10n.t('tasks'),
+                          ),
+                        ),
+                      ),
                     ],
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: _MetricColumn(
-                          value: '$activeCrops',
-                          label: l10n.t('crops'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: _MetricColumn(
-                          value: '$pendingTasks',
-                          label: l10n.t('tasks'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),

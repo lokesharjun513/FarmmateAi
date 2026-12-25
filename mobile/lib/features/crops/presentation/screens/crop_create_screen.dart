@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -829,7 +831,7 @@ class _CropCreateScreenState extends State<CropCreateScreen> {
     if (farm != null &&
         exceedsFarmArea(farm: farm, area: area, unit: _landUnit)) {
       return l10n.t('cropLandAreaExceeds', {
-        'area': formatNumber(farm.landArea),
+        'area': FarmNumbers.of(context).area(farm.landArea),
         'unit': farm.landUnit,
       });
     }
@@ -908,27 +910,30 @@ class _DateField extends StatelessWidget {
     final l10n = context.l10n;
     final date = value;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: InputDecorator(
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Icon(icon),
-          suffixIcon: onClear == null
-              ? const Icon(Icons.calendar_today_outlined, size: 18)
-              : IconButton(
-                  onPressed: onClear,
-                  tooltip: l10n.t('cropCreateClearDate'),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                ),
-        ),
-        child: Text(
-          date == null ? l10n.t('cropCreateNotSet') : formatDate(date),
-          style: TextStyle(
-            color: date == null ? colors.textTertiary : colors.textPrimary,
-            fontSize: 15,
-            fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+    return PressScale(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: Icon(icon),
+            suffixIcon: onClear == null
+                ? const Icon(Icons.calendar_today_outlined, size: 18)
+                : IconButton(
+                    onPressed: onClear,
+                    tooltip: l10n.t('cropCreateClearDate'),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+          ),
+          child: Text(
+            date == null ? l10n.t('cropCreateNotSet') : formatDate(date),
+            style: TextStyle(
+              color: date == null ? colors.textTertiary : colors.textPrimary,
+              fontSize: 15,
+              fontWeight: date == null ? FontWeight.w400 : FontWeight.w600,
+            ),
           ),
         ),
       ),

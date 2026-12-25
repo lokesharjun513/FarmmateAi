@@ -69,6 +69,46 @@ Future<void> sendQuestion(WidgetTester tester, String question) async {
 
 void main() {
   testWidgets(
+    'embedded composer keeps draft and focus while keyboard resizes',
+    (tester) async {
+      setPhoneSize(tester);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: AskFMScreen(
+              embedded: true,
+              repository: FakeAskFmRepository(),
+              farmRepository: FakeFarmRepository(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('ask_fm_input'));
+      await tester.enterText(field, 'Water\nschedule');
+      for (final bottom in [150.0, 320.0, 490.0, 0.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: bottom);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('FarmMate Intelligence'),
+          bottom == 0 ? findsOneWidget : findsNothing,
+        );
+        expect(tester.getBottomLeft(field).dy, lessThanOrEqualTo(844 - bottom));
+        expect(find.text('Water\nschedule'), findsOneWidget);
+        expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isTrue,
+        );
+      }
+    },
+  );
+
+  testWidgets(
     'language changes keep prior answers and regeneration repeats the latest request',
     (tester) async {
       setPhoneSize(tester);

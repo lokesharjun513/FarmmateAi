@@ -14,9 +14,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:label="FarmMate AI"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
 
         <!-- Google Maps API Key -->

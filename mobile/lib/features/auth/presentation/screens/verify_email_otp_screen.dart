@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -481,7 +482,9 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
               ),
             ),
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
+              duration: FarmMotion.duration(context),
+              switchInCurve: FarmMotion.enter,
+              switchOutCurve: FarmMotion.exit.flipped,
               child: Text(
                 label,
                 key: ValueKey(

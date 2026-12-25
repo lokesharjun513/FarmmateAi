@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../app/theme/intelligence_tokens.dart';
 import '../../core/session/auth_session.dart';
@@ -74,7 +75,17 @@ class _VoiceScreenState extends State<VoiceScreen>
   }
 
   @override
-  Widget build(BuildContext context) => PopScope<String>(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.light.copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ),
+    child: _voicePage(),
+  );
+
+  Widget _voicePage() => PopScope<String>(
     onPopInvokedWithResult: (popped, _) {
       if (popped) voice.cancel();
     },

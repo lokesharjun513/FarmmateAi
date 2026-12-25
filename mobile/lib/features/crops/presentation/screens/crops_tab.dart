@@ -1,3 +1,6 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -218,15 +221,18 @@ class _CropsTabState extends State<CropsTab> {
                       final (group, i) = rows[index];
                       if (i < 0) return _FarmCropHeader(group: group);
                       final crop = group.crops[i];
-                      return Padding(
-                        padding: EdgeInsets.only(
-                          bottom: i == group.crops.length - 1 ? 24 : 11,
-                        ),
-                        child: _CropSeasonCard(
-                          crop: crop,
-                          farm: group.farm,
-                          onTap: () =>
-                              _openCropDetails(context, group.farm, crop),
+                      return ListEntrance(
+                        index: index,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: i == group.crops.length - 1 ? 24 : 11,
+                          ),
+                          child: _CropSeasonCard(
+                            crop: crop,
+                            farm: group.farm,
+                            onTap: () =>
+                                _openCropDetails(context, group.farm, crop),
+                          ),
                         ),
                       );
                     },
@@ -332,53 +338,58 @@ class _FilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Material(
-      color: selected ? colors.primaryAction : colors.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
+    return PressScale(
+      child: Material(
+        color: selected ? colors.primaryAction : colors.surface,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? colors.primaryAction : colors.separator,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: selected ? colors.onAccent : colors.textSecondary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? colors.primaryAction : colors.separator,
               ),
-              const SizedBox(width: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? colors.onAccent.withValues(alpha: 0.18)
-                      : colors.fillSubtle,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '$count',
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
                   maxLines: 1,
                   style: TextStyle(
-                    color: selected ? colors.onAccent : colors.textTertiary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    color: selected ? colors.onAccent : colors.textSecondary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? colors.onAccent.withValues(alpha: 0.18)
+                        : colors.fillSubtle,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '$count',
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: selected ? colors.onAccent : colors.textTertiary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -901,7 +912,8 @@ class _CropSeasonCard extends StatelessWidget {
               if (crop.landArea > 0)
                 _MetaPill(
                   icon: Icons.straighten_rounded,
-                  label: '${_formatNumber(crop.landArea)} ${crop.landUnit}',
+                  label:
+                      '${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
                 ),
             ],
           ),
@@ -1455,15 +1467,4 @@ String _formatDate(DateTime date) {
   ];
 
   return '${date.day} ${months[date.month - 1]} ${date.year}';
-}
-
-String _formatNumber(double value) {
-  if (value == value.roundToDouble()) {
-    return value.toStringAsFixed(0);
-  }
-
-  return value
-      .toStringAsFixed(2)
-      .replaceFirst(RegExp(r'0+$'), '')
-      .replaceFirst(RegExp(r'\.$'), '');
 }

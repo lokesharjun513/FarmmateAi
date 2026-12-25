@@ -41,14 +41,14 @@ void main() {
       expect(farmProgressBand(100), FarmProgressBand.green);
     });
 
-    test('accent uses the exact iOS palette', () {
+    test('accent uses the muted FarmMate light palette', () {
       expect(
         farmProgressAccent(10, FarmMateColors.light),
-        const Color(0xFFFF9500),
+        const Color(0xFFB66119),
       );
       expect(
         farmProgressAccent(50, FarmMateColors.light),
-        const Color(0xFF007AFF),
+        const Color(0xFF276DA6),
       );
       expect(
         farmProgressAccent(80, FarmMateColors.light),

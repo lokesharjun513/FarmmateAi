@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -121,80 +122,82 @@ class _QuickAction extends StatelessWidget {
       onTap();
     }
 
-    return Semantics(
-      button: true,
-      label: label,
-      onTap: handleTap,
-      child: ExcludeSemantics(
-        child: InkWell(
-          onTap: handleTap,
-          borderRadius: BorderRadius.circular(18),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: filled
-                        ? BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                tokens.paddyGradientStart,
-                                tokens.paddyGradientEnd,
-                              ],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: tokens.paddy.withValues(alpha: 0.30),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
+    return PressScale(
+      child: Semantics(
+        button: true,
+        label: label,
+        onTap: handleTap,
+        child: ExcludeSemantics(
+          child: InkWell(
+            onTap: handleTap,
+            borderRadius: BorderRadius.circular(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: filled
+                          ? BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  tokens.paddyGradientStart,
+                                  tokens.paddyGradientEnd,
+                                ],
                               ),
-                            ],
-                          )
-                        : BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: tokens.isDark
-                                ? tokens.paddy.withValues(alpha: 0.10)
-                                : Colors.transparent,
-                            border: Border.all(
-                              color: tokens.paddy.withValues(alpha: 0.45),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: tokens.paddy.withValues(alpha: 0.16),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            )
+                          : BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: tokens.isDark
+                                  ? tokens.paddy.withValues(alpha: 0.10)
+                                  : Colors.transparent,
+                              border: Border.all(
+                                color: tokens.paddy.withValues(alpha: 0.45),
+                              ),
                             ),
-                          ),
-                    child: Center(
-                      child: DashboardGlyph(
-                        icon,
-                        color: filled ? Colors.white : tokens.paddy,
-                        size: 23,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: tokens.ink,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
+                      child: Center(
+                        child: DashboardGlyph(
+                          icon,
+                          color: filled ? Colors.white : tokens.paddy,
+                          size: 23,
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: tokens.ink,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

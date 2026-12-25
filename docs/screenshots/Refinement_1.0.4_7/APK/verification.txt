@@ -1,0 +1,98 @@
+25569172 bytes
+APK SHA256 28f895d2f8cded41dca705faf66b35b2a1183f3b695878d7913c7cf142a018f0
+Certificate SHA256 63c479d56a4ce9b177da30c36ccc222ec41d934277312815031727629f74afae
+package: com.example.mobile
+uses-permission: name='android.permission.ACCESS_FINE_LOCATION'
+uses-permission: name='android.permission.ACCESS_COARSE_LOCATION'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'
+uses-permission: name='android.permission.RECORD_AUDIO'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+uses-permission: name='android.permission.WAKE_LOCK'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
+uses-permission: name='android.permission.VIBRATE'
+uses-permission: name='com.google.android.c2dm.permission.RECEIVE'
+permission: com.example.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+uses-permission: name='com.example.mobile.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
+A: http://schemas.android.com/apk/res/android:versionCode(0x0101021b)=7
+    A: http://schemas.android.com/apk/res/android:versionName(0x0101021c)="1.0.4" (Raw: "1.0.4")
+    A: package="com.example.mobile" (Raw: "com.example.mobile")
+        A: http://schemas.android.com/apk/res/android:label(0x01010001)="FarmMate AI" (Raw: "FarmMate AI")
+        A: http://schemas.android.com/apk/res/android:icon(0x01010002)=@0x7f0c0000
+        A: http://schemas.android.com/apk/res/android:roundIcon(0x0101052c)=@0x7f0c0001
+['lib/arm64-v8a/libapp.so', 'lib/arm64-v8a/libflutter.so']
+Verified Render HTTPS base and /api/v1 suffix, build 7, ARM64 app and engine.
+Additional plugin libraries: ['lib/armeabi-v7a/libdartjni.so', 'lib/armeabi-v7a/libdatastore_shared_counter.so', 'lib/x86_64/libdartjni.so', 'lib/x86_64/libdatastore_shared_counter.so']
+0x7f0f00a1 style/LaunchTheme
+      () (style) size=1 parent=0x0103000d
+        0x01010054=@drawable/launch_background
+      (night) (style) size=1 parent=0x01030009
+        0x01010054=@drawable/launch_background
+      (v31) (style) size=3 parent=0x0103000d
+        0x01010054=@drawable/launch_background
+        0x0101062c=?0x01010031
+        0x0101062d=@mipmap/ic_launcher
+      (night-v31) (style) size=3 parent=0x01030009
+        0x01010054=@drawable/launch_background
+        0x0101062c=?0x01010031
+        0x0101062d=@mipmap/ic_launcher
+
+0x7f0c0000 mipmap/ic_launcher
+      (mdpi) (file) res/9w.png type=PNG
+      (hdpi) (file) res/yn.png type=PNG
+      (xhdpi) (file) res/FS.png type=PNG
+      (xxhdpi) (file) res/RJ.png type=PNG
+      (xxxhdpi) (file) res/o-.png type=PNG
+      (anydpi-v26) (file) res/BW.xml type=XML
+
+N: android=http://schemas.android.com/apk/res/android (line=2)
+  E: adaptive-icon (line=2)
+      E: background (line=3)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070075
+      E: foreground (line=4)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070076
+      E: monochrome (line=5)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070076
+0x7f0c0001 mipmap/ic_launcher_round
+      (mdpi) (file) res/zR.png type=PNG
+      (hdpi) (file) res/8c.png type=PNG
+      (xhdpi) (file) res/wb.png type=PNG
+      (xxhdpi) (file) res/fO.png type=PNG
+      (xxxhdpi) (file) res/Gc.png type=PNG
+      (anydpi-v26) (file) res/0K.xml type=XML
+  type string id=0e entryCount=24
+
+N: android=http://schemas.android.com/apk/res/android (line=2)
+  E: adaptive-icon (line=2)
+      E: background (line=3)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070075
+      E: foreground (line=4)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070076
+      E: monochrome (line=5)
+        A: http://schemas.android.com/apk/res/android:drawable(0x01010199)=@0x7f070076
+0x7f070076 drawable/ic_launcher_foreground
+      () (file) res/Qr.xml type=XML
+
+N: android=http://schemas.android.com/apk/res/android (line=8)
+  E: vector (line=8)
+    A: http://schemas.android.com/apk/res/android:height(0x01010155)=108.000000dp
+    A: http://schemas.android.com/apk/res/android:width(0x01010159)=108.000000dp
+    A: http://schemas.android.com/apk/res/android:viewportWidth(0x01010402)=108
+    A: http://schemas.android.com/apk/res/android:viewportHeight(0x01010403)=108
+      E: path (line=11)
+        A: http://schemas.android.com/apk/res/android:fillColor(0x01010404)=#ffffffff
+        A: http://schemas.android.com/apk/res/android:pathData(0x01010405)="M62.789 50.553C64.028 47.06 66.169 43.905 68
+0x7f070075 drawable/ic_launcher_background
+      () (file) res/0w.xml type=XML
+
+N: android=http://schemas.android.com/apk/res/android (line=8)
+  N: aapt=http://schemas.android.com/aapt (line=8)
+    E: vector (line=8)
+      A: http://schemas.android.com/apk/res/android:height(0x01010155)=108.000000dp
+      A: http://schemas.android.com/apk/res/android:width(0x01010159)=108.000000dp
+      A: http://schemas.android.com/apk/res/android:viewportWidth(0x01010402)=108
+      A: http://schemas.android.com/apk/res/android:viewportHeight(0x01010403)=108
+        E: path (line=9)
+          A: http://schemas.android.com/apk/res/android:fillColor(0x01010404)=@0x7f070000
+          A: http://schemas.android.com/apk/res/android:pathData(0x01010405)="M0,0h108v108h-108z" (Raw: "M0,0h108v108h-1
+Verified all ten APK PNGs and adaptive foreground against source.

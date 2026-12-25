@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,7 @@ import '../../../notifications/presentation/screens/notification_preferences_scr
 import '../../../notifications/providers/notification_provider.dart';
 import '../../../tasks/providers/task_provider.dart';
 import '../../../../shared/widgets/app_version_label.dart';
+import '../../../../shared/widgets/farm_mate_brand_tile.dart';
 
 /// Profile and settings hub.
 ///
@@ -146,7 +148,27 @@ class ProfileTabScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  onTap: () => _notYet(context, l10n.t('aboutApp')),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      icon: const Center(child: FarmMateBrandTile(size: 64)),
+                      title: Text(l10n.t('aboutApp')),
+                      content: AppVersionLabel(
+                        builder: (_, value) => Text(
+                          l10n.t('versionLabel', {'value': value}),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(
+                            MaterialLocalizations.of(context).closeButtonLabel,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -407,7 +429,7 @@ class _SettingsSection extends StatelessWidget {
           Container(
             decoration: BoxDecoration(
               color: colors.surface,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
             ),
             child: Column(
               children: [
@@ -447,55 +469,57 @@ class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(9),
+    return PressScale(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 20, color: color),
               ),
-              child: Icon(icon, size: 20, color: color),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  subtitleWidget ??
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 13,
-                        ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
                       ),
-                ],
+                    ),
+                    const SizedBox(height: 1),
+                    subtitleWidget ??
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                  ],
+                ),
               ),
-            ),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 22,
-              color: colors.textTertiary,
-            ),
-          ],
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 22,
+                color: colors.textTertiary,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -557,29 +581,31 @@ class _LogoutButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        key: const Key('profile_logout'),
-        borderRadius: BorderRadius.circular(18),
-        onTap: () => _handleLogout(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.logout_rounded, size: 20, color: colors.critical),
-              const SizedBox(width: 8),
-              Text(
-                context.l10n.t('logout'),
-                style: TextStyle(
-                  color: colors.critical,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
+    return PressScale(
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
+        child: InkWell(
+          key: const Key('profile_logout'),
+          borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
+          onTap: () => _handleLogout(context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.logout_rounded, size: 20, color: colors.critical),
+                const SizedBox(width: 8),
+                Text(
+                  context.l10n.t('logout'),
+                  style: TextStyle(
+                    color: colors.critical,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

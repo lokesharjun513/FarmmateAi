@@ -25,7 +25,7 @@ class RecommendationPlanner:
         user_prompt = crop_recommendation_user_prompt(
             state=context.state,
             district=context.district,
-            village=context.village,
+            village="",
             season=context.season,
             land_area=context.land_area,
             land_unit=context.land_unit,

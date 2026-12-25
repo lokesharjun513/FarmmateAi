@@ -67,6 +67,8 @@ class _PasswordChangedScreenState extends State<PasswordChangedScreen> {
         children: [
           const SizedBox(height: FarmMateMetrics.s6),
 
+          const AuthHeader(showBack: false),
+          const SizedBox(height: FarmMateMetrics.s4),
           // ── Success mark ──
           Center(
             child: Container(

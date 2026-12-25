@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme/farmmate_theme.dart';
+import 'farm_mate_brand_tile.dart';
 
 class AIChatBubble extends StatelessWidget {
   final String message;
@@ -32,18 +33,9 @@ class AIChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (isAI) ...[
-            Container(
-              margin: const EdgeInsets.only(right: 8, bottom: 4),
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: colors.primaryAction.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.psychology,
-                color: colors.primaryAction,
-                size: 18,
-              ),
+            const Padding(
+              padding: EdgeInsets.only(right: 8, bottom: 4),
+              child: FarmMateBrandTile(size: 30),
             ),
           ],
           Flexible(

@@ -1,6 +1,9 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/farm_mate_brand_tile.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -45,6 +48,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   late final AnimationController _animationController;
 
   int _step = 0;
+  bool _movingBack = false;
 
   String? _selectedLanguage;
   String? _selectedExperience;
@@ -109,14 +113,14 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
 
     _animationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 450),
+      duration: FarmMotion.standard,
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
 
       _animationController.forward();
-      _requestLocation();
+      _requestLocation(automatic: true);
     });
   }
 
@@ -166,7 +170,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   // LOCATION
   // ============================================================
 
-  Future<void> _requestLocation() async {
+  Future<void> _requestLocation({bool automatic = false}) async {
     if (_locationLoading) {
       return;
     }
@@ -180,7 +184,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     Object? failure;
 
     try {
-      location = await _locationService.getCurrentLocation();
+      if (!automatic ||
+          await _locationService.checkAccess() ==
+              DeviceLocationAccess.granted) {
+        location = await _locationService.getCurrentLocation();
+      }
     } catch (e) {
       failure = e;
     }
@@ -375,17 +383,16 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       _step--;
     });
 
-    _restartAnimation();
+    _restartAnimation(reverse: true);
   }
 
   // ============================================================
   // ANIMATION
   // ============================================================
 
-  void _restartAnimation() {
-    _animationController
-      ..reset()
-      ..forward();
+  void _restartAnimation({bool reverse = false}) {
+    _movingBack = reverse;
+    _animationController.forward(from: 0);
   }
 
   // ============================================================
@@ -424,25 +431,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
                 _buildTopBar(),
 
                 Expanded(
-                  child: AnimatedBuilder(
+                  child: FarmEntrance(
+                    begin: Offset(_movingBack ? -.04 : .04, 0),
                     animation: _animationController,
-                    builder: (context, child) {
-                      final animation = CurvedAnimation(
-                        parent: _animationController,
-                        curve: Curves.easeOutCubic,
-                      );
-
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 0.025),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      );
-                    },
                     child: _buildCurrentStep(),
                   ),
                 ),
@@ -465,72 +456,94 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
   Widget _buildTopBar() {
     final colors = context.colors;
 
-    return SizedBox(
-      height: 64,
-      child: Row(
-        children: [
-          if (_step > 1) _buildBackButton() else const SizedBox(width: 44),
-
-          Expanded(
-            child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: colors.primaryAction.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Icon(
-                      Icons.auto_awesome_rounded,
-                      color: colors.primaryAction,
-                      size: 16,
-                    ),
+    return Column(
+      children: [
+        SizedBox(
+          height: 60,
+          child: Row(
+            children: [
+              if (_step > 1) _buildBackButton() else const SizedBox(width: 48),
+              Expanded(
+                child: Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const FarmMateBrandTile(size: 28),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'FarmMate AI',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-
-                  const SizedBox(width: 8),
-
-                  Text(
-                    'FarmMate AI',
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                ],
+                ),
               ),
+              const SizedBox(width: 48),
+            ],
+          ),
+        ),
+        // Four calm progress segments for the guided steps; step 4 is the
+        // add-farm form which owns its own progress.
+        if (_step < 4)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Row(
+              children: [
+                for (var index = 0; index < 4; index++) ...[
+                  Expanded(
+                    child: AnimatedContainer(
+                      duration: FarmMotion.duration(context),
+                      curve: FarmMotion.enter,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: index <= _step
+                            ? colors.primaryAction
+                            : colors.separator,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  if (index != 3) const SizedBox(width: 6),
+                ],
+              ],
             ),
           ),
-
-          const SizedBox(width: 44),
-        ],
-      ),
+      ],
     );
   }
 
   Widget _buildBackButton() {
     final colors = context.colors;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _back,
-        borderRadius: BorderRadius.circular(22),
-        child: Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: colors.surface,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.arrow_back_rounded,
-            size: 20,
-            color: colors.textPrimary,
+    return PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _step == 4 ? () => Navigator.maybePop(context) : _back,
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: colors.surface,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.arrow_back_rounded,
+              semanticLabel: MaterialLocalizations.of(
+                context,
+              ).backButtonTooltip,
+              size: 20,
+              color: colors.textPrimary,
+            ),
           ),
         ),
       ),
@@ -576,7 +589,10 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildLargeIcon(Icons.location_on_rounded),
+            _buildHero(
+              Icons.location_on_rounded,
+              chips: const [Icons.grass_rounded, Icons.wb_cloudy_outlined],
+            ),
 
             const SizedBox(height: 28),
 
@@ -893,7 +909,13 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
           const SizedBox(height: 20),
 
           IOSGroupedSection(
-            children: _languages.map(_buildLanguageOption).toList(),
+            children: [
+              for (final (index, language) in _languages.indexed)
+                ListEntrance(
+                  index: index,
+                  child: _buildLanguageOption(language),
+                ),
+            ],
           ),
         ],
       ),
@@ -904,49 +926,56 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     final colors = context.colors;
     final selected = _selectedLanguage == language;
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedLanguage = language;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        color: selected
-            ? colors.primaryAction.withValues(alpha: 0.08)
-            : Colors.transparent,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                _languageDisplayName(language),
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 15,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+    return PressScale(
+      child: InkWell(
+        onTap: () {
+          setState(() {
+            _selectedLanguage = language;
+          });
+        },
+        child: AnimatedContainer(
+          duration: FarmMotion.duration(context),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+          color: selected
+              ? colors.primaryAction.withValues(alpha: 0.08)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _languageDisplayName(language),
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
-            ),
 
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? colors.primaryAction : Colors.transparent,
-                border: Border.all(
-                  color: selected ? colors.primaryAction : colors.separator,
-                  width: 1.5,
+              AnimatedContainer(
+                duration: FarmMotion.duration(context),
+                curve: FarmMotion.enter,
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? colors.primaryAction : Colors.transparent,
+                  border: Border.all(
+                    color: selected ? colors.primaryAction : colors.separator,
+                    width: 1.5,
+                  ),
                 ),
+                child: selected
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: colors.onAccent,
+                      )
+                    : null,
               ),
-              child: selected
-                  ? Icon(Icons.check_rounded, size: 14, color: colors.onAccent)
-                  : null,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1013,7 +1042,13 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
           const SizedBox(height: 20),
 
           IOSGroupedSection(
-            children: _experiences.map(_buildExperienceOption).toList(),
+            children: [
+              for (final (index, experience) in _experiences.indexed)
+                ListEntrance(
+                  index: index,
+                  child: _buildExperienceOption(experience),
+                ),
+            ],
           ),
         ],
       ),
@@ -1025,81 +1060,85 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     final l10n = context.l10n;
     final selected = _selectedExperience == experience.id;
 
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _selectedExperience = experience.id;
-        });
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.all(14),
-        color: selected
-            ? colors.primaryAction.withValues(alpha: 0.08)
-            : Colors.transparent,
-        child: Row(
-          children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: colors.primaryAction.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(13),
+    return PressScale(
+      child: InkWell(
+        onTap: () {
+          setState(() {
+            _selectedExperience = experience.id;
+          });
+        },
+        child: AnimatedContainer(
+          duration: FarmMotion.duration(context),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.all(14),
+          color: selected
+              ? colors.primaryAction.withValues(alpha: 0.08)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: colors.primaryAction.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  experience.icon,
+                  color: colors.primaryAction,
+                  size: 21,
+                ),
               ),
-              child: Icon(
-                experience.icon,
-                color: colors.primaryAction,
-                size: 21,
+
+              const SizedBox(width: 13),
+
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.t(experience.titleKey),
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+
+                    const SizedBox(height: 2),
+
+                    Text(
+                      l10n.t(experience.subtitleKey),
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 13,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
 
-            const SizedBox(width: 13),
-
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.t(experience.titleKey),
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-
-                  const SizedBox(height: 2),
-
-                  Text(
-                    l10n.t(experience.subtitleKey),
-                    style: TextStyle(
-                      color: colors.textSecondary,
-                      fontSize: 13,
-                      height: 1.3,
-                    ),
-                  ),
-                ],
+              AnimatedSwitcher(
+                duration: FarmMotion.duration(context),
+                switchInCurve: FarmMotion.enter,
+                switchOutCurve: FarmMotion.exit.flipped,
+                child: selected
+                    ? Icon(
+                        Icons.check_circle_rounded,
+                        key: const ValueKey('selected'),
+                        color: colors.primaryAction,
+                        size: 23,
+                      )
+                    : Icon(
+                        Icons.radio_button_unchecked_rounded,
+                        key: const ValueKey('unselected'),
+                        color: colors.separator,
+                        size: 23,
+                      ),
               ),
-            ),
-
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              child: selected
-                  ? Icon(
-                      Icons.check_circle_rounded,
-                      key: const ValueKey('selected'),
-                      color: colors.primaryAction,
-                      size: 23,
-                    )
-                  : Icon(
-                      Icons.radio_button_unchecked_rounded,
-                      key: const ValueKey('unselected'),
-                      color: colors.separator,
-                      size: 23,
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1183,7 +1222,7 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       _step = 3;
     });
 
-    _restartAnimation();
+    _restartAnimation(reverse: true);
   }
 
   void _finishOnboardingWithFarm(FarmModel farm) {
@@ -1211,55 +1250,11 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     context.go('/dashboard');
   }
 
-  Widget _buildFarmHero() {
-    final colors = context.colors;
-
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          width: 150,
-          height: 150,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.primaryAction.withValues(alpha: 0.05),
-          ),
-        ),
-
-        Container(
-          width: 112,
-          height: 112,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.primaryAction.withValues(alpha: 0.12),
-          ),
-          child: Icon(
-            Icons.agriculture_rounded,
-            color: colors.primaryAction,
-            size: 52,
-          ),
-        ),
-
-        Positioned(
-          right: 4,
-          top: 8,
-          child: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: colors.surface,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.auto_awesome_rounded,
-              color: colors.primaryAction,
-              size: 17,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _buildFarmHero() => _buildHero(
+    Icons.agriculture_rounded,
+    chips: const [Icons.grass_rounded, Icons.water_drop_outlined],
+    large: true,
+  );
 
   Widget _buildPersonalizationCard() {
     final l10n = context.l10n;
@@ -1379,7 +1374,9 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (sheetContext) {
-        return _buildFarmChoiceSheet(sheetContext);
+        return SingleChildScrollView(
+          child: _buildFarmChoiceSheet(sheetContext),
+        );
       },
     );
 
@@ -1666,17 +1663,76 @@ class _PostLoginOnboardingScreenState extends State<PostLoginOnboardingScreen>
     );
   }
 
-  Widget _buildLargeIcon(IconData icon) {
+  /// Concentric agricultural horizon with staggered feature chips and the
+  /// unchanged official brand mark. Inspired by Bevel's feature-card pop and
+  /// Threads' restrained splash reveal, using only FarmMate tokens.
+  Widget _buildHero(
+    IconData icon, {
+    List<IconData> chips = const [],
+    bool large = false,
+  }) {
     final colors = context.colors;
-
-    return Container(
-      width: 84,
-      height: 84,
-      decoration: BoxDecoration(
-        color: colors.primaryAction.withValues(alpha: 0.12),
-        shape: BoxShape.circle,
+    final outer = large ? 168.0 : 140.0;
+    final inner = large ? 122.0 : 100.0;
+    return SizedBox(
+      width: outer,
+      height: outer,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: outer,
+            height: outer,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.primaryAction.withValues(alpha: 0.05),
+            ),
+          ),
+          Container(
+            width: inner + 22,
+            height: inner + 22,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: colors.primaryAction.withValues(alpha: 0.14),
+              ),
+            ),
+          ),
+          Container(
+            width: inner,
+            height: inner,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.primaryAction.withValues(alpha: 0.12),
+            ),
+            child: Icon(
+              icon,
+              size: large ? 48 : 40,
+              color: colors.primaryAction,
+            ),
+          ),
+          for (final (index, chip) in chips.indexed)
+            Positioned(
+              top: index == 0 ? 8 : null,
+              bottom: index == 1 ? 10 : null,
+              left: index == 1 ? 0 : null,
+              right: index == 0 ? 2 : null,
+              child: ListEntrance(
+                index: index + 1,
+                child: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    shape: BoxShape.circle,
+                    boxShadow: [FarmMateMetrics.shadow(colors.isDark)],
+                  ),
+                  child: Icon(chip, size: 17, color: colors.primaryAction),
+                ),
+              ),
+            ),
+        ],
       ),
-      child: Icon(icon, size: 39, color: colors.primaryAction),
     );
   }
 }

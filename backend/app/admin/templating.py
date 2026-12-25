@@ -49,6 +49,12 @@ NOTICES: dict[str, tuple[str, str]] = {
     "cooldown": ("warning", "Resend cooldown is still active."),
     "already_suspended": ("info", "The account is already suspended."),
     "not_suspended": ("info", "The account is not suspended."),
+    "ai_gateway_cooldown": ("warning", "A discovery refresh was requested recently; please wait before retrying."),
+    "ai_gateway_discovery_queued": ("success", "Model inventory refresh queued."),
+    "ai_gateway_benchmark_queued": ("success", "Bounded benchmark queued."),
+    "ai_gateway_model_updated": ("success", "Model eligibility updated."),
+    "ai_gateway_provider_updated": ("success", "Provider approval updated."),
+    "ai_gateway_circuit_reset": ("success", "Provider circuit breaker reset."),
 }
 
 

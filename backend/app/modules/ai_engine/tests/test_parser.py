@@ -92,7 +92,11 @@ def test_parse_daily_advice_preserves_all_fields(
         json.dumps(valid_daily_advice_dict),
     )
 
-    assert result.model_dump() == valid_daily_advice_dict
+    dumped = result.model_dump()
+    # Cache-freshness fields are additive schema evolution (dashboard).
+    assert {k: dumped[k] for k in valid_daily_advice_dict} == valid_daily_advice_dict
+    assert dumped["generated_at"] is None
+    assert dumped["is_stale"] is False
 
 
 # ============================================================

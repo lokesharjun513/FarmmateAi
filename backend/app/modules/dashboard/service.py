@@ -540,10 +540,16 @@ class DashboardService:
                     )
                 )
 
+            if advisor is None or getattr(advisor,"is_stale",False) is True:
+                return AdvisorCard(summary="FarmMate AI recommendations are temporarily unavailable.",
+                    priority="LOW",available=False,reason="unavailable",stale=advisor is not None,
+                    generated_at=getattr(advisor,"generated_at",None))
             return AdvisorCard(
                 summary=advisor.summary,
                 priority=advisor.priority,
                 available=True,
+                generated_at=getattr(advisor, "generated_at", None),
+                stale=bool(getattr(advisor, "is_stale", False)),
             )
 
         except ValidationError as error:

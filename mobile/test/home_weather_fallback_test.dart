@@ -29,7 +29,48 @@ const _location = LocationData(
   village: 'Kandukur',
 );
 
+class _SettingsLocation extends FakeLocationService {
+  _SettingsLocation() : super(_location);
+  bool enabled = false;
+
+  @override
+  Future<DeviceLocationAccess> checkAccess() async =>
+      enabled ? DeviceLocationAccess.granted : DeviceLocationAccess.denied;
+}
+
 void main() {
+  test(
+    'returning with access refreshes a denied device card only once',
+    () async {
+      final service = _SettingsLocation();
+      final repository = FakeWeatherRepository(() async => _fallbackWeather);
+      final provider = WeatherCarouselProvider(
+        repository: repository,
+        locationService: service,
+      );
+      addTearDown(provider.dispose);
+      provider.setLocations(
+        deviceCard: const [
+          WeatherCarouselLocation(
+            key: 'device',
+            label: 'Here',
+            isDeviceLocation: true,
+          ),
+        ],
+        farmCards: const [],
+      );
+      await provider.resolveDeviceLocation(prompt: false);
+      await provider.refreshAfterLocationGrant();
+      expect(service.calls, 0);
+      service.enabled = true;
+      await provider.refreshAfterLocationGrant();
+      await provider.refreshAfterLocationGrant();
+      expect(service.calls, 1);
+      expect(repository.calls, 1);
+      expect(provider.cardData(0).status, WeatherCardStatus.success);
+    },
+  );
+
   testWidgets(
     'shows device-location weather when dashboard weather is unavailable',
     (tester) async {

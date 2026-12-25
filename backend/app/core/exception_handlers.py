@@ -264,34 +264,16 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=429,
             content={
                 "success": False,
-                "message": (
-                    "Too many AI requests. Please wait a moment "
-                    "and try again."
-                ),
+                "message": {
+                    "Telugu": "చాలా అభ్యర్థనలు వచ్చాయి. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.",
+                    "Hindi": "बहुत ज़्यादा अनुरोध हैं। कृपया थोड़ी देर बाद फिर से प्रयास करें।",
+                }.get(getattr(exc, "language", None), "Too many AI requests. Please wait a moment and try again."),
                 "errors": [],
             },
         )
 
     @app.exception_handler(AIProviderPaymentRequiredError)
     @app.exception_handler(AIProviderAuthenticationError)
-    async def ai_provider_unavailable_exception_handler(
-        request: Request,
-        exc: AIProviderError,
-    ):
-        # Billing/credential details are operational information, never
-        # exposed to the mobile client.
-        return JSONResponse(
-            status_code=502,
-            content={
-                "success": False,
-                "message": (
-                    "AI service is temporarily unavailable. "
-                    "Please try again."
-                ),
-                "errors": [],
-            },
-        )
-
     @app.exception_handler(AIProviderError)
     async def ai_provider_exception_handler(
         request: Request,
@@ -301,10 +283,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=502,
             content={
                 "success": False,
-                "message": (
-                    "AI service is temporarily unavailable. "
-                    "Please try again."
-                ),
+                "message": {
+                    "Telugu":"AI సేవ తాత్కాలికంగా అందుబాటులో లేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+                    "Hindi":"AI सेवा अस्थायी रूप से उपलब्ध नहीं है। कृपया फिर से प्रयास करें।",
+                }.get(getattr(exc,"language",None),"AI service is temporarily unavailable. Please try again."),
                 "errors": [],
             },
         )

@@ -1,93 +1,38 @@
+import json
 import logging
 
-import pytest
-from pydantic import SecretStr
+import httpx
 
 from app.modules.ai_engine.providers.ai_provider import AIProvider
 
 
-class FakeResponse:
-    status_code = 200
-
-    def raise_for_status(self):
-        pass
-
-    def json(self):
-        return {
-            "choices": [
-                {
-                    "message": {
-                        "content": "advice",
-                    }
-                }
-            ]
-        }
-
-
-class FakeClient:
-    async def __aenter__(self):
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb):
-        return False
-
-    async def post(self, *args, **kwargs):
-        return FakeResponse()
-
-
-@pytest.mark.asyncio
-async def test_ai_provider_logs_timing_without_prompt_content(
-    monkeypatch,
-    caplog,
-):
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.httpx.AsyncClient",
-        lambda *args, **kwargs: FakeClient(),
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_API_URL",
-        "https://ai.example.test/v1",
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_API_KEY",
-        SecretStr("secret-api-key"),
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_MODEL",
-        "test-model",
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_TEMPERATURE",
-        0.2,
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_MAX_TOKENS",
-        500,
-    )
-    monkeypatch.setattr(
-        "app.modules.ai_engine.providers.ai_provider.settings.AI_REQUEST_TIMEOUT",
-        30.0,
-    )
-
-    system_prompt = "SYSTEM-SECRET-PROMPT"
-    user_prompt = "USER-SECRET-QUESTION"
-
-    with caplog.at_level(
-        logging.INFO,
-        logger="app.modules.ai_engine.providers.ai_provider",
-    ):
-        answer = await AIProvider().generate(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
+async def test_ai_provider_logs_timing_without_prompt_content(upstream, caplog):
+    _, replies, _ = upstream
+    replies.append(
+        httpx.Response(
+            200, json={"choices": [{"message": {"content": "private-answer"}}]}
         )
-
-    assert answer == "advice"
-    messages = "\n".join(record.getMessage() for record in caplog.records)
-    assert "ai_provider performance:" in messages
-    assert "provider=" in messages
-    assert "attempts=1" in messages
-    assert "model=test-model" in messages
-    assert system_prompt not in messages
-    assert user_prompt not in messages
-    assert "secret-api-key" not in messages
-    assert "advice" not in messages
+    )
+    with caplog.at_level(logging.INFO, logger="app.modules.ai_gateway.service"):
+        assert (
+            await AIProvider().generate(
+                system_prompt="private-system", user_prompt="private-farm"
+            )
+            == "private-answer"
+        )
+    (event,) = [
+        json.loads(r.getMessage())
+        for r in caplog.records
+        if r.name == "app.modules.ai_gateway.service"
+    ]
+    assert event["provider_name"] == "p1"
+    assert event["requested_model"] == "farm-chat"
+    assert event["attempt_number"] == 1
+    assert event["request_duration_ms"] >= event["provider_duration_ms"] >= 0
+    for private in (
+        "fixture-only-api-key",
+        "private-system",
+        "private-farm",
+        "private-answer",
+    ):
+        assert private not in caplog.text

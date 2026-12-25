@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -445,7 +446,9 @@ class _StatusMessageRotator extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
+              duration: FarmMotion.duration(context),
+              switchInCurve: FarmMotion.enter,
+              switchOutCurve: FarmMotion.exit.flipped,
               child: Text(
                 messages[index],
                 key: ValueKey<int>(index),

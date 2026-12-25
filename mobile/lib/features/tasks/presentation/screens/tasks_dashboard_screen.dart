@@ -1,3 +1,5 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -105,26 +107,29 @@ class _TasksDashboardScreenState extends State<TasksDashboardScreen> {
           else if (overview == null || overview.farms.isEmpty)
             const _EmptyFarms()
           else
-            for (final farm in overview.farms)
+            for (final (index, farm) in overview.farms.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: KeyedSubtree(
-                  // Preserves the pre-P4 Tasks destination key used by
-                  // navigation regression tests.
-                  key: Key('tasks_farm_${farm.farmId}'),
-                  child: FarmProgressCard(
-                    key: Key('farm_progress_${farm.farmId}'),
-                    farm: farm,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => FarmTasksScreen(
-                            farmId: farm.farmId,
-                            farmName: farm.farmName,
+                child: ListEntrance(
+                  index: index,
+                  child: KeyedSubtree(
+                    // Preserves the pre-P4 Tasks destination key used by
+                    // navigation regression tests.
+                    key: Key('tasks_farm_${farm.farmId}'),
+                    child: FarmProgressCard(
+                      key: Key('farm_progress_${farm.farmId}'),
+                      farm: farm,
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => FarmTasksScreen(
+                              farmId: farm.farmId,
+                              farmName: farm.farmName,
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -187,17 +192,19 @@ class _Header extends StatelessWidget {
             Material(
               color: colors.fillSubtle,
               shape: const CircleBorder(),
-              child: InkWell(
-                key: const Key('tasks_notification_button'),
-                customBorder: const CircleBorder(),
-                onTap: onOpenNotifications,
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Icon(
-                    Icons.notifications_none_rounded,
-                    color: colors.textPrimary,
-                    size: 24,
+              child: PressScale(
+                child: InkWell(
+                  key: const Key('tasks_notification_button'),
+                  customBorder: const CircleBorder(),
+                  onTap: onOpenNotifications,
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      color: colors.textPrimary,
+                      size: 24,
+                    ),
                   ),
                 ),
               ),

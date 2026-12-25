@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -175,12 +176,12 @@ class _LoginScreenState extends State<LoginScreen>
     if (_animationController == null) {
       _animationController = AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 520),
+        duration: FarmMotion.standard,
       );
 
       _fadeAnimation = CurvedAnimation(
         parent: _animationController!,
-        curve: const Interval(0, 0.9, curve: Curves.easeOut),
+        curve: const Interval(0, 0.9, curve: Curves.easeOutCubic),
       );
 
       _slideAnimation =

@@ -1,3 +1,6 @@
+import 'package:mobile/app/theme/farm_motion.dart';
+import 'package:mobile/shared/widgets/press_scale.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -49,8 +52,6 @@ class FarmProgressCard extends StatelessWidget {
 
     final accent = farmProgressAccent(percentage, colors);
 
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
-
     final areaLabel = _areaLabel(context);
 
     return Semantics(
@@ -60,171 +61,173 @@ class FarmProgressCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(FarmMateMetrics.cardRadius),
         child: Material(
           color: colors.surface,
-          child: InkWell(
-            onTap: onTap,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 132),
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: fraction),
-                duration: reducedMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 650),
-                curve: Curves.easeOutCubic,
-                builder: (context, value, child) {
-                  return Stack(
-                    children: [
-                      Positioned.fill(
-                        child: _ProgressFill(
-                          fraction: value,
-                          accent: accent,
-                          colors: colors,
+          child: PressScale(
+            child: InkWell(
+              onTap: onTap,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 132),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: fraction),
+                  duration: FarmMotion.duration(context),
+                  curve: FarmMotion.enter,
+                  builder: (context, value, child) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _ProgressFill(
+                            fraction: value,
+                            accent: accent,
+                            colors: colors,
+                          ),
                         ),
-                      ),
-                      child!,
-                    ],
-                  );
-                },
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    farm.farmName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: colors.textPrimary,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                    ),
-                                  ),
-                                ),
-                                if (farm.isPrimary) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.fillSubtle,
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
+                        child!,
+                      ],
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Flexible(
                                     child: Text(
-                                      l10n.t('primaryBadge'),
+                                      farm.farmName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: colors.textSecondary,
-                                        fontSize: 11,
+                                        color: colors.textPrimary,
+                                        fontSize: 17,
                                         fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.2,
                                       ),
                                     ),
                                   ),
+                                  if (farm.isPrimary) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.fillSubtle,
+                                        borderRadius: BorderRadius.circular(9),
+                                      ),
+                                      child: Text(
+                                        l10n.t('primaryBadge'),
+                                        style: TextStyle(
+                                          color: colors.textSecondary,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: colors.textTertiary,
-                            size: 22,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        areaLabel.isEmpty
-                            ? farm.cropLabel
-                            : '${farm.cropLabel} · $areaLabel',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w500,
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: colors.textTertiary,
+                              size: 22,
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            percentage == null ? '--' : '$percentage%',
-                            style: TextStyle(
-                              color: colors.textPrimary,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -1.2,
-                              height: 1,
-                            ),
+                        const SizedBox(height: 3),
+                        Text(
+                          areaLabel.isEmpty
+                              ? farm.cropLabel
+                              : '${farm.cropLabel} · $areaLabel',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: colors.textSecondary,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w500,
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 3),
-                              child: Text(
-                                percentage == null
-                                    ? l10n.t('noActivitiesPlanned')
-                                    : l10n.t('activitiesDone', {
-                                        'completed': progress.completed,
-                                        'total': progress.total,
-                                      }),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: colors.textSecondary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.25,
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              percentage == null
+                                  ? '--'
+                                  : FarmNumbers.of(context).percent(percentage),
+                              style: TextStyle(
+                                color: colors.textPrimary,
+                                fontSize: 34,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -1.2,
+                                height: 1,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 3),
+                                child: Text(
+                                  percentage == null
+                                      ? l10n.t('noActivitiesPlanned')
+                                      : l10n.t('activitiesDone', {
+                                          'completed': progress.completed,
+                                          'total': progress.total,
+                                        }),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: colors.textSecondary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                    height: 1.25,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          if (progress.today > 0)
-                            _CountChip(
-                              icon: Icons.today_rounded,
-                              label: l10n.t('countToday', {
-                                'count': progress.today,
-                              }),
-                              color: colors.green,
-                              textColor: colors.textPrimary,
-                            ),
-                          if (progress.overdue > 0)
-                            _CountChip(
-                              icon: Icons.warning_amber_rounded,
-                              label: l10n.t('countOverdue', {
-                                'count': progress.overdue,
-                              }),
-                              color: colors.orange,
-                              textColor: colors.textPrimary,
-                            ),
-                          if (progress.skipped > 0)
-                            _CountChip(
-                              icon: Icons.remove_circle_outline_rounded,
-                              label: l10n.t('countSkipped', {
-                                'count': progress.skipped,
-                              }),
-                              color: colors.textTertiary,
-                              textColor: colors.textSecondary,
-                            ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            if (progress.today > 0)
+                              _CountChip(
+                                icon: Icons.today_rounded,
+                                label: l10n.t('countToday', {
+                                  'count': progress.today,
+                                }),
+                                color: colors.green,
+                                textColor: colors.textPrimary,
+                              ),
+                            if (progress.overdue > 0)
+                              _CountChip(
+                                icon: Icons.warning_amber_rounded,
+                                label: l10n.t('countOverdue', {
+                                  'count': progress.overdue,
+                                }),
+                                color: colors.orange,
+                                textColor: colors.textPrimary,
+                              ),
+                            if (progress.skipped > 0)
+                              _CountChip(
+                                icon: Icons.remove_circle_outline_rounded,
+                                label: l10n.t('countSkipped', {
+                                  'count': progress.skipped,
+                                }),
+                                color: colors.textTertiary,
+                                textColor: colors.textSecondary,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -242,9 +245,7 @@ class FarmProgressCard extends StatelessWidget {
 
     final unit = farm.landUnit ?? context.l10n.t('acres');
 
-    final formatted = area == area.roundToDouble()
-        ? area.toInt().toString()
-        : area.toStringAsFixed(1);
+    final formatted = FarmNumbers.of(context).area(area);
 
     return '$formatted $unit';
   }

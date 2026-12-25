@@ -185,7 +185,7 @@ async def test_build_returns_complete_context(mock_farm_today):
     assert result.crop_age_days == 45
     assert result.soil_type == "Clay"
     assert result.location == (
-        "Nellore, Nellore, Andhra Pradesh"
+        "Nellore, Andhra Pradesh"
     )
     assert result.weather == "Clear Sky"
     assert result.temperature == 32.5
@@ -245,7 +245,7 @@ async def test_build_uses_explicitly_selected_farm():
     )
 
     assert result.location == (
-        "Selected Village, Selected District, Andhra Pradesh"
+        "Selected District, Andhra Pradesh"
     )
 
 
@@ -281,7 +281,7 @@ async def test_build_allows_farm_without_active_crop():
     assert result.crop_variety is None
     assert result.crop_age_days == 0
     assert result.location == (
-        "Nellore, Nellore, Andhra Pradesh"
+        "Nellore, Andhra Pradesh"
     )
     assert result.weather == "Clear Sky"
     assert result.today_activities == []
@@ -333,6 +333,6 @@ async def test_build_skips_weather_without_coordinates():
 
     assert result.weather == "Unknown"
     assert result.location == (
-        "Nellore, Nellore, Andhra Pradesh"
+        "Nellore, Andhra Pradesh"
     )
     assert weather_service.called is False

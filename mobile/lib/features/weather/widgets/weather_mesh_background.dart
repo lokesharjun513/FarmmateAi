@@ -28,7 +28,10 @@ class WeatherMeshBackground extends StatelessWidget {
       children: [
         AnimatedContainer(
           key: const Key('weather_gradient_background'),
-          duration: const Duration(milliseconds: 600),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,

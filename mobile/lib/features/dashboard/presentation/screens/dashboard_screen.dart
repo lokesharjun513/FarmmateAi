@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -243,16 +244,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
         const SizedBox(height: 4),
 
-        Text(
-          '$farmerName 👋',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: AppColors.primaryDark,
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.7,
-          ),
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                farmerName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.primaryDark,
+                  fontSize: 28,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.7,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Icon(
+              Icons.waving_hand_rounded,
+              size: 22,
+              color: AppColors.primaryDark,
+            ),
+          ],
         ),
 
         const SizedBox(height: 5),
@@ -378,7 +391,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               _farmInfo(
                 Icons.square_foot_rounded,
-                '${_formatNumber(farm.landArea)} ${farm.landUnit}',
+                '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
               ),
 
               const SizedBox(width: 10),
@@ -592,7 +605,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               children: [
                 _weatherInfo(
                   Icons.water_drop_outlined,
-                  humidity == null ? '--' : '$humidity%',
+                  humidity == null
+                      ? '--'
+                      : FarmNumbers.of(context).percent(humidity),
                   'Humidity',
                 ),
 
@@ -1216,12 +1231,4 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // ============================================================
   // HELPERS
   // ============================================================
-
-  String _formatNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-
-    return value.toStringAsFixed(1);
-  }
 }

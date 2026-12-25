@@ -1,3 +1,4 @@
+import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -200,7 +201,7 @@ class Composer extends StatelessWidget {
       child: MediaQuery.disableAnimationsOf(context)
           ? input
           : AnimatedSize(
-              duration: const Duration(milliseconds: 160),
+              duration: FarmMotion.standard,
               alignment: Alignment.bottomCenter,
               curve: Curves.easeOutCubic,
               child: input,

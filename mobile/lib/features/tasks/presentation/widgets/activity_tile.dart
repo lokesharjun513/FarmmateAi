@@ -1,3 +1,4 @@
+import 'package:mobile/shared/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/localization/app_localizations.dart';
@@ -220,142 +221,144 @@ class ActivityTile extends StatelessWidget {
         child: Material(
           color: background,
           borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: border, width: 0.9),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: iconColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
+          child: PressScale(
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: border, width: 0.9),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: iconColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        activity.isCompleted
+                            ? Icons.check_rounded
+                            : activity.isSkipped
+                            ? Icons.remove_rounded
+                            : activityTypeIcon(activity.activityType),
+                        color: iconColor,
+                        size: 23,
+                      ),
                     ),
-                    child: Icon(
-                      activity.isCompleted
-                          ? Icons.check_rounded
-                          : activity.isSkipped
-                          ? Icons.remove_rounded
-                          : activityTypeIcon(activity.activityType),
-                      color: iconColor,
-                      size: 23,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                activity.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: titleColor,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.25,
-                                  decoration: activity.isSkipped
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                  decorationColor: colors.textTertiary,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  activity.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: titleColor,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
+                                    decoration: activity.isSkipped
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    decorationColor: colors.textTertiary,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 6),
-                            ActivityStatusBadge(
-                              status: activity.status,
-                              isOverdue: overdue,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            activity.cropName,
-                            if ((activity.stageName ?? '').isNotEmpty)
-                              activity.stageName!,
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                              const SizedBox(width: 6),
+                              ActivityStatusBadge(
+                                status: activity.status,
+                                isOverdue: overdue,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            _Meta(
-                              icon: Icons.event_outlined,
-                              text: _formatDate(
-                                context,
-                                activity.isResolved
-                                    ? activity.completedDate
-                                    : activity.scheduledDate,
-                              ),
+                          const SizedBox(height: 4),
+                          Text(
+                            [
+                              activity.cropName,
+                              if ((activity.stageName ?? '').isNotEmpty)
+                                activity.stageName!,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
                             ),
-                            if (overdue)
+                          ),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
                               _Meta(
-                                icon: Icons.warning_amber_rounded,
-                                text: activity.overdueDays == 1
-                                    ? context.l10n.t('oneDayOverdue')
-                                    : context.l10n.t('daysOverdue', {
-                                        'count': activity.overdueDays,
-                                      }),
-                                color: colors.orange,
+                                icon: Icons.event_outlined,
+                                text: _formatDate(
+                                  context,
+                                  activity.isResolved
+                                      ? activity.completedDate
+                                      : activity.scheduledDate,
+                                ),
                               ),
-                            if (activity.isSkipped)
-                              _Meta(
-                                icon: Icons.info_outline_rounded,
-                                text: [
-                                  taskSkipReasonLabel(
-                                        context,
-                                        activity.skipReason,
-                                      ) ??
-                                      context.l10n.t('skipped'),
-                                  if ((activity.skipReasonNote ?? '')
-                                      .isNotEmpty)
-                                    activity.skipReasonNote!,
-                                ].join(' · '),
-                                color: colors.textSecondary,
-                                maxWidth: 260,
-                              ),
-                            if (activity.priority.isCritical)
-                              _Meta(
-                                icon: Icons.priority_high_rounded,
-                                text: context.l10n.t('critical'),
-                                color: colors.critical,
-                              ),
-                            if (pendingOperation != null)
-                              _PendingSyncBadge(operation: pendingOperation!),
-                          ],
-                        ),
-                      ],
+                              if (overdue)
+                                _Meta(
+                                  icon: Icons.warning_amber_rounded,
+                                  text: activity.overdueDays == 1
+                                      ? context.l10n.t('oneDayOverdue')
+                                      : context.l10n.t('daysOverdue', {
+                                          'count': activity.overdueDays,
+                                        }),
+                                  color: colors.orange,
+                                ),
+                              if (activity.isSkipped)
+                                _Meta(
+                                  icon: Icons.info_outline_rounded,
+                                  text: [
+                                    taskSkipReasonLabel(
+                                          context,
+                                          activity.skipReason,
+                                        ) ??
+                                        context.l10n.t('skipped'),
+                                    if ((activity.skipReasonNote ?? '')
+                                        .isNotEmpty)
+                                      activity.skipReasonNote!,
+                                  ].join(' · '),
+                                  color: colors.textSecondary,
+                                  maxWidth: 260,
+                                ),
+                              if (activity.priority.isCritical)
+                                _Meta(
+                                  icon: Icons.priority_high_rounded,
+                                  text: context.l10n.t('critical'),
+                                  color: colors.critical,
+                                ),
+                              if (pendingOperation != null)
+                                _PendingSyncBadge(operation: pendingOperation!),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.textTertiary,
-                    size: 22,
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: colors.textTertiary,
+                      size: 22,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

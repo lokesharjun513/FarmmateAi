@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -531,7 +532,8 @@ class _FarmDetailsCard extends StatelessWidget {
           _DetailIconRow(
             icon: Icons.straighten_rounded,
             label: l10n.t('farmLandArea'),
-            value: '${_formatNumber(farm.landArea)} ${farm.landUnit}',
+            value:
+                '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
           ),
           if (farm.soilType != null) ...[
             const SizedBox(height: 12),
@@ -568,13 +570,6 @@ class _FarmDetailsCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _formatNumber(double value) {
-    if (value == value.roundToDouble()) {
-      return value.toInt().toString();
-    }
-    return value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
   }
 }
 
@@ -733,7 +728,7 @@ class _WeatherSection extends StatelessWidget {
           ),
           if (weather.hasTemperature)
             Text(
-              '${weather.temperature.round()}°',
+              '${FarmNumbers.of(context).whole(weather.temperature)}°',
               style: TextStyle(
                 color: colors.textPrimary,
                 fontSize: 30,
@@ -917,7 +912,7 @@ class _CropTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${crop.season.label} ${crop.year} · ${crop.landArea} ${crop.landUnit}',
+                        '${crop.season.label} ${crop.year} · ${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
                         style: TextStyle(
                           color: colors.textSecondary,
                           fontSize: 13.5,

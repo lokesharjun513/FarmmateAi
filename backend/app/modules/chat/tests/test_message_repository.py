@@ -541,11 +541,22 @@ def test_message_roles(db):
 # ============================================================
 
 
+def _session_id(db):
+    from datetime import UTC, datetime, timedelta
+    from app.modules.chat.models import AskFMSession
+    now = datetime.now(UTC)
+    session = AskFMSession(farmer_id=uuid4(), started_at=now, last_activity_at=now,
+                           expires_at=now + timedelta(hours=1))
+    db.add(session)
+    db.flush()
+    return session.id
+
+
 def test_create_exchange_reuses_one_order_lookup_and_single_session(db):
     from sqlalchemy import event
 
     repository = MessageRepository(db)
-    session_id = uuid4()
+    session_id = _session_id(db)
 
     existing = repository.create_exchange(
         session_id=session_id,
@@ -611,7 +622,7 @@ def test_create_exchange_reuses_one_order_lookup_and_single_session(db):
 
 def test_create_exchange_starts_at_order_one_for_new_session(db):
     repository = MessageRepository(db)
-    session_id = uuid4()
+    session_id = _session_id(db)
 
     user_message, assistant_message = repository.create_exchange(
         session_id=session_id,

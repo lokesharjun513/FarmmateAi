@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'dashboard_tokens.dart';
+import 'farm_motion.dart';
+import '../../shared/widgets/press_scale.dart';
 
 /// FarmMate's Apple-inspired semantic design tokens.
 ///
@@ -47,39 +49,39 @@ class FarmMateColors extends ThemeExtension<FarmMateColors> {
   final bool isDark;
 
   static const FarmMateColors light = FarmMateColors(
-    systemBackground: Color(0xFFF2F2F7),
+    systemBackground: Color(0xFFF3F6F4),
     surface: Color(0xFFFFFFFF),
-    surfaceSecondary: Color(0xFFF7F7FA),
-    textPrimary: Color(0xFF1C1C1E),
-    textSecondary: Color(0xFF636366),
-    textTertiary: Color(0xFF8E8E93),
-    separator: Color(0xFFE5E5EA),
-    primaryAction: Color(0xFF248A3D),
+    surfaceSecondary: Color(0xFFF6F9F7),
+    textPrimary: Color(0xFF192721),
+    textSecondary: Color(0xFF52635B),
+    textTertiary: Color(0xFF63726B),
+    separator: Color(0xFFDDE6E0),
+    primaryAction: Color(0xFF197643),
     green: Color(0xFF34C759),
-    blue: Color(0xFF007AFF),
-    orange: Color(0xFFFF9500),
+    blue: Color(0xFF276DA6),
+    orange: Color(0xFFB66119),
     critical: Color(0xFFFF3B30),
     warning: Color(0xFFB26A00),
-    fillSubtle: Color(0xFFEDEDF2),
+    fillSubtle: Color(0xFFE8EFEB),
     onAccent: Color(0xFFFFFFFF),
     isDark: false,
   );
 
   static const FarmMateColors dark = FarmMateColors(
-    systemBackground: Color(0xFF000000),
-    surface: Color(0xFF1C1C1E),
-    surfaceSecondary: Color(0xFF2C2C2E),
+    systemBackground: Color(0xFF0E1411),
+    surface: Color(0xFF19221E),
+    surfaceSecondary: Color(0xFF24302A),
     textPrimary: Color(0xFFF5F5F7),
     textSecondary: Color(0xFFAEAEB2),
     textTertiary: Color(0xFF8E8E93),
-    separator: Color(0xFF38383A),
+    separator: Color(0xFF35433B),
     primaryAction: Color(0xFF30D158),
     green: Color(0xFF30D158),
     blue: Color(0xFF0A84FF),
     orange: Color(0xFFFF9F0A),
     critical: Color(0xFFFF453A),
     warning: Color(0xFFFFD60A),
-    fillSubtle: Color(0xFF2C2C2E),
+    fillSubtle: Color(0xFF24302A),
     onAccent: Color(0xFF000000),
     isDark: true,
   );
@@ -181,13 +183,29 @@ class FarmMateMetrics {
 
   static const double screenMargin = 20;
   static const double cardRadius = 22;
-  static const double buttonRadius = 15;
+  static const double buttonRadius = cardRadius - s2;
+  static const double groupRadius = cardRadius - s1;
+  static const double glassSigma = 12;
+  static BoxShadow shadow(bool dark) => BoxShadow(
+    color: dark ? const Color(0x26060908) : const Color(0x0F123A28),
+    blurRadius: 18,
+    offset: const Offset(0, 5),
+  );
 
   static const EdgeInsets screenPadding = EdgeInsets.fromLTRB(20, 12, 20, 24);
 }
 
 class FarmMateTheme {
   const FarmMateTheme._();
+
+  static Widget _button(
+    BuildContext context,
+    Set<WidgetState> states,
+    Widget? child,
+  ) => PressScale(
+    enabled: !states.contains(WidgetState.disabled),
+    child: child ?? const SizedBox.shrink(),
+  );
 
   static ThemeData get light => _build(FarmMateColors.light, Brightness.light);
 
@@ -216,6 +234,43 @@ class FarmMateTheme {
     );
 
     return base.copyWith(
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FarmPageTransition(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
+      iconTheme: IconThemeData(
+        color: colors.textPrimary,
+        size: 22,
+        opticalSize: 22,
+        weight: 400,
+      ),
+      elevatedButtonTheme: const ElevatedButtonThemeData(
+        style: ButtonStyle(
+          backgroundBuilder: _button,
+          animationDuration: FarmMotion.standard,
+          elevation: WidgetStatePropertyAll(0),
+        ),
+      ),
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(
+          backgroundBuilder: _button,
+          animationDuration: FarmMotion.standard,
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: FarmMateMetrics.shadow(colors.isDark).color,
+        elevation: 4,
+        position: PopupMenuPosition.under,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(FarmMateMetrics.groupRadius),
+          side: BorderSide(color: colors.separator),
+        ),
+      ),
       extensions: [
         colors,
         brightness == Brightness.dark
@@ -254,6 +309,8 @@ class FarmMateTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundBuilder: _button,
+          animationDuration: FarmMotion.standard,
           backgroundColor: colors.primaryAction,
           foregroundColor: colors.onAccent,
           minimumSize: const Size(48, 48),
@@ -265,6 +322,8 @@ class FarmMateTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          backgroundBuilder: _button,
+          animationDuration: FarmMotion.standard,
           foregroundColor: colors.primaryAction,
           minimumSize: const Size(48, 48),
           side: BorderSide(color: colors.separator),
@@ -274,7 +333,11 @@ class FarmMateTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: colors.primaryAction),
+        style: TextButton.styleFrom(
+          foregroundColor: colors.primaryAction,
+          backgroundBuilder: _button,
+          animationDuration: FarmMotion.standard,
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -353,13 +416,6 @@ class FarmMateTheme {
         brightness: brightness,
         primaryColor: colors.primaryAction,
         scaffoldBackgroundColor: colors.systemBackground,
-      ),
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-        },
       ),
     );
   }

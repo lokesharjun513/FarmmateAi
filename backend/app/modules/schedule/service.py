@@ -70,6 +70,11 @@ from app.shared.exceptions import (
     ValidationError,
 )
 from app.shared.progress import calculate_activity_progress
+from app.modules.hybrid_intelligence.farm_resolver import FarmResolver
+from app.modules.hybrid_intelligence.knowledge_retriever import KnowledgeRetriever
+from app.modules.hybrid_intelligence.response_assembler import ResponseAssembler
+from app.modules.hybrid_intelligence.orchestrator import HybridOrchestrator
+from app.modules.hybrid_intelligence.service import HybridChatService
 
 logger = logging.getLogger(__name__)
 
@@ -1748,7 +1753,6 @@ def _proposal_context(crop: CropSeason, activities: list[Activity]) -> dict:
 
     return {
         "farm": {
-            "name": crop.farm.farm_name,
             "soil_type": str(getattr(crop.farm, "soil_type", "") or ""),
             "irrigation_method": str(
                 getattr(crop.farm, "irrigation_method", "") or ""
@@ -1756,11 +1760,9 @@ def _proposal_context(crop: CropSeason, activities: list[Activity]) -> dict:
             "location": {
                 "state": getattr(crop.farm, "state", None),
                 "district": getattr(crop.farm, "district", None),
-                "village": getattr(crop.farm, "village", None),
             },
         },
         "crop": {
-            "id": str(crop.id),
             "name": crop.crop_name,
             "variety": crop.crop_variety,
             "season": _status_value(crop.season),
@@ -1908,11 +1910,42 @@ async def build_ai_proposal(
     context["weather"] = weather_summary
 
     if provider is None:
-        from app.modules.ai_engine.providers.ai_provider import AIProvider
-
-        provider = AIProvider()
-
-    raw = await provider.generate(
+        # Try local hybrid intelligence first. External AI is only used
+        # when explicitly permitted (production approval flags are false,
+        # so local intelligence handles all farmer traffic).
+        hybrid = HybridChatService(
+            chat_service=None,
+            farm_resolver=FarmResolver(
+                session=db,
+                farmer=farmer,
+                farm_repository=None,
+                crop_repository=None,
+                activity_repository=None,
+                weather_service=None,
+            ),
+            knowledge_retriever=KnowledgeRetriever(session=db),
+            response_assembler=ResponseAssembler(language="English"),
+            allow_external_ai=False,
+        )
+        hybrid_result = await hybrid.orchestrator.handle(
+            question=(
+                "Review this crop plan and propose rescheduling only where it "
+                f"helps. Context: {json.dumps(context, default=str)}. "
+                "Respond with activity rescheduling suggestions."
+            ),
+            farm_id=str(crop_id),
+            language="English",
+        )
+        raw = hybrid_result.response.text
+        # If local hybrid returned insufficient results and external AI is
+        # not explicitly permitted, return a graceful limitation.
+        if hybrid_result.source in ("insufficient", "unavailable"):
+            raise ValidationError(
+                "AI-assisted rescheduling is not available. "
+                "Please reschedule activities manually."
+            )
+    else:
+        raw = await provider.generate(
         system_prompt=AI_SYSTEM_PROMPT,
         user_prompt=(
             "Review this crop plan and propose rescheduling only where it "

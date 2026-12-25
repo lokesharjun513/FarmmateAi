@@ -1,3 +1,4 @@
+import 'package:mobile/shared/farm_numbers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -219,16 +220,28 @@ class _DashboardTabState extends State<DashboardTab>
 
               const SizedBox(height: 3),
 
-              Text(
-                '$farmerName 👋',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.primaryDark,
-                  fontSize: 27,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.8,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      farmerName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.primaryDark,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.8,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(
+                    Icons.waving_hand_rounded,
+                    size: 22,
+                    color: AppColors.primaryDark,
+                  ),
+                ],
               ),
 
               const SizedBox(height: 5),
@@ -600,7 +613,7 @@ class _DashboardTabState extends State<DashboardTab>
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${weather.temperature.round()}°',
+                  '${FarmNumbers.of(context).whole(weather.temperature)}°',
                   style: const TextStyle(
                     color: AppColors.primaryDark,
                     fontSize: 44,
@@ -1055,7 +1068,7 @@ class _DashboardTabState extends State<DashboardTab>
 
               if (crop.hasProgress)
                 Text(
-                  '${crop.progressPercentage}%',
+                  FarmNumbers.of(context).percent(crop.progressPercentage),
                   style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 13,
