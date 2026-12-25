@@ -65,6 +65,10 @@ from app.modules.crop_recommendation.router import (
     router as crop_recommendation_router,
 )
 
+from app.modules.knowledge_base.router import (
+    router as knowledge_base_router,
+)
+
 from app.modules.farming.router import (
     router as farming_router,
 )
@@ -154,6 +158,10 @@ api_router.include_router(
 
 api_router.include_router(
     chat_router,
+)
+
+api_router.include_router(
+    knowledge_base_router,
 )
 
 api_router.include_router(

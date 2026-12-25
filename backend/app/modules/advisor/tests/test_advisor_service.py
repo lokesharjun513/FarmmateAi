@@ -8,10 +8,19 @@ from app.modules.advisor.schemas import (
     AdvicePriority,
     DailyAdvisorResponse,
 )
-from app.modules.advisor.service import AdvisorService
+from app.modules.advisor.service import AdvisorService, _clear_advisor_cache
 from app.modules.ai_engine.context import AIContext
 from app.modules.weather.service import WeatherResult
 from app.shared.exceptions import ValidationError
+
+
+@pytest.fixture(autouse=True)
+def _fresh_advisor_cache():
+    # Identical fake contexts across tests must not serve each other's
+    # cached advice (dashboard cache is process-global by design).
+    _clear_advisor_cache()
+    yield
+    _clear_advisor_cache()
 
 
 # ============================================================
@@ -614,9 +623,7 @@ async def test_location_is_built_correctly():
         current_farmer=farmer,
     )
 
-    assert planner.context.location == (
-        "Kavali, Nellore"
-    )
+    assert planner.context.location == "Nellore"
 
 
 # ============================================================
@@ -842,7 +849,7 @@ async def test_complete_ai_context():
     assert context.crop_variety == "BPT 5204"
     assert context.crop_age_days == 45
     assert context.soil_type == "Clay Loam"
-    assert context.location == "Kavali, Nellore"
+    assert context.location == "Nellore"
     assert context.weather == "Clear Sky"
     assert context.temperature == 32.5
     assert context.humidity == 70
@@ -922,4 +929,9 @@ async def test_planner_is_called_once():
     )
 
     assert planner.calls == 1
-    assert result == create_advice()
+    # Freshness fields are additive (dashboard cache); compare content.
+    assert result.model_dump(exclude={"generated_at", "is_stale"}) == (
+        create_advice().model_dump(exclude={"generated_at", "is_stale"})
+    )
+    assert result.generated_at is not None
+    assert result.is_stale is False

@@ -309,6 +309,7 @@ def service(
 
     return CropPlannerService(
         repository=repository,
+        allow_external_ai=True,
     )
 
 

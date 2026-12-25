@@ -35,6 +35,12 @@ from app.shared.exceptions import (
     ValidationError,
 )
 
+from app.modules.hybrid_intelligence.farm_resolver import FarmResolver
+from app.modules.hybrid_intelligence.knowledge_retriever import KnowledgeRetriever
+from app.modules.hybrid_intelligence.response_assembler import ResponseAssembler
+from app.modules.hybrid_intelligence.orchestrator import HybridOrchestrator
+from app.modules.hybrid_intelligence.service import HybridChatService
+
 
 class CropPlannerService:
 
@@ -43,9 +49,12 @@ class CropPlannerService:
     def __init__(
         self,
         repository: CropPlannerRepository,
+        *,
+        allow_external_ai: bool = False,
     ):
 
         self.repository = repository
+        self._allow_external_ai = allow_external_ai
 
         self.planner = CropPlanner()
 
@@ -93,8 +102,12 @@ class CropPlannerService:
         # ----------------------------------------------------
         # Generate and validate AI plan.
         #
-        # A bounded retry handles occasional model drift while
-        # keeping the saved crop season as the canonical record.
+        # Local hybrid intelligence runs first. External AI is only
+        # used when explicitly permitted (production approval flags
+        # are false, so local intelligence handles all farmer
+        # traffic). A bounded retry handles occasional model drift
+        # while keeping the saved crop season as the canonical
+        # record.
         # ----------------------------------------------------
 
         last_error: ValidationError | None = None
@@ -103,47 +116,119 @@ class CropPlannerService:
             1,
             self.MAX_PLAN_GENERATION_ATTEMPTS + 1,
         ):
-
             try:
+                plan = None
 
-                plan = await self.planner.generate(
-                    crop_name=crop_season.crop_name,
-                    crop_variety=crop_season.crop_variety,
-                    season=crop_season.season.value,
-                    state=state,
-                    district=district,
-                    village=village,
-                    land_area=crop_season.land_area,
-                    land_unit=crop_season.land_unit,
-                    soil_type=soil_type,
-                )
+                # Try local hybrid intelligence on the first attempt.
+                if attempt == 1:
+                    try:
+                        db_session = getattr(self.repository, "db", None)
+                        hybrid = HybridChatService(
+                            chat_service=self,
+                            farm_resolver=FarmResolver(
+                                session=db_session,
+                                farmer=None,
+                                farm_repository=getattr(
+                                    self.repository, "farm_repository", None
+                                ),
+                                crop_repository=getattr(
+                                    self.repository, "crop_repository", None
+                                ),
+                                activity_repository=getattr(
+                                    self.repository, "activity_repository", None
+                                ),
+                                weather_service=getattr(
+                                    self.repository, "weather_service", None
+                                ),
+                            ),
+                            knowledge_retriever=KnowledgeRetriever(
+                                session=db_session
+                            ),
+                            response_assembler=ResponseAssembler(
+                                language="English"
+                            ),
+                            allow_external_ai=False,
+                        )
+                        hybrid_result = await hybrid.orchestrator.handle(
+                            question=(
+                                "Generate a crop plan for "
+                                f"{crop_season.crop_name} "
+                                f"({crop_season.crop_variety or 'unknown variety'}) "
+                                f"in {state}, {district}, {village}. "
+                                f"Season: {crop_season.season.value}, "
+                                f"Land area: {crop_season.land_area} {crop_season.land_unit}, "
+                                f"Soil: {soil_type or 'unknown'}. "
+                                "Provide practical farming stages and activities."
+                            ),
+                            farm_id=str(crop_season.id),
+                            language="English",
+                        )
+                        if (
+                            hybrid_result.source == "local"
+                            and hybrid_result.confidence
+                            in ("high", "medium")
+                            and hybrid_result.response.text
+                        ):
+                            plan = self._build_plan_from_local_text(
+                                hybrid_result.response.text,
+                                crop_season,
+                                state,
+                                district,
+                                village,
+                                crop_season.land_area,
+                                crop_season.land_unit,
+                                soil_type,
+                            )
+                    except Exception:
+                        # Local hybrid failed; fall through to external AI.
+                        pass
+
+                if plan is None:
+                    # Local hybrid intelligence did not produce a usable plan.
+                    # External AI is only used when explicitly permitted;
+                    # production approval flags are false, so we return a
+                    # graceful limitation rather than calling an unapproved
+                    # provider.
+                    if self._allow_external_ai:
+                        plan = await self.planner.generate(
+                            crop_name=crop_season.crop_name,
+                            crop_variety=crop_season.crop_variety,
+                            season=crop_season.season.value,
+                            state=state,
+                            district=district,
+                            village=village,
+                            land_area=crop_season.land_area,
+                            land_unit=crop_season.land_unit,
+                            soil_type=soil_type,
+                        )
+                    if plan is None:
+                        raise ValidationError(
+                            "Local intelligence could not produce a crop plan "
+                            "for this crop. Please try again with more details."
+                        )
 
                 self._validate_plan(
                     plan=plan,
                     crop_season=crop_season,
                 )
 
+                # Preserve the farmer's saved values in the response.
+                plan.crop_name = crop_season.crop_name
+                plan.crop_variety = crop_season.crop_variety
+
+                break
+
             except ValidationError as exc:
-
                 last_error = exc
-
                 if attempt < self.MAX_PLAN_GENERATION_ATTEMPTS:
                     continue
-
                 raise ValidationError(
                     "AI could not produce a valid crop plan after "
                     f"{self.MAX_PLAN_GENERATION_ATTEMPTS} attempts. "
                     f"{exc}"
                 ) from exc
 
-            # Preserve the farmer's saved values in the response.
-            plan.crop_name = crop_season.crop_name
-            plan.crop_variety = crop_season.crop_variety
-
-            break
-
         else:
-
             raise last_error or ValidationError(
                 "AI could not produce a valid crop plan."
             )
@@ -480,10 +565,70 @@ class CropPlannerService:
                 )
 
                 activities_created += len(
-                    activities
+                    activities,
                 )
 
         return (
             stages_created,
             activities_created,
+        )
+
+    # ========================================================
+    # BUILD PLAN FROM LOCAL TEXT
+    # ========================================================
+
+    def _build_plan_from_local_text(
+        self,
+        text: str,
+        crop_season: CropSeason,
+        state: str,
+        district: str,
+        village: str,
+        land_area: float,
+        land_unit: str,
+        soil_type: str | None,
+    ) -> CropPlanResponse:
+        """Build a basic crop plan from local hybrid intelligence text.
+
+        Since local intelligence returns text rather than structured JSON,
+        this creates a basic plan with a single stage containing the
+        local advice as an activity.
+        """
+        from app.modules.crop_planner.schemas import (
+            CropPlanResponse,
+            CropStagePlan,
+            ActivityPlan,
+        )
+        from app.modules.activity.models import ActivityPriority, ActivityType
+
+        stage = CropStagePlan(
+            name="General Crop Care",
+            description=text,
+            stage_order=1,
+            start_day=1,
+            end_day=max(
+                1,
+                (crop_season.expected_harvest_date
+                 - crop_season.sowing_date).days
+                if crop_season.expected_harvest_date
+                else 90,
+            ),
+            activities=[
+                ActivityPlan(
+                    day=1,
+                    title="Follow local agricultural guidance",
+                    activity_type=ActivityType.OTHER,
+                    description=text[:500],
+                    priority=ActivityPriority.MEDIUM,
+                    estimated_duration_minutes=60,
+                )
+            ],
+        )
+
+        return CropPlanResponse(
+            crop_name=crop_season.crop_name,
+            crop_variety=crop_season.crop_variety,
+            season=crop_season.season.value,
+            estimated_duration_days=stage.end_day,
+            stages=[stage],
         )

@@ -34,6 +34,21 @@ from app.modules.scheduler.models import (
     ScheduledJobExecution,
 )
 from app.modules.schedule.models import ScheduleOperation
+from app.modules.ai_gateway.models import (
+    AICombo,
+    AIComboModel,
+    AIModel,
+    AIModelBenchmark,
+    AIModelMetric,
+    AIProvider,
+)
+from app.modules.knowledge_base.models import (
+    KnowledgeArticle,
+    KnowledgeCategory,
+    KnowledgeReviewHistory,
+    KnowledgeSource,
+    KnowledgeTranslation,
+)
 
 
 __all__ = (
@@ -64,4 +79,15 @@ __all__ = (
     "AdminSession",
     "AdminAuditLog",
     "AdminLoginAttempt",
+    "AIProvider",
+    "AIModel",
+    "AICombo",
+    "AIComboModel",
+    "AIModelMetric",
+    "AIModelBenchmark",
+    "KnowledgeArticle",
+    "KnowledgeCategory",
+    "KnowledgeReviewHistory",
+    "KnowledgeSource",
+    "KnowledgeTranslation",
 )

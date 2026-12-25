@@ -53,6 +53,14 @@ from app.admin.models import (  # noqa: F401 - register admin tables
     AdminUser,
     AdminUserRole,
 )
+from app.modules.ai_gateway.models import (  # noqa: F401
+    AICombo,
+    AIComboModel,
+    AIModel,
+    AIModelBenchmark,
+    AIModelMetric,
+    AIProvider,
+)
 
 
 # ============================================================

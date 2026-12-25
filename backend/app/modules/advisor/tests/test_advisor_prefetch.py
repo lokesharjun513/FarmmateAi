@@ -1,5 +1,6 @@
 """Deterministic tests for the prefetched advisor path used by the dashboard."""
 
+import asyncio
 from datetime import date, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -7,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from app.modules.advisor.schemas import AdvicePriority, DailyAdvisorResponse
-from app.modules.advisor.service import AdvisorService
+from app.modules.advisor.service import AdvisorService, _ADVISOR_TASKS
 from app.shared.exceptions import ValidationError
 
 
@@ -152,6 +153,12 @@ async def test_prefetched_uses_dashboard_context_without_repository_or_weather_c
         weather=weather,
     )
 
+    assert result is None
+    await asyncio.gather(*_ADVISOR_TASKS)
+    result = await service.get_today_advice_prefetched(
+        farmer, farms=[non_primary, primary], active_crop=crop, today=today,
+        activities=activities, weather=weather,
+    )
     assert repos.calls == []
     assert service.weather_service.calls == []
     assert result.summary == "Normal farm activities are suitable today."
@@ -162,7 +169,7 @@ async def test_prefetched_uses_dashboard_context_without_repository_or_weather_c
     assert context.crop_variety == "BPT 5204"
     assert context.crop_age_days == (today - crop.sowing_date).days
     assert context.soil_type == "Clay Loam"
-    assert context.location == "Kavali, Nellore"
+    assert context.location == "Nellore"
     assert context.weather == "Clear Sky"
     assert context.temperature == 32.5
     assert context.humidity == 70
@@ -174,7 +181,7 @@ async def test_prefetched_uses_dashboard_context_without_repository_or_weather_c
 
 
 @pytest.mark.asyncio
-async def test_prefetched_without_weather_falls_back_to_weather_service():
+async def test_prefetched_without_weather_does_not_block_dashboard():
     farmer = _farmer()
     farm = _farm()
     crop = _crop(sowing_date=date(2026, 5, 1))
@@ -187,20 +194,13 @@ async def test_prefetched_without_weather_falls_back_to_weather_service():
     )
     service = _service(repos)
 
-    result = await service.get_today_advice_prefetched(
-        farmer,
-        farms=[farm],
-        active_crop=crop,
-        today=date(2026, 6, 15),
-        activities=[],
-        weather=None,
-    )
-
-    assert result.priority == AdvicePriority.LOW
+    with pytest.raises(ValidationError, match="Weather unavailable"):
+        await service.get_today_advice_prefetched(
+            farmer, farms=[farm], active_crop=crop, today=date(2026, 6, 15),
+            activities=[], weather=None,
+        )
     assert repos.calls == []
-    assert service.weather_service.calls == [
-        (14.4426, 79.9865, "Kavali, Nellore")
-    ]
+    assert service.weather_service.calls == []
 
 
 @pytest.mark.asyncio

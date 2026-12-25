@@ -1,4 +1,6 @@
 import os
+import re
+from dataclasses import dataclass
 from ipaddress import ip_address
 from urllib.parse import parse_qs, urlparse
 from typing import Literal
@@ -8,6 +10,200 @@ from dotenv import load_dotenv
 from pydantic import Field, SecretStr
 from pydantic import field_validator, model_validator, ValidationInfo
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+AI_GATEWAY_COMBO_NAME = "farmmate-auto"
+_PROVIDER_ENV_RE = re.compile(r"^AI_PROVIDER_(\d+)_([A-Z0-9_]+)$")
+_PROVIDER_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+_PROVIDER_FIELDS = frozenset(
+    {
+        "NAME",
+        # Spec-canonical name is URL; API_URL is accepted as an alias.
+        "URL",
+        "API_URL",
+        "KEY",
+        "API_KEY",
+        "ENABLED",
+        "APPROVED",
+        "FREE_TIER_VERIFIED",
+        "FREE_MODELS", "RPM", "TPM", "RPD", "MAX_CONCURRENT", "MODEL_CONCURRENT",
+        "TOKEN_FIELD", "TEMPERATURE_ENABLED", "REASONING_EFFORT", "INPUT_ONLY",
+    }
+)
+
+
+@dataclass(frozen=True)
+class AIProviderConfig:
+    """Validated OpenAI-compatible provider destination.
+
+    API keys are held in ``SecretStr`` and excluded from serialization.
+    """
+
+    number: int
+    name: str
+    api_url: str
+    api_key: SecretStr | None
+    enabled: bool = True
+    approved: bool = False
+    free_tier_verified: bool = False
+    free_models: tuple[str,...] = ()
+    rpm: int | None = None
+    tpm: int | None = None
+    rpd: int | None = None
+    max_concurrent: int = 2
+    model_concurrent: int = 1
+    token_field: str | None = None
+    temperature_enabled: bool = True
+    reasoning_effort: str | None = None
+    input_only: bool = False
+
+    def __repr__(self) -> str:
+        return (
+            f"AIProviderConfig(number={self.number!r}, name={self.name!r}, "
+            f"enabled={self.enabled!r}, "
+            f"approved={self.approved!r})"
+        )
+
+
+def _provider_bool(raw: str) -> bool:
+    lowered = raw.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError("must be a boolean (true/false)")
+
+
+def _validate_provider_url(value: str, *, field_name: str) -> str:
+    candidate = (value or "").strip()
+    if not candidate:
+        raise ValueError(f"AI provider {field_name} is missing.")
+    parsed = urlparse(candidate)
+    host = parsed.hostname or ""
+    if (parsed.scheme != "https" or not host or parsed.port == 0
+        or len(candidate)>2048 or re.search(r"[\s\\?#@%;]", candidate)
+        or not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*", host)
+        or host.endswith((".localhost",".internal",".local"))
+        or not re.fullmatch(r"[/a-zA-Z0-9._~-]*",parsed.path) or ".." in parsed.path):
+        raise ValueError(f"{field_name} must be a full https:// base URL.")
+    path=parsed.path.rstrip("/").removesuffix("/chat/completions").removesuffix("/models")
+    return f"https://{host}" + (f":{parsed.port}" if parsed.port not in (443,None) else "") + path
+
+
+def _parse_numbered_providers(
+    environ: dict[str, str],
+) -> tuple[tuple[AIProviderConfig, ...], tuple[str, ...]]:
+    """Parse AI_PROVIDER_<n>_* variables for any (including
+    non-contiguous) provider numbers.
+
+    Returns ``(providers, incomplete_warnings)``. An enabled provider
+    missing its URL or key is excluded from the active set and named in
+    the warnings (variable names only, never values) so the owner can
+    supply the credential; production startup turns warnings into a
+    hard failure. Malformed present values always fail validation.
+    """
+    grouped: dict[int, dict[str, str]] = {}
+    for key, value in environ.items():
+        match = _PROVIDER_ENV_RE.match(key)
+        if not match:
+            continue
+        number = int(match.group(1))
+        field = match.group(2)
+        if not 1 <= number <= 2147483647 or str(number)!=match.group(1):
+            raise ValueError("AI provider numbers must be positive integers.")
+        if field not in _PROVIDER_FIELDS:
+            raise ValueError(
+                f"AI_PROVIDER_{number}_{field} is not a supported provider setting."
+            )
+        grouped.setdefault(number, {})[field] = value
+
+    providers: list[AIProviderConfig] = []
+    warnings: list[str] = []
+    names: set[str] = set()
+    for number in sorted(grouped):
+        raw = grouped[number]
+        prefix = f"AI_PROVIDER_{number}_"
+        name = (raw.get("NAME") or "").strip().lower()
+        if not name:
+            raise ValueError(f"{prefix}NAME is required.")
+        if not _PROVIDER_NAME_RE.fullmatch(name):
+            raise ValueError(
+                f"{prefix}NAME must use lowercase letters, digits, '-' or '_'."
+            )
+        if name in names:
+            raise ValueError(f"{prefix}NAME duplicates another provider name.")
+        names.add(name)
+
+        # URL is the spec-canonical field; API_URL is an accepted alias.
+        # Both present with different values is a conflicting config.
+        url_value = (raw.get("URL") or "").strip()
+        api_url_value = (raw.get("API_URL") or "").strip()
+        if url_value and api_url_value and url_value != api_url_value:
+            raise ValueError(
+                f"{prefix}URL and {prefix}API_URL conflict; set only one."
+            )
+        raw_url = url_value or api_url_value
+
+        enabled = _provider_bool(raw.get("ENABLED", "true"))
+        approved = _provider_bool(raw.get("APPROVED", "false"))
+        free_tier_verified = _provider_bool(
+            raw.get("FREE_TIER_VERIFIED", "false")
+        )
+        # KEY is the spec-canonical field; API_KEY is an accepted alias.
+        key_value = (raw.get("KEY") or "").strip()
+        api_key_value = (raw.get("API_KEY") or "").strip()
+        if key_value and api_key_value and key_value != api_key_value:
+            raise ValueError(
+                f"{prefix}KEY and {prefix}API_KEY conflict; set only one."
+            )
+        api_key_raw = key_value or api_key_value
+        api_key = SecretStr(api_key_raw) if api_key_raw else None
+
+        api_url = _validate_provider_url(raw_url, field_name=prefix+"URL") if raw_url else ""
+        if api_url and any(p.api_url==api_url or (api_key and p.api_key==api_key) for p in providers):
+            raise ValueError(f"{prefix}URL or KEY duplicates another provider.")
+        if api_key_raw and not re.fullmatch(r"[!-~]+",api_key_raw):
+            raise ValueError(prefix+"KEY is invalid")
+        if enabled and (not raw_url or api_key is None):
+            missing = []
+            if not raw_url:
+                missing.append(f"{prefix}URL")
+            if api_key is None:
+                missing.append(f"{prefix}KEY")
+            warnings.extend(missing)
+            continue
+
+        def limit(key,default=None,maximum=10**9):
+            if key not in raw:
+                return default
+            if not raw[key].isdecimal() or not 1<=int(raw[key])<=maximum:
+                raise ValueError(prefix+key+" out of range")
+            return int(raw[key])
+        capacity=limit("MAX_CONCURRENT",2,100)
+        if raw.get("TOKEN_FIELD") not in (None,"max_tokens","max_completion_tokens"):
+            raise ValueError(prefix+"TOKEN_FIELD invalid")
+        if raw.get("REASONING_EFFORT") not in (None,"none","minimal","low","medium","high"):
+            raise ValueError(prefix+"REASONING_EFFORT invalid")
+        input_only = _provider_bool(raw.get("INPUT_ONLY","false"))
+
+        providers.append(
+            AIProviderConfig(
+                number=number,
+                name=name,
+                api_url=api_url,
+                api_key=api_key,
+                enabled=enabled,
+                approved=approved,
+                free_tier_verified=free_tier_verified,
+                free_models=tuple(x.strip() for x in raw.get("FREE_MODELS","").split(",") if x.strip()),
+                rpm=limit("RPM"), tpm=limit("TPM"), rpd=limit("RPD"),
+                max_concurrent=capacity,model_concurrent=limit("MODEL_CONCURRENT",1,capacity),
+                token_field=raw.get("TOKEN_FIELD"),temperature_enabled=_provider_bool(raw.get("TEMPERATURE_ENABLED","true")),
+                reasoning_effort=raw.get("REASONING_EFFORT"),
+                input_only=input_only,
+            )
+        )
+    return tuple(providers), tuple(warnings)
 
 
 # ============================================================
@@ -25,7 +221,8 @@ _app_env = os.environ.get("APP_ENV", "development")
 
 if _app_env == "test":
     load_dotenv(".env.test")
-load_dotenv(".env")
+if _app_env not in ("testing","test"):
+    load_dotenv(".env")
 
 
 def _is_loopback_host(host: str) -> bool:
@@ -208,6 +405,63 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _enforce_email_isolation_and_production_validation(self):
+        # Build provider configurations from numbered variables first so
+        # legacy variables remain a strict fallback only when no numbered
+        # provider is present.
+        try:
+            parsed_providers, provider_warnings = _parse_numbered_providers(
+                dict(os.environ)
+            )
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
+        self.ai_provider_warnings = provider_warnings
+        if provider_warnings and self.APP_ENV == "production":
+            # Fail fast in production, naming only variables (never values).
+            raise ValueError("; ".join(provider_warnings))
+
+        if parsed_providers or provider_warnings:
+            if self.AI_MODEL not in (None, AI_GATEWAY_COMBO_NAME):
+                raise ValueError("Numbered providers require AI_MODEL=farmmate-auto")
+            self.AI_MODEL = AI_GATEWAY_COMBO_NAME
+        else:
+            legacy_url = (self.AI_API_URL or "").strip()
+            legacy_key = (
+                self.AI_API_KEY.get_secret_value().strip()
+                if self.AI_API_KEY is not None
+                else ""
+            )
+            legacy_model = (self.AI_MODEL or "").strip()
+            missing_legacy = [
+                name
+                for name, value in (
+                    ("AI_API_URL", legacy_url),
+                    ("AI_API_KEY", legacy_key),
+                    ("AI_MODEL", legacy_model),
+                )
+                if not value
+            ]
+            if missing_legacy:
+                raise ValueError(
+                    "AI configuration is incomplete: "
+                    f"{', '.join(missing_legacy)}. Configure numbered "
+                    "AI_PROVIDER_<n>_* variables or the complete legacy trio."
+                )
+            legacy_host = (urlparse(legacy_url).hostname or "").lower()
+            legacy_name = "freeai" if legacy_host == "www.freeai.com" else "legacy"
+            parsed_providers = (
+                AIProviderConfig(
+                    number=1,
+                    name=legacy_name,
+                    api_url=_validate_provider_url(
+                        legacy_url,
+                        field_name="AI_API_URL",
+                    ),
+                    api_key=SecretStr(legacy_key),
+                    enabled=True,
+                ),
+            )
+        self.ai_providers = parsed_providers
+
         # Hard guard: test environments can never send real external
         # email, even if EMAIL_PROVIDER=brevo is accidentally configured.
         if self.APP_ENV in ("test", "testing"):
@@ -241,10 +495,16 @@ class Settings(BaseSettings):
 
             # AI provider credentials must never travel over plain HTTP.
             ai_url = (self.AI_API_URL or "").strip()
-            if not ai_url.startswith("https://"):
+            if ai_url and not ai_url.startswith("https://"):
                 raise ValueError(
                     "AI_API_URL must use https:// in production."
                 )
+            for provider in self.ai_providers:
+                if provider.enabled and not provider.api_url.startswith("https://"):
+                    raise ValueError(
+                        "Enabled AI provider API_URL must use https:// in "
+                        f"production (provider {provider.name})."
+                    )
 
             # Database connections to non-local hosts must be encrypted.
             db_host = (urlparse(self.DATABASE_URL).hostname or "").lower()
@@ -361,13 +621,71 @@ class Settings(BaseSettings):
     # AI
     # ==========================
 
-    AI_API_URL: str = Field(min_length=1)
-    AI_API_KEY: SecretStr = Field(min_length=1)
-    AI_MODEL: str = Field(min_length=1)
+    # Legacy fields are parsed into a provider, never a direct fallback. New
+    # deployments configure one or more numbered providers instead:
+    #   AI_PROVIDER_<n>_NAME / API_URL / API_KEY / ENABLED / APPROVED
+    AI_API_URL: str | None = Field(None,repr=False)
+    AI_API_KEY: SecretStr | None = Field(None,repr=False,exclude=True)
+    AI_MODEL: str | None = None
 
-    AI_TEMPERATURE: float = 0.2
-    AI_MAX_TOKENS: int = 4096
-    AI_REQUEST_TIMEOUT: float = 60.0
+    # Validated, deduplicated provider configurations. Never included in
+    # repr/serialization and never written to logs.
+    ai_providers: tuple[AIProviderConfig, ...] = Field(
+        default_factory=tuple,
+        exclude=True,
+        repr=False,
+    )
+
+    # Variable-name-only warnings for incomplete enabled providers
+    # (excluded from routing). Never contains secret values.
+    ai_provider_warnings: tuple[str, ...] = Field(
+        default_factory=tuple,
+        exclude=True,
+        repr=False,
+    )
+
+    AI_GATEWAY_COMBO_NAME: Literal["farmmate-auto"] = AI_GATEWAY_COMBO_NAME
+
+    # All application requests go through the same virtual Combo.
+    AI_AUTO_DISCOVERY: bool = True
+    AI_AUTO_BENCHMARK: bool = True
+    AI_MODEL_REFRESH_HOURS: float = Field(default=6.0, ge=0.1, le=168.0)
+    AI_BENCHMARK_INTERVAL_HOURS: float = Field(default=24.0, ge=1.0, le=720.0)
+    AI_FREE_ONLY: bool = True
+    AI_ROUTING_STRATEGY: str = "adaptive_round_robin"
+    AI_MAX_ATTEMPTS: int = Field(default=3, ge=1, le=5)
+    AI_CONNECT_TIMEOUT: float = Field(default=5.0, gt=0.0, le=30.0)
+    AI_ATTEMPT_TIMEOUT: float = Field(default=12.0, gt=0.0, le=60.0)
+    AI_CIRCUIT_BREAKER_ENABLED: bool = True
+    AI_FAILURE_THRESHOLD: int = Field(default=3, ge=1, le=20)
+    AI_MODEL_COOLDOWN: float = Field(default=60.0, ge=1.0, le=3600.0)
+    AI_MAX_CONCURRENT_REQUESTS: int = Field(default=10, ge=1, le=100)
+    AI_MAX_QUEUE_SIZE: int = Field(default=50, ge=0, le=1000)
+    AI_QUEUE_TIMEOUT: float = Field(default=5.0, gt=0.0, le=30.0)
+    # Bounded automated benchmarking budget (quota protection).
+    AI_BENCHMARK_MAX_MODELS_PER_RUN: int = Field(default=5, ge=1, le=50)
+    AI_BENCHMARK_MAX_DAILY_CALLS: int = Field(default=90, ge=1, le=10000)
+    AI_GATEWAY_BACKGROUND_ENABLED: bool = True
+    AI_GATEWAY_METRICS_RETENTION_DAYS: int = Field(default=14, ge=1, le=365)
+    AI_GATEWAY_ADMIN_REFRESH_MIN_INTERVAL_SECONDS: int = Field(default=60, ge=1, le=3600)
+
+    @field_validator("AI_ROUTING_STRATEGY")
+    @classmethod
+    def _validate_ai_routing_strategy(cls, value: str) -> str:
+        normalized = (value or "").strip().lower()
+        allowed = {"adaptive_round_robin"}
+        if normalized not in allowed:
+            raise ValueError(
+                "AI_ROUTING_STRATEGY must be one of: " + ", ".join(sorted(allowed)) + "."
+            )
+        return normalized
+
+    AI_TEMPERATURE: float = Field(0.2,ge=0,le=2)
+    AI_MAX_TOKENS: int = Field(2500,ge=1,le=65536)
+    # Per-attempt HTTP timeout for the legacy path. For the gateway this
+    # value also caps the overall logical-request deadline (see
+    # ai_gateway_total_timeout_seconds).
+    AI_REQUEST_TIMEOUT: float = Field(30,gt=0,le=70)
 
     # Hard deadline for one logical AI operation, INCLUDING retries and
     # backoff. Must stay below the Flutter AI receive timeout (75 s) so the
@@ -572,6 +890,44 @@ class Settings(BaseSettings):
         if self.SCHEDULER_MANUAL_RUN_ENABLED is not None:
             return self.SCHEDULER_MANUAL_RUN_ENABLED
         return not self.is_production
+
+    @model_validator(mode="after")
+    def _validate_ai_gateway_timeouts(self):
+        if self.AI_CONNECT_TIMEOUT > self.AI_ATTEMPT_TIMEOUT:
+            raise ValueError(
+                "AI_CONNECT_TIMEOUT must not exceed AI_ATTEMPT_TIMEOUT."
+            )
+        if self.AI_ATTEMPT_TIMEOUT > self.AI_TOTAL_TIMEOUT:
+            raise ValueError(
+                "AI_ATTEMPT_TIMEOUT must not exceed AI_TOTAL_TIMEOUT."
+            )
+        if not self.AI_FREE_ONLY or self.AI_ATTEMPT_TIMEOUT>self.AI_REQUEST_TIMEOUT or self.AI_QUEUE_TIMEOUT>=self.ai_gateway_total_timeout_seconds:
+            raise ValueError("Require AI_FREE_ONLY=true and queue/attempt within request deadline")
+        return self
+
+    @property
+    def ai_gateway_total_timeout_seconds(self) -> float:
+        """Overall monotonic deadline for one logical gateway request.
+
+        Capped by both the legacy hard deadline and AI_REQUEST_TIMEOUT,
+        so the spec template (AI_REQUEST_TIMEOUT=30) yields a 30 s
+        overall budget including queueing, attempts and backoff.
+        """
+        return min(self.AI_TOTAL_TIMEOUT, float(self.AI_REQUEST_TIMEOUT))
+
+    @property
+    def ai_gateway_engaged(self) -> bool:
+        """True when requests resolve through the farmmate-auto combo."""
+        return bool(self.ai_providers or self.ai_provider_warnings)
+
+    @property
+    def ai_gateway_background_enabled(self) -> bool:
+        """Background discovery honors the production-only scheduler guard."""
+        if not self.AI_GATEWAY_BACKGROUND_ENABLED or not self.ai_gateway_engaged:
+            return False
+        if self.APP_ENV in ("test", "testing"):
+            return False
+        return self.is_production or self.SCHEDULER_ENABLED or _is_loopback_host(urlparse(self.DATABASE_URL).hostname or "")
 
     @property
     def admin_session_secret(self) -> str:

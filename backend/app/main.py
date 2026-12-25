@@ -63,11 +63,26 @@ async def lifespan(app: FastAPI):
 
     start_scheduler()
 
+    # AI gateway: bounded background discovery (no-op unless enabled
+    # for this environment). Never blocks startup.
+    from app.modules.ai_gateway.lifecycle import (
+        start_gateway_background,
+        stop_gateway_background,
+    )
+    from app.modules.ai_gateway.service import get_gateway
+
+    gateway = get_gateway()
+    start_gateway_background(gateway)
+
     try:
         await log_startup_banner(engine)
         yield
 
     finally:
+        await stop_gateway_background()
+        from app.modules.advisor.service import stop_advisor_tasks
+        await stop_advisor_tasks()
+        await gateway.aclose()
         stop_scheduler()
 
 
