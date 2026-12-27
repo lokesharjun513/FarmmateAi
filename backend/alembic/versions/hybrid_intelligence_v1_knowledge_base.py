@@ -21,6 +21,35 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 _UUID = postgresql.UUID(as_uuid=True)
+_TABLES = (
+    "knowledge_sources",
+    "knowledge_categories",
+    "knowledge_articles",
+    "knowledge_translations",
+    "knowledge_review_history",
+)
+
+
+def _restrict_postgresql_access() -> None:
+    if op.get_bind().dialect.name != "postgresql":
+        return
+
+    # Supabase can grant new tables to its API roles by default. Keep drafts,
+    # translations, and review history behind the application's access checks.
+    for table in _TABLES:
+        op.execute(f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY")
+        op.execute(f"REVOKE ALL ON TABLE {table} FROM PUBLIC")
+        for role in ("anon", "authenticated", "service_role"):
+            op.execute(
+                f"""
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{role}') THEN
+                        REVOKE ALL ON TABLE {table} FROM {role};
+                    END IF;
+                END $$;
+                """
+            )
 
 
 def upgrade() -> None:
@@ -163,6 +192,7 @@ def upgrade() -> None:
     op.create_index(
         "ix_knowledge_review_history_article_id", "knowledge_review_history", ["article_id"]
     )
+    _restrict_postgresql_access()
 
 
 def downgrade() -> None:

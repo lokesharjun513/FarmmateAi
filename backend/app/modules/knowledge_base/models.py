@@ -1,6 +1,7 @@
 """Agricultural knowledge base models for Hybrid Intelligence V1."""
 
 import uuid
+from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Index,
     String,
     Text,
+    func,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import (
@@ -47,7 +49,7 @@ class KnowledgeSource(Base, TimestampMixin):
     )
 
 
-class KnowledgeCategory(Base, TimestampMixin):
+class KnowledgeCategory(Base):
     """Topic category for agricultural knowledge articles."""
 
     __tablename__ = "knowledge_categories"
@@ -60,6 +62,9 @@ class KnowledgeCategory(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(length=255), nullable=False)
     slug: Mapped[str] = mapped_column(String(length=255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
     articles: Mapped[list["KnowledgeArticle"]] = relationship(
         "KnowledgeArticle",
@@ -174,7 +179,7 @@ class KnowledgeTranslation(Base, TimestampMixin):
     )
 
 
-class KnowledgeReviewHistory(Base, TimestampMixin):
+class KnowledgeReviewHistory(Base):
     """Review history for knowledge article verification."""
 
     __tablename__ = "knowledge_review_history"
@@ -203,6 +208,9 @@ class KnowledgeReviewHistory(Base, TimestampMixin):
         String(length=40), nullable=False
     )
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
     article: Mapped["KnowledgeArticle"] = relationship(
         "KnowledgeArticle", back_populates="review_history"

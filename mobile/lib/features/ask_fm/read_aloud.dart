@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:markdown/markdown.dart' as md;
 
+import 'dictation.dart' show offlineSpeechOnly;
+
 String spokenText(String markdown) {
   final nodes = md.Document(
     extensionSet: md.ExtensionSet.gitHubFlavored,
@@ -102,6 +104,29 @@ class ReadAloud extends ChangeNotifier {
           _fail('Install a $locale voice in text-to-speech settings.');
         }
         return;
+      }
+      if (offlineSpeechOnly) {
+        final voices = await tts.getVoices as List;
+        if (id != _token) return;
+        final language = voice.split('-').first;
+        final local = voices.whereType<Map>().where((item) {
+          final tag = (item['locale'] as String?)?.replaceAll('_', '-');
+          return item['name'] is String &&
+              item['network_required'] == '0' &&
+              tag?.split('-').first == language &&
+              !(item['features']?.toString().contains('notInstalled') ?? false);
+        }).firstOrNull;
+        if (local == null ||
+            await tts.setVoice({
+                  'name': local['name'] as String,
+                  'locale': local['locale'] as String,
+                }) !=
+                1) {
+          if (id == _token) {
+            _fail('Install a $locale offline text-to-speech voice.');
+          }
+          return;
+        }
       }
       if (id != _token) return;
       await tts.awaitSpeakCompletion(true);

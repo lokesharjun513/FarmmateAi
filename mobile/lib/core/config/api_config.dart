@@ -64,11 +64,16 @@ class ApiConfig {
   ///
   /// Derived from the configured base URL so a probe can never target a
   /// different host than the app itself.
-  static String get healthUrl {
+  static String get healthUrl => '$_apiOrigin/health';
+
+  /// Database-backed readiness endpoint, checked after liveness before the
+  /// application declares the backend ready.
+  static String get readyUrl => '$_apiOrigin/health/ready';
+
+  static String get _apiOrigin {
     final base = baseUrl;
     final marker = base.toLowerCase().indexOf('/api/v1');
-    final origin = marker == -1 ? base : base.substring(0, marker);
-    return '$origin/health';
+    return marker == -1 ? base : base.substring(0, marker);
   }
 
   // AI operations may legitimately run up to the backend's 60 second

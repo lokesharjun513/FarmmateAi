@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app/theme/dashboard_tokens.dart';
 import 'package:mobile/app/theme/farmmate_theme.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
+import 'package:mobile/features/dashboard/presentation/liquid/dashboard_atmosphere.dart';
 import 'package:mobile/features/dashboard/presentation/screens/main_shell_screen.dart';
 import 'package:mobile/features/farm/data/models/farm_model.dart';
 import 'package:mobile/features/onboarding/data/onboarding_repository.dart';
@@ -104,9 +105,19 @@ void main() {
     'navigation dock follows the approved order and raised geometry',
     (tester) async {
       _setPhoneSize(tester);
+      tester.view.padding = const FakeViewPadding(top: 44, bottom: 34);
+      addTearDown(tester.view.resetPadding);
       await tester.pumpWidget(_buildShell());
       await tester.pumpAndSettle();
 
+      expect(
+        tester.getRect(find.byType(DashboardAtmosphere)),
+        const Rect.fromLTWH(0, 0, 390, 844),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('home_dashboard_scroll'))).dy,
+        44,
+      );
       final centers = [
         for (final id in ['home', 'farms', 'ask_ai', 'crops', 'tasks'])
           tester.getCenter(find.byKey(Key('bottom_nav_$id'))).dx,
@@ -131,6 +142,7 @@ void main() {
       expect(barRect.left, closeTo(16, 0.5));
       expect(barRect.right, closeTo(screenWidth - 16, 0.5));
       expect(barRect.height, greaterThanOrEqualTo(68));
+      expect(barRect.bottom, 844 - 34);
     },
   );
 
@@ -217,6 +229,37 @@ void main() {
 
     final nextCard = tester.getRect(find.byKey(const Key('home_weather_card')));
     expect(nextCard.width, closeTo(pageView.width, 0.5));
+  });
+
+  testWidgets('unavailable weather page fits its content and one retry', (
+    tester,
+  ) async {
+    _setPhoneSize(tester);
+    await tester.pumpWidget(
+      _buildShell(
+        weatherRepository: FakeWeatherRepository(
+          () async => throw Exception('Weather unavailable'),
+        ),
+        locationService: FakeLocationService(
+          const LocationData(
+            latitude: 14.6,
+            longitude: 79.6,
+            locationName: 'Village A',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final page = tester.getRect(
+      find.byKey(const Key('home_weather_page_view')),
+    );
+    final card = tester.getRect(find.byKey(const Key('home_weather_card')));
+    final retry = find.byKey(const Key('carousel_retry_button'));
+    expect(card.height, closeTo(page.height, .5));
+    expect(card.bottom - tester.getBottomLeft(retry).dy, closeTo(18, .5));
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('home_weather_refresh')), findsNothing);
   });
 
   testWidgets(

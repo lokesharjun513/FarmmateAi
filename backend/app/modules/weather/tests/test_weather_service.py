@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from app.modules.weather.cache import WeatherCache
-from app.modules.weather.provider import WEATHERAPI_TO_WMO
+from app.modules.weather.exceptions import WeatherUpstreamUnavailableError
+from app.modules.weather.provider import WEATHERAPI_TO_WMO, WeatherProvider
 from app.modules.weather.service import WeatherService
 from app.modules.weather.schemas import (
     CurrentWeatherResponse,
@@ -43,6 +44,24 @@ class MockLocationProvider:
     ):
         self.called_with = (latitude, longitude)
         return self.location
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_provider_never_geocodes_and_retry_can_recover():
+    location = MockLocationProvider()
+    service = WeatherService(
+        weather_provider=WeatherProvider(api_key=""),
+        location_provider=location,
+        cache=WeatherCache(),
+    )
+    with pytest.raises(WeatherUpstreamUnavailableError, match="not configured"):
+        await service.get_current_weather(14.4426, 79.9865)
+    assert location.called_with is None
+
+    service.weather_provider = MockWeatherProvider(make_payload())
+    result = await service.get_current_weather(14.4426, 79.9865)
+    assert result.data.temperature == 32.5
+    assert location.called_with == (14.4426, 79.9865)
 
 
 def make_payload(**overrides):

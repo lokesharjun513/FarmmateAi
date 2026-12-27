@@ -32,6 +32,7 @@ class FakeCropRepository extends CropRepository {
   int createCalls = 0;
   int planCalls = 0;
   int stageCalls = 0;
+  bool _planSaved = false;
   int activityCalls = 0;
 
   String? lastFarmId;
@@ -93,6 +94,7 @@ class FakeCropRepository extends CropRepository {
     if (planError != null) {
       throw planError!;
     }
+    _planSaved = true;
 
     final cropName = createdCrop?.cropName ?? 'Rice';
 
@@ -117,6 +119,7 @@ class FakeCropRepository extends CropRepository {
     if (stagesError != null) {
       throw stagesError!;
     }
+    if (!_planSaved) return [];
 
     return [
       CropStageModel(

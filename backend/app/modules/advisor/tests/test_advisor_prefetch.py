@@ -204,6 +204,40 @@ async def test_prefetched_without_weather_does_not_block_dashboard():
 
 
 @pytest.mark.asyncio
+async def test_local_dashboard_advice_without_weather_uses_current_tasks(db):
+    from app.modules.activity.models import ActivityStatus
+
+    repos = _FailIfCalledRepository([])
+    repos.db = db
+    service = _service(repos)
+    day = date(2026, 6, 15)
+    farm = _farm(latitude=None, longitude=None)
+    farm.state = "Telangana"
+    args = dict(farms=[farm], active_crop=_crop(), today=day, weather=None)
+
+    pending = _activity(title="Inspect seedlings")
+    pending.status = ActivityStatus.PENDING
+    first = await service.get_today_advice_prefetched(
+        _farmer(), activities=[pending], **args,
+    )
+    assert first.recommendations == ["Inspect seedlings"]
+    assert "Live weather is unavailable" in first.summary
+    assert any("No verified growth-stage guidance" in item for item in first.warnings)
+    pending.status = ActivityStatus.COMPLETED
+    second = await service.get_today_advice_prefetched(
+        _farmer(), activities=[pending], **args,
+    )
+    assert second.recommendations == []
+    assert "No outstanding tasks" in second.summary
+    args["active_crop"] = None
+    no_crop = await service.get_today_advice_prefetched(
+        _farmer(), activities=[], **args,
+    )
+    assert "No active crop" in no_crop.summary
+    assert service.weather_service.calls == []
+
+
+@pytest.mark.asyncio
 async def test_prefetched_falls_back_for_missing_repository_context(monkeypatch):
     monkeypatch.setattr(
         "app.modules.advisor.service.farm_today",

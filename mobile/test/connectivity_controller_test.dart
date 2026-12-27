@@ -67,17 +67,25 @@ DioException _socketError(DioExceptionType type, Object inner) {
 
 void main() {
   group('public health probe', () {
-    Future<ConnectivityState> check(int status, Object data) {
+    Future<ConnectivityState> check(
+      int status,
+      Object data, [
+      int? readyStatus,
+      Object? readyData,
+    ]) {
       final dio = Dio();
       dio.interceptors.add(
         InterceptorsWrapper(
-          onRequest: (options, handler) => handler.resolve(
-            Response<dynamic>(
-              requestOptions: options,
-              statusCode: status,
-              data: data,
-            ),
-          ),
+          onRequest: (options, handler) {
+            final ready = options.path.endsWith('/health/ready');
+            return handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                statusCode: ready ? (readyStatus ?? status) : status,
+                data: ready ? (readyData ?? data) : data,
+              ),
+            );
+          },
         ),
       );
       return BackendConnectivityProbe(dio: dio).probe();
@@ -90,7 +98,14 @@ void main() {
       );
       expect(await check(302, ''), ConnectivityState.serviceUnreachable);
       expect(await check(503, ''), ConnectivityState.backendUnavailable);
-      expect(await check(200, {'status': 'healthy'}), ConnectivityState.ready);
+      expect(
+        await check(200, {'status': 'healthy'}, 200, {'status': 'ready'}),
+        ConnectivityState.ready,
+      );
+      expect(
+        await check(200, {'status': 'healthy'}, 503, {'status': 'not_ready'}),
+        ConnectivityState.backendUnavailable,
+      );
     });
   });
 

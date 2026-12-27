@@ -77,6 +77,16 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
+            if (project.findProperty("isolatedDev") == "true") {
+                applicationIdSuffix = ".dev"
+                signingConfig = signingConfigs.getByName("debug")
+            }
+            // Package only ARM64 without Flutter's per-ABI versionCode offset.
+            if (project.findProperty("target-platform") == "android-arm64" &&
+                project.findProperty("disable-abi-filtering") == "true"
+            ) {
+                ndk.abiFilters.add("arm64-v8a")
+            }
         }
     }
 }

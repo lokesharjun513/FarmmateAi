@@ -47,7 +47,7 @@ _INTENT_KEYWORDS: dict[Intent, list[str]] = {
         "farm summary", "my farm", "farm details", "farm info", "land summary",
         "my land", "farm status",
         # Telugu
-        "నా ferma", "వాయlanding detail", "వ summary", "వీటిని summary",
+        "నా పొలం", "పొలం వివరాలు", "పొలం సారాంశం",
         # Hindi
         "मेरा खेत", "खेत का विवरण", "खेत सारांश", "खेत की जानकारी",
     ],
@@ -84,7 +84,7 @@ _INTENT_KEYWORDS: dict[Intent, list[str]] = {
         "weather", "rain", "rainfall", "temperature", "humidity", "forecast",
         "climate", "will it rain", "weather today",
         # Telugu
-        "వాతావరణం", "పーニుతుంది", "వాతావరణంaj",
+        "వాతావరణం", "వర్షం", "ఉష్ణోగ్రత", "తేమ",
         # Hindi
         "मौसम", "बारिश", "तापमान", "आर्द्रता", "पूर्वानुमान", "आज का मौसम",
     ],
@@ -93,7 +93,7 @@ _INTENT_KEYWORDS: dict[Intent, list[str]] = {
         "irrigate", "irrigation", "water", "watering", "when to water",
         "how much water", "water schedule",
         # Telugu
-        "నీరు", "నీరు detail",
+        "నీరు", "నీటిపారుదల", "నీరు ఎప్పుడు పెట్టాలి",
         # Hindi
         "सिंचाई", "पानी", "पानी कब दें", "कितना पानी", "पानी का समय",
     ],
@@ -130,7 +130,7 @@ _INTENT_KEYWORDS: dict[Intent, list[str]] = {
         "how to grow", "how to plant", "farming", "agriculture", "cultivation",
         "best practice", "tips", "advice", "recommendation",
         # Telugu
-        "వ_DETAILS", "వ వ్యవసాయం detail",
+        "వ్యవసాయం", "ఎలా సాగు చేయాలి", "వ్యవసాయ సలహా",
         # Hindi
         "कैसे उगाएं", "कैसे लगाएं", "खेती", "कृषि", "सलाह", "टिप्स",
         "सुझाव", "शीर्ष अभ्यास",

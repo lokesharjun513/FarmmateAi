@@ -736,37 +736,34 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     final dashboard = dashboardProvider.dashboard;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: tokens.isDark
-            ? Brightness.light
-            : Brightness.dark,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: tokens.isDark
-            ? Brightness.light
-            : Brightness.dark,
-        systemNavigationBarContrastEnforced: false,
-      ),
+      value: FarmMateTheme.systemBars(Theme.of(context).brightness),
       child: ColoredBox(
         color: tokens.background,
         child: Stack(
           children: [
             const Positioned.fill(child: DashboardAtmosphere()),
             Positioned.fill(
-              child: RefreshIndicator(
-                color: tokens.paddy,
-                backgroundColor: tokens.glassFill,
-                onRefresh: _refreshAll,
-                // These glass surfaces occupy disjoint layout slots. Share the
-                // backdrop input; floating navigation remains a separate layer.
-                child: BackdropGroup(
-                  child: _buildScroll(
-                    context,
-                    dashboardProvider,
-                    dashboard,
-                    tokens,
-                    colors,
-                    l10n,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 700),
+                    child: RefreshIndicator(
+                      color: tokens.paddy,
+                      backgroundColor: tokens.glassFill,
+                      onRefresh: _refreshAll,
+                      // Glass surfaces share the backdrop input.
+                      child: BackdropGroup(
+                        child: _buildScroll(
+                          context,
+                          dashboardProvider,
+                          dashboard,
+                          tokens,
+                          colors,
+                          l10n,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -787,10 +784,9 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   ) {
     final carousel = context.read<WeatherCarouselProvider>();
 
-    final bottomPadding = DashboardMetrics.dashboardBottomClearance(
-      safeAreaBottom: MediaQuery.paddingOf(context).bottom,
-      textScale: MediaQuery.textScalerOf(context).scale(1),
-    );
+    // With extendBody this is the measured dock, including the raised button
+    // and the system navigation inset. Outside the shell it is just the inset.
+    final bottomPadding = MediaQuery.paddingOf(context).bottom + 16;
 
     if (dashboardProvider.isInitialLoading) {
       return _sliverList(bottomPadding, [

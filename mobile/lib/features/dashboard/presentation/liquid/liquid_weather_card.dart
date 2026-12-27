@@ -49,6 +49,9 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
   String? _selectedKey;
   int _locationsRevision = -1;
   bool _pageSyncScheduled = false;
+  final _activeUnavailableCard = GlobalKey();
+  double? _unavailableHeight;
+  bool _heightReadScheduled = false;
 
   @override
   void initState() {
@@ -182,10 +185,23 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     _loadCard(index);
   }
 
-  double _cardHeight(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final extra = ((textScale - 1.0).clamp(0.0, 1.6)) * 82.0;
-    return 344 + extra;
+  void _readUnavailableHeight() {
+    if (_heightReadScheduled) return;
+    _heightReadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _heightReadScheduled = false;
+      if (!mounted) return;
+      final height = _activeUnavailableCard.currentContext?.size?.height;
+      if (height != null && height != _unavailableHeight) {
+        setState(() => _unavailableHeight = height);
+      }
+    });
+  }
+
+  bool _isLoading(WeatherCardData data) {
+    return data.status == WeatherCardStatus.loading &&
+        data.weather == null &&
+        data.locationIssue == WeatherLocationIssue.none;
   }
 
   @override
@@ -193,18 +209,23 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     final l10n = context.l10n;
     final locations = widget.provider.locations;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final height = _cardHeight(context);
+    final growth = (textScale - 1.0).clamp(0.0, 1.6);
+    final liveHeight = 344.0 + growth * 82;
+    final loadingHeight = 260.0 + growth * 140;
 
     if (locations.isEmpty) {
-      return SizedBox(
-        height: height,
-        child: _WeatherSkeletonCard(height: height),
-      );
+      return _WeatherSkeletonCard(height: liveHeight);
     }
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     final activeIndex = _currentIndex.clamp(0, locations.length - 1);
+    final active = widget.provider.cardData(activeIndex);
+    final height = active.weather != null
+        ? liveHeight
+        : _isLoading(active)
+        ? loadingHeight
+        : _unavailableHeight ?? loadingHeight;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -220,21 +241,53 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
             itemBuilder: (context, index) {
               final data = widget.provider.cardData(index);
               final isActive = index == activeIndex;
-              final card = KeyedSubtree(
+              final loading = _isLoading(data);
+              final compact = data.weather == null && !loading;
+              final pageHeight = loading ? loadingHeight : liveHeight;
+              Widget card = KeyedSubtree(
                 key: ValueKey('weather_card_${data.location.key}'),
-                child: _WeatherCardSurface(
-                  data: data,
-                  index: index,
-                  isActive: isActive,
-                  animationsActive: isActive && tickerEnabled && !reduceMotion,
-                  textScale: textScale,
-                  onRefresh: () => widget.onRefreshCard(index),
-                  onRetry: () => widget.onRetryCard(index),
-                  onOpenDetails: () => widget.onOpenDetails(index),
-                  onOpenLocationSettings: widget.onOpenLocationSettings,
-                ),
+                child: loading
+                    ? _WeatherSkeletonCard(
+                        key: Key(
+                          isActive
+                              ? 'carousel_card_skeleton'
+                              : 'carousel_card_skeleton_${data.location.key}',
+                        ),
+                        height: null,
+                      )
+                    : _WeatherCardSurface(
+                        data: data,
+                        index: index,
+                        isActive: isActive,
+                        animationsActive:
+                            isActive && tickerEnabled && !reduceMotion,
+                        onRefresh: () => widget.onRefreshCard(index),
+                        onRetry: () => widget.onRetryCard(index),
+                        onOpenDetails: () => widget.onOpenDetails(index),
+                        onOpenLocationSettings: widget.onOpenLocationSettings,
+                      ),
               );
-              return card;
+              if (isActive && compact) {
+                _readUnavailableHeight();
+                card = NotificationListener<SizeChangedLayoutNotification>(
+                  onNotification: (_) {
+                    _readUnavailableHeight();
+                    return true;
+                  },
+                  child: SizeChangedLayoutNotifier(
+                    key: _activeUnavailableCard,
+                    child: card,
+                  ),
+                );
+              }
+              // PageView fixes its cross-axis size. Let error pages lay out
+              // naturally and use the active page's measured height above.
+              return OverflowBox(
+                alignment: Alignment.topCenter,
+                minHeight: compact ? 0 : pageHeight,
+                maxHeight: compact ? double.infinity : pageHeight,
+                child: card,
+              );
             },
           ),
         ),
@@ -265,7 +318,6 @@ class _WeatherCardSurface extends StatelessWidget {
     required this.index,
     required this.isActive,
     required this.animationsActive,
-    required this.textScale,
     required this.onRefresh,
     required this.onRetry,
     required this.onOpenDetails,
@@ -276,7 +328,6 @@ class _WeatherCardSurface extends StatelessWidget {
   final int index;
   final bool isActive;
   final bool animationsActive;
-  final double textScale;
   final VoidCallback onRefresh;
   final VoidCallback onRetry;
   final VoidCallback onOpenDetails;
@@ -289,15 +340,6 @@ class _WeatherCardSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final loc = data.location;
     final weather = data.weather;
-
-    if (data.status == WeatherCardStatus.loading &&
-        weather == null &&
-        data.locationIssue == WeatherLocationIssue.none) {
-      return _WeatherSkeletonCard(
-        key: _activeKey('carousel_card_skeleton'),
-        height: null,
-      );
-    }
 
     final palette = weather == null
         ? DashboardWeatherGradientResolver.cloudy
@@ -327,7 +369,7 @@ class _WeatherCardSurface extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(DashboardMetrics.weatherRadius),
           child: Stack(
-            fit: StackFit.expand,
+            fit: StackFit.passthrough,
             children: [
               Positioned.fill(
                 child: DecoratedBox(
@@ -366,7 +408,7 @@ class _WeatherCardSurface extends StatelessWidget {
                   key: _activeKey('home_weather_card'),
                   onTap: onOpenDetails,
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
+                    padding: EdgeInsets.all(weather == null ? 18 : 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -375,17 +417,16 @@ class _WeatherCardSurface extends StatelessWidget {
                           data: data,
                           activeKey: _activeKey,
                           onRefresh: onRefresh,
+                          showRefresh: weather != null,
                           tint: palette.colors.first,
                         ),
                         const SizedBox(height: 8),
                         if (weather == null)
-                          Expanded(
-                            child: _UnavailableContent(
-                              data: data,
-                              activeKey: _activeKey,
-                              onRetry: onRetry,
-                              onOpenLocationSettings: onOpenLocationSettings,
-                            ),
+                          _UnavailableContent(
+                            data: data,
+                            activeKey: _activeKey,
+                            onRetry: onRetry,
+                            onOpenLocationSettings: onOpenLocationSettings,
                           )
                         else
                           Expanded(
@@ -415,12 +456,14 @@ class _CardHeader extends StatelessWidget {
     required this.activeKey,
     required this.onRefresh,
     required this.tint,
+    this.showRefresh = true,
   });
 
   final WeatherCardData data;
   final Key Function(String base) activeKey;
   final VoidCallback onRefresh;
   final Color tint;
+  final bool showRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -507,13 +550,14 @@ class _CardHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 4),
-        _NeumorphicRefreshButton(
-          key: activeKey('home_weather_refresh'),
-          tooltip: l10n.t('lwRefresh'),
-          onPressed: refreshing ? null : onRefresh,
-          busy: refreshing,
-          tint: tint,
-        ),
+        if (showRefresh)
+          _NeumorphicRefreshButton(
+            key: activeKey('home_weather_refresh'),
+            tooltip: l10n.t('lwRefresh'),
+            onPressed: refreshing ? null : onRefresh,
+            busy: refreshing,
+            tint: tint,
+          ),
       ],
     );
   }
@@ -1185,7 +1229,7 @@ class _UnavailableContent extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
@@ -1194,8 +1238,6 @@ class _UnavailableContent extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 16,
@@ -1205,18 +1247,16 @@ class _UnavailableContent extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
         Text(
           hint,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.84),
             fontSize: 13.5,
             height: 1.35,
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
@@ -1230,10 +1270,10 @@ class _UnavailableContent extends StatelessWidget {
                 foregroundColor: Colors.white,
                 disabledForegroundColor: Colors.white.withValues(alpha: 0.55),
                 backgroundColor: Colors.white.withValues(alpha: 0.14),
-                minimumSize: const Size(48, 48),
+                minimumSize: const Size(48, 44),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 10,
+                  vertical: 8,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -1281,10 +1321,38 @@ class _UnavailableContent extends StatelessWidget {
         l10n.t('lwMissingCoordinatesHint'),
       ),
       WeatherLocationIssue.unavailable || WeatherLocationIssue.none => (
-        l10n.t('lwWeatherUnavailable'),
-        l10n.t('lwWeatherUnavailableHint'),
+        _providerIssueTitle(l10n, data),
+        _providerIssueHint(l10n, data),
       ),
     };
+  }
+
+  bool _isConfigIssue(WeatherCardData data) {
+    final error = (data.errorMessage ?? '').toLowerCase();
+    return error.contains('not configured') ||
+        error.contains('api key') ||
+        error.contains('missing provider') ||
+        error.contains('provider disabled');
+  }
+
+  bool _isNetworkIssue(WeatherCardData data) {
+    final error = (data.errorMessage ?? '').toLowerCase();
+    return error.contains('connection') ||
+        error.contains('network') ||
+        error.contains('timeout') ||
+        error.contains('unreachable');
+  }
+
+  String _providerIssueTitle(AppLocalizations l10n, WeatherCardData data) {
+    if (_isConfigIssue(data)) return l10n.t('lwProviderNotConfigured');
+    if (_isNetworkIssue(data)) return l10n.t('lwWeatherNetworkError');
+    return l10n.t('lwWeatherUnavailable');
+  }
+
+  String _providerIssueHint(AppLocalizations l10n, WeatherCardData data) {
+    if (_isConfigIssue(data)) return l10n.t('lwProviderNotConfiguredHint');
+    if (_isNetworkIssue(data)) return l10n.t('lwWeatherNetworkErrorHint');
+    return l10n.t('lwWeatherUnavailableHint');
   }
 }
 

@@ -124,6 +124,8 @@ def validate_content() -> ImportSummary:
     # Index sources and categories by name/slug
     source_names = {s["name"] for s in SOURCES}
     category_slugs = {c["slug"] for c in CATEGORIES}
+    summary.sources_created = len(SOURCES)
+    summary.categories_created = len(CATEGORIES)
 
     # Build expected category slugs from topics
     topic_slugs = {
@@ -197,8 +199,6 @@ def validate_content() -> ImportSummary:
                     )
 
         # Count expected creations for dry-run reporting
-        summary.sources_created += 1
-        summary.categories_created += 1
         summary.articles_created += 1
         if article.translations:
             summary.translations_created += len(article.translations)
@@ -227,7 +227,7 @@ def write_to_database(
     Idempotent: uses title+crop as the dedup key for articles.
     All changes are committed in a single transaction.
     """
-    from sqlalchemy import create_engine, select, text
+    from sqlalchemy import create_engine, inspect, select, text
     from sqlalchemy.orm import Session
 
     from app.modules.knowledge_base.models import (
@@ -251,14 +251,21 @@ def write_to_database(
 
     try:
         with Session(engine) as db:
-            # Ensure tables exist (development convenience; production
-            # should use Alembic migrations).
-            from app.database.base import Base
-            from app.modules.knowledge_base import models as kb_models
+            if os.getenv("APP_ENV") == "production":
+                required_tables = {
+                    model.__tablename__
+                    for model in (
+                        KnowledgeArticle, KnowledgeCategory, KnowledgeReviewHistory,
+                        KnowledgeSource, KnowledgeTranslation,
+                    )
+                }
+                if not required_tables.issubset(inspect(db.connection()).get_table_names()):
+                    summary.add_error("Apply the knowledge-base Alembic migration before seeding.")
+                    return
+            else:
+                from app.database.base import Base
 
-            # Import all models so Base.metadata knows about them
-            _ = kb_models  # ensure imported
-            Base.metadata.create_all(bind=engine)
+                Base.metadata.create_all(bind=engine)
 
             source_ids: dict[str, uuid.UUID] = {}
             for src in SOURCES:
@@ -431,8 +438,10 @@ def write_to_database(
             db.commit()
 
     except Exception as exc:  # noqa: BLE001
-        summary.add_error(f"Database write failed: {exc}")
+        summary.add_error(f"Database write failed ({type(exc).__name__}).")
         raise
+    finally:
+        engine.dispose()
 
 
 # ---------------------------------------------------------------------------
@@ -479,24 +488,24 @@ def main() -> None:
 
     print("Content validation passed.")
 
-    # Dry-run report
     print("\n" + summary.report())
-    print("\nDry-run complete — no changes committed.")
+    if dry_run:
+        print("\nDry-run complete — no changes committed.")
+        return
 
-    if not dry_run:
-        # Phase 2: Write to database
-        print(f"\n[2/2] Writing to database: {args.database_url or 'DATABASE_URL env'}")
-        try:
-            write_to_database(args.database_url, summary, force=args.force)
-            print("\nAll changes committed successfully.")
-            print("\n" + summary.report())
-        except Exception as exc:  # noqa: BLE001
-            print(f"\nERROR: {exc}", file=sys.stderr)
-            sys.exit(1)
-
-        if summary.errors:
-            print(f"\nWARNING: {len(summary.errors)} error(s) encountered.")
-            sys.exit(1)
+    summary = ImportSummary()
+    print("\n[2/2] Writing to the configured database")
+    try:
+        write_to_database(args.database_url, summary, force=args.force)
+    except Exception as exc:  # noqa: BLE001
+        print(f"\nERROR: Database write failed ({type(exc).__name__}).", file=sys.stderr)
+        sys.exit(1)
+    if summary.errors:
+        for error in summary.errors:
+            print(f"\nERROR: {error}", file=sys.stderr)
+        sys.exit(1)
+    print("\nAll changes committed successfully.")
+    print("\n" + summary.report())
 
 
 if __name__ == "__main__":

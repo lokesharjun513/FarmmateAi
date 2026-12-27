@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app/theme/app_theme.dart';
 import 'package:mobile/features/ask_fm/ask_fm_screen.dart';
 import 'package:mobile/features/ask_fm/data/ask_fm_repository.dart';
+import 'package:mobile/features/farm/data/models/farm_model.dart';
+import 'package:mobile/features/farm/providers/farm_provider.dart';
+import 'package:provider/provider.dart';
 import 'fake_farm_repository.dart';
 
 class FakeAskFmRepository extends AskFmRepository {
@@ -38,6 +41,34 @@ class FakeAskFmRepository extends AskFmRepository {
   }
 }
 
+class MutableFarmRepository extends FakeFarmRepository {
+  FarmModel? saved;
+
+  @override
+  Future<List<FarmModel>> getFarms({bool forceRefresh = false}) async => [
+    ?saved,
+  ];
+
+  @override
+  Future<FarmModel> createFarm(FarmCreateInput input) async {
+    final template = (await super.getFarms()).single;
+    return saved = FarmModel.fromJson({
+      ...template.toJson(),
+      'farm_name': input.farmName,
+    });
+  }
+
+  @override
+  Future<FarmModel> updateFarm(String id, FarmUpdateInput input) async =>
+      saved = FarmModel.fromJson({
+        ...saved!.toJson(),
+        'farm_name': input.farmName,
+      });
+
+  @override
+  Future<void> deleteFarm(String id) async => saved = null;
+}
+
 void setPhoneSize(WidgetTester tester, {Size size = const Size(390, 844)}) {
   tester.view
     ..physicalSize = size
@@ -68,6 +99,56 @@ Future<void> sendQuestion(WidgetTester tester, String question) async {
 }
 
 void main() {
+  testWidgets('mounted Ask FM follows first farm, edits and last deletion', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+    final farms = FarmProvider(repository: MutableFarmRepository());
+    addTearDown(farms.dispose);
+    final chat = FakeAskFmRepository();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(value: farms, child: buildApp(chat)),
+    );
+    await tester.pumpAndSettle();
+    final selector = find.byKey(const Key('ask_fm_farm_selector'));
+    expect(selector, findsNothing);
+    await sendQuestion(tester, 'Farm summary');
+    expect(chat.calls, 0);
+
+    final created = await farms.createFarm(
+      const FarmCreateInput(
+        farmName: 'First Farm',
+        state: 'Andhra Pradesh',
+        district: 'Nellore',
+        mandal: 'Test',
+        village: 'Test',
+        latitude: null,
+        longitude: null,
+        landArea: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(selector, findsOneWidget);
+    expect(find.text('First Farm'), findsOneWidget);
+    await sendQuestion(tester, 'Farm summary');
+    await tester.pumpAndSettle();
+    expect(chat.calls, 1);
+
+    await farms.updateFarm(
+      created.id,
+      const FarmUpdateInput(farmName: 'Edited Farm'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edited Farm'), findsOneWidget);
+    expect(find.text('First Farm'), findsNothing);
+
+    await farms.deleteFarm(created.id);
+    await tester.pumpAndSettle();
+    expect(selector, findsNothing);
+    await sendQuestion(tester, 'Farm summary');
+    expect(chat.calls, 1);
+  });
+
   testWidgets(
     'embedded composer keeps draft and focus while keyboard resizes',
     (tester) async {

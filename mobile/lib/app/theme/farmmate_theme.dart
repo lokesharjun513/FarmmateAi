@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'dashboard_tokens.dart';
 import 'farm_motion.dart';
@@ -196,6 +197,22 @@ class FarmMateMetrics {
 }
 
 class FarmMateTheme {
+  static SystemUiOverlayStyle systemBars(Brightness background) {
+    final icons = background == Brightness.dark
+        ? Brightness.light
+        : Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: icons,
+      statusBarBrightness: background,
+      systemStatusBarContrastEnforced: false,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness: icons,
+      systemNavigationBarContrastEnforced: false,
+    );
+  }
+
   const FarmMateTheme._();
 
   static Widget _button(
@@ -282,6 +299,7 @@ class FarmMateTheme {
       textTheme: _textTheme(base.textTheme, colors),
       appBarTheme: AppBarTheme(
         backgroundColor: colors.systemBackground,
+        systemOverlayStyle: systemBars(brightness),
         surfaceTintColor: Colors.transparent,
         foregroundColor: colors.textPrimary,
         elevation: 0,

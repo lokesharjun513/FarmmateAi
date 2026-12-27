@@ -119,34 +119,41 @@ class FarmProvider extends ChangeNotifier with SessionScopedChangeNotifier {
       await _restoreCache(generation, sessionToken);
     }
 
-    if (!_isCurrent(generation, sessionToken)) {
+    if (!_isCurrent(generation, sessionToken) ||
+        !identical(_loadCompleter, completer)) {
+      completer.complete();
       return;
     }
 
+    final previousFarms = _farms;
     try {
       final farms = await _repository.getFarms();
 
-      if (!_isCurrent(generation, sessionToken)) {
+      if (!_isCurrent(generation, sessionToken) ||
+          !identical(_loadCompleter, completer) ||
+          !identical(_farms, previousFarms)) {
         return;
       }
 
       _farms = _sortFarms(farms);
+      _fromCache = false;
       _hasLoaded = true;
       _lastUpdated = DateTime.now();
       _errorMessage = null;
 
       await _saveCache(generation, sessionToken);
     } catch (error) {
-      if (_isCurrent(generation, sessionToken)) {
+      if (_isCurrent(generation, sessionToken) &&
+          identical(_loadCompleter, completer) &&
+          identical(_farms, previousFarms)) {
         _errorMessage = _cleanError(error);
       }
     } finally {
-      if (_isCurrent(generation, sessionToken)) {
+      if (_isCurrent(generation, sessionToken) &&
+          identical(_loadCompleter, completer)) {
+        _loadCompleter = null;
         _isLoading = false;
         notifyListeners();
-        if (identical(_loadCompleter, completer)) {
-          _loadCompleter = null;
-        }
       }
       if (!completer.isCompleted) {
         completer.complete();
@@ -396,6 +403,7 @@ class FarmProvider extends ChangeNotifier with SessionScopedChangeNotifier {
       _deletionPreview = null;
       _deletionPreviewError = null;
 
+      notifyListeners();
       // Resynchronize with the backend: deleting the primary farm
       // promotes a replacement server-side.
       await loadFarms(forceRefresh: true);

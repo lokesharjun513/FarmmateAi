@@ -28,6 +28,9 @@ from app.modules.crop_planner.repository import (
 )
 
 from app.modules.crop_planner.schemas import (
+    AIActivity,
+    AICropStage,
+    ActivityPriority,
     CropPlanResponse,
 )
 
@@ -35,11 +38,10 @@ from app.shared.exceptions import (
     ValidationError,
 )
 
-from app.modules.hybrid_intelligence.farm_resolver import FarmResolver
-from app.modules.hybrid_intelligence.knowledge_retriever import KnowledgeRetriever
-from app.modules.hybrid_intelligence.response_assembler import ResponseAssembler
-from app.modules.hybrid_intelligence.orchestrator import HybridOrchestrator
-from app.modules.hybrid_intelligence.service import HybridChatService
+from app.modules.hybrid_intelligence.knowledge_retriever import (
+    KnowledgeRetriever,
+    normalize_crop,
+)
 
 
 class CropPlannerService:
@@ -110,6 +112,13 @@ class CropPlannerService:
         # record.
         # ----------------------------------------------------
 
+        farm = getattr(crop_season, "farm", None)
+        local_plan = self._local_rice_plan(crop_season, getattr(farm, "state", None))
+        if local_plan is None and not self._allow_external_ai:
+            raise ValidationError(
+                "No verified local crop plan is available for this crop and region. "
+                "Your crop is saved; you can continue to Crops and manage tasks manually."
+            )
         last_error: ValidationError | None = None
 
         for attempt in range(
@@ -117,71 +126,7 @@ class CropPlannerService:
             self.MAX_PLAN_GENERATION_ATTEMPTS + 1,
         ):
             try:
-                plan = None
-
-                # Try local hybrid intelligence on the first attempt.
-                if attempt == 1:
-                    try:
-                        db_session = getattr(self.repository, "db", None)
-                        hybrid = HybridChatService(
-                            chat_service=self,
-                            farm_resolver=FarmResolver(
-                                session=db_session,
-                                farmer=None,
-                                farm_repository=getattr(
-                                    self.repository, "farm_repository", None
-                                ),
-                                crop_repository=getattr(
-                                    self.repository, "crop_repository", None
-                                ),
-                                activity_repository=getattr(
-                                    self.repository, "activity_repository", None
-                                ),
-                                weather_service=getattr(
-                                    self.repository, "weather_service", None
-                                ),
-                            ),
-                            knowledge_retriever=KnowledgeRetriever(
-                                session=db_session
-                            ),
-                            response_assembler=ResponseAssembler(
-                                language="English"
-                            ),
-                            allow_external_ai=False,
-                        )
-                        hybrid_result = await hybrid.orchestrator.handle(
-                            question=(
-                                "Generate a crop plan for "
-                                f"{crop_season.crop_name} "
-                                f"({crop_season.crop_variety or 'unknown variety'}) "
-                                f"in {state}, {district}, {village}. "
-                                f"Season: {crop_season.season.value}, "
-                                f"Land area: {crop_season.land_area} {crop_season.land_unit}, "
-                                f"Soil: {soil_type or 'unknown'}. "
-                                "Provide practical farming stages and activities."
-                            ),
-                            farm_id=str(crop_season.id),
-                            language="English",
-                        )
-                        if (
-                            hybrid_result.source == "local"
-                            and hybrid_result.confidence
-                            in ("high", "medium")
-                            and hybrid_result.response.text
-                        ):
-                            plan = self._build_plan_from_local_text(
-                                hybrid_result.response.text,
-                                crop_season,
-                                state,
-                                district,
-                                village,
-                                crop_season.land_area,
-                                crop_season.land_unit,
-                                soil_type,
-                            )
-                    except Exception:
-                        # Local hybrid failed; fall through to external AI.
-                        pass
+                plan = local_plan
 
                 if plan is None:
                     # Local hybrid intelligence did not produce a usable plan.
@@ -577,58 +522,49 @@ class CropPlannerService:
     # BUILD PLAN FROM LOCAL TEXT
     # ========================================================
 
-    def _build_plan_from_local_text(
-        self,
-        text: str,
-        crop_season: CropSeason,
-        state: str,
-        district: str,
-        village: str,
-        land_area: float,
-        land_unit: str,
-        soil_type: str | None,
-    ) -> CropPlanResponse:
-        """Build a basic crop plan from local hybrid intelligence text.
-
-        Since local intelligence returns text rather than structured JSON,
-        this creates a basic plan with a single stage containing the
-        local advice as an activity.
-        """
-        from app.modules.crop_planner.schemas import (
-            CropPlanResponse,
-            CropStagePlan,
-            ActivityPlan,
+    def _local_rice_plan(self, crop_season, region) -> CropPlanResponse | None:
+        db = getattr(self.repository, "db", None)
+        if db is None or normalize_crop(crop_season.crop_name) != "rice" or (
+            (region or "").strip().casefold() != "andhra pradesh"
+        ):
+            return None
+        guidance = KnowledgeRetriever(db).search(
+            query="rice germination vegetative reproductive maturity",
+            crop="Rice", region=region, topic="Growth Stages",
         )
-        from app.modules.activity.models import ActivityPriority, ActivityType
-
-        stage = CropStagePlan(
-            name="General Crop Care",
-            description=text,
-            stage_order=1,
-            start_day=1,
-            end_day=max(
-                1,
-                (crop_season.expected_harvest_date
-                 - crop_season.sowing_date).days
-                if crop_season.expected_harvest_date
-                else 90,
-            ),
-            activities=[
-                ActivityPlan(
-                    day=1,
-                    title="Follow local agricultural guidance",
-                    activity_type=ActivityType.OTHER,
-                    description=text[:500],
-                    priority=ActivityPriority.MEDIUM,
-                    estimated_duration_minutes=60,
-                )
-            ],
+        article = next(
+            (item for item in guidance if item.title == "Rice: Growth Stages and Duration"
+             and item.source_name == "ICAR - Indian Institute of Rice Technology (IIRT)"),
+            None,
         )
-
+        if article is None:
+            return None
+        # The published ICAR-IIRT ranges are days after sowing. The planner
+        # stores sowing day as day 1, so convert offsets to that convention.
+        # These are observation windows, not treatment or harvest dates.
+        windows = [
+            ("Germination", 0, 7, "Check whether seedlings have emerged."),
+            ("Vegetative growth", 8, 40, "Observe and record vegetative growth."),
+            ("Reproductive growth", 41, 80, "Observe panicle development and flowering."),
+            ("Maturity", 81, 110, "Observe grain colour and confirm maturity in the field."),
+        ]
+        stages = [
+            AICropStage(
+                name=name, stage_order=order, start_day=start + 1, end_day=end + 1,
+                description=f"Approximate observation window; timing varies by variety. Source: {article.source_name}.",
+                activities=[AIActivity(
+                    day=start + 1, title=f"Observe {name.lower()}",
+                    activity_type=ActivityType.OTHER.value,
+                    description=action, priority=ActivityPriority.LOW,
+                    estimated_duration_minutes=10,
+                )],
+            )
+            for order, (name, start, end, action) in enumerate(windows, 1)
+        ]
         return CropPlanResponse(
             crop_name=crop_season.crop_name,
             crop_variety=crop_season.crop_variety,
             season=crop_season.season.value,
-            estimated_duration_days=stage.end_day,
-            stages=[stage],
+            estimated_duration_days=stages[-1].end_day,
+            stages=stages,
         )

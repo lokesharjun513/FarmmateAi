@@ -218,37 +218,41 @@ void setPhoneSize(WidgetTester tester, {Size size = const Size(390, 1000)}) {
 }
 
 void main() {
-  testWidgets('running state shows an indeterminate ring, no percentage, and a disabled continue', (
-    tester,
-  ) async {
-    setPhoneSize(tester);
+  testWidgets(
+    'running state shows an indeterminate ring, no percentage, and a disabled continue',
+    (tester) async {
+      setPhoneSize(tester);
 
-    final repository = FakeCropRepository()..planGate = Completer<void>();
-    final provider = buildProvider(repository);
+      final repository = FakeCropRepository()..planGate = Completer<void>();
+      final provider = buildProvider(repository);
 
-    await tester.pumpWidget(buildScreen(provider));
-    await tester.pump();
-    await tester.pump();
+      await tester.pumpWidget(buildScreen(provider));
+      await tester.pump();
+      await tester.pump();
 
-    // Post-frame run has started and is gated on the generate future.
-    expect(find.text('Creating your crop plan'), findsOneWidget);
-    expect(find.textContaining('has been added'), findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      // Post-frame run has started and is gated on the generate future.
+      expect(find.text('Creating your crop plan'), findsOneWidget);
+      expect(find.textContaining('has been added'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    // No fabricated percentage anywhere on the screen.
-    expect(find.textContaining('%'), findsNothing);
+      // No fabricated percentage anywhere on the screen.
+      expect(find.textContaining('%'), findsNothing);
 
-    final continueButton = tester.widget<ElevatedButton>(
-      find.byKey(const Key('crop_plan_continue_button')),
-    );
+      final continueButton = tester.widget<ElevatedButton>(
+        find.byKey(const Key('crop_plan_continue_button')),
+      );
 
-    expect(continueButton.onPressed, isNull);
-    expect(find.text('Preparing your plan...'), findsOneWidget);
-    expect(find.byKey(const Key('crop_plan_regenerate_button')), findsNothing);
+      expect(continueButton.onPressed, isNull);
+      expect(find.text('Preparing your plan...'), findsOneWidget);
+      expect(
+        find.byKey(const Key('crop_plan_regenerate_button')),
+        findsNothing,
+      );
 
-    repository.planGate!.complete();
-    await tester.pumpAndSettle();
-  });
+      repository.planGate!.complete();
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('successful generation marks the plan ready with green checks', (
     tester,
@@ -277,46 +281,48 @@ void main() {
     expect(repository.stageCalls, 1);
   });
 
-  testWidgets('plan failure shows the failed state and regenerate recovers', (
-    tester,
-  ) async {
-    setPhoneSize(tester);
+  testWidgets(
+    'retry recovers a saved plan after losing the generation response',
+    (tester) async {
+      setPhoneSize(tester);
 
-    final repository = FakeCropRepository()
-      ..planError = Exception('Plan generation failed.');
-    final provider = buildProvider(repository);
+      final repository = FakeCropRepository()
+        ..planError = Exception('Plan generation failed.');
+      final provider = buildProvider(repository);
 
-    await tester.pumpWidget(buildScreen(provider));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(buildScreen(provider));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Your crop has been saved'), findsOneWidget);
-    expect(
-      find.textContaining("We couldn't prepare the crop plan right now"),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('crop_plan_regenerate_button')),
-      findsOneWidget,
-    );
+      expect(find.text('Your crop has been saved'), findsOneWidget);
+      expect(find.text('Plan generation failed.'), findsOneWidget);
+      expect(
+        find.textContaining("We couldn't prepare the crop plan right now"),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('crop_plan_regenerate_button')),
+        findsOneWidget,
+      );
 
-    // The continue action is available even after a failed generation.
-    final continueButton = tester.widget<ElevatedButton>(
-      find.byKey(const Key('crop_plan_continue_button')),
-    );
+      // The continue action is available even after a failed generation.
+      final continueButton = tester.widget<ElevatedButton>(
+        find.byKey(const Key('crop_plan_continue_button')),
+      );
 
-    expect(continueButton.onPressed, isNotNull);
+      expect(continueButton.onPressed, isNotNull);
 
-    repository.planError = null;
+      repository.planError = null;
 
-    await tester.tap(find.byKey(const Key('crop_plan_regenerate_button')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('crop_plan_regenerate_button')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Your crop plan is ready'), findsOneWidget);
-    expect(repository.createCalls, 0);
-    expect(repository.planCalls, 2);
-    // Generation failed before the first load, so stages load once on retry.
-    expect(repository.stageCalls, 1);
-  });
+      expect(find.text('Your crop plan is ready'), findsOneWidget);
+      expect(repository.createCalls, 0);
+      expect(repository.planCalls, 1);
+      // The server already has the plan even though the generation response failed.
+      expect(repository.stageCalls, 1);
+    },
+  );
 
   testWidgets('regenerate after a load failure reuses the existing plan', (
     tester,
@@ -348,40 +354,46 @@ void main() {
     expect(repository.stageCalls, 2);
   });
 
-  testWidgets('startWithGeneration=false shows an existing ready plan without new calls', (
-    tester,
-  ) async {
-    setPhoneSize(tester);
+  testWidgets(
+    'startWithGeneration=false shows an existing ready plan without new calls',
+    (tester) async {
+      setPhoneSize(tester);
 
-    final repository = FakeCropRepository();
-    final provider = buildProvider(repository);
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
 
-    await provider.generateCropPlan(crop: testCrop(), farm: testFarm());
-    await provider.loadCropPlan('crop-1');
+      await provider.generateCropPlan(crop: testCrop(), farm: testFarm());
+      await provider.loadCropPlan('crop-1');
 
-    await tester.pumpWidget(buildScreen(provider, startWithGeneration: false));
+      await tester.pumpWidget(
+        buildScreen(provider, startWithGeneration: false),
+      );
 
-    expect(find.text('Your crop plan is ready'), findsOneWidget);
-    expect(repository.planCalls, 1);
-    expect(repository.stageCalls, 1);
-  });
+      expect(find.text('Your crop plan is ready'), findsOneWidget);
+      expect(repository.planCalls, 1);
+      expect(repository.stageCalls, 1);
+    },
+  );
 
-  testWidgets('startWithGeneration=false without a plan lands in the failed state', (
-    tester,
-  ) async {
-    setPhoneSize(tester);
+  testWidgets(
+    'startWithGeneration=false without a plan lands in the failed state',
+    (tester) async {
+      setPhoneSize(tester);
 
-    final repository = FakeCropRepository();
-    final provider = buildProvider(repository);
+      final repository = FakeCropRepository();
+      final provider = buildProvider(repository);
 
-    await tester.pumpWidget(buildScreen(provider, startWithGeneration: false));
+      await tester.pumpWidget(
+        buildScreen(provider, startWithGeneration: false),
+      );
 
-    expect(find.text('Your crop has been saved'), findsOneWidget);
-    expect(
-      find.byKey(const Key('crop_plan_regenerate_button')),
-      findsOneWidget,
-    );
-  });
+      expect(find.text('Your crop has been saved'), findsOneWidget);
+      expect(
+        find.byKey(const Key('crop_plan_regenerate_button')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('back after ready pops planReady', (tester) async {
     setPhoneSize(tester);
@@ -401,15 +413,16 @@ void main() {
                 child: ElevatedButton(
                   key: const Key('open_plan'),
                   onPressed: () async {
-                    outcome = await Navigator.of(context).push<CropCreationOutcome>(
-                      MaterialPageRoute(
-                        builder: (_) => CropPlanScreen(
-                          farm: testFarm(),
-                          crop: testCrop(),
-                          provider: provider,
-                        ),
-                      ),
-                    );
+                    outcome = await Navigator.of(context)
+                        .push<CropCreationOutcome>(
+                          MaterialPageRoute(
+                            builder: (_) => CropPlanScreen(
+                              farm: testFarm(),
+                              crop: testCrop(),
+                              provider: provider,
+                            ),
+                          ),
+                        );
                   },
                   child: const Text('Open'),
                 ),
@@ -449,15 +462,16 @@ void main() {
                 child: ElevatedButton(
                   key: const Key('open_plan'),
                   onPressed: () async {
-                    outcome = await Navigator.of(context).push<CropCreationOutcome>(
-                      MaterialPageRoute(
-                        builder: (_) => CropPlanScreen(
-                          farm: testFarm(),
-                          crop: testCrop(),
-                          provider: provider,
-                        ),
-                      ),
-                    );
+                    outcome = await Navigator.of(context)
+                        .push<CropCreationOutcome>(
+                          MaterialPageRoute(
+                            builder: (_) => CropPlanScreen(
+                              farm: testFarm(),
+                              crop: testCrop(),
+                              provider: provider,
+                            ),
+                          ),
+                        );
                   },
                   child: const Text('Open'),
                 ),

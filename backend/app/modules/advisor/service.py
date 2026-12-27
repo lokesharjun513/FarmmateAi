@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timezone
 
 from app.core.timezone_utils import farm_today
+from app.modules.activity.models import ActivityStatus
 from app.modules.activity.repository import ActivityRepository
 from app.modules.advisor.schemas import DailyAdvisorResponse
 from app.modules.ai_engine.advisor_planner import AdvisorPlanner
@@ -12,14 +13,10 @@ from app.modules.ai_engine.context import AIContext
 from app.modules.crop_season.repository import CropSeasonRepository
 from app.modules.farm.repository import FarmRepository
 from app.modules.farmer.models import Farmer
-from app.modules.hybrid_intelligence.farm_resolver import FarmResolver
 from app.modules.hybrid_intelligence.knowledge_retriever import KnowledgeRetriever
-from app.modules.hybrid_intelligence.response_assembler import ResponseAssembler
-from app.modules.hybrid_intelligence.orchestrator import HybridOrchestrator
-from app.modules.hybrid_intelligence.service import HybridChatService
 from app.modules.weather.service import WeatherService
 
-from app.shared.exceptions import ValidationError
+from app.shared.exceptions import ValidationError, WeatherServiceError
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +99,20 @@ class AdvisorService:
             farms[0],
         )
 
+        if getattr(getattr(self, "farm_repository", None), "db", None) is not None:
+            crop = self.crop_repository.get_active_by_farm(farm.id)
+            today = farm_today(farm)
+            weather = None
+            if crop is not None and farm.latitude is not None and farm.longitude is not None:
+                try:
+                    weather = (await self.weather_service.get_current_weather(
+                        latitude=farm.latitude, longitude=farm.longitude,
+                        location=farm.district,
+                    )).data
+                except WeatherServiceError:
+                    pass
+            return self._verified_advice(farm, crop, today, None, weather)
+
         if (
             farm.latitude is None
             or farm.longitude is None
@@ -182,6 +193,9 @@ class AdvisorService:
             ),
             farms[0],
         )
+
+        if getattr(getattr(self, "farm_repository", None), "db", None) is not None:
+            return self._verified_advice(farm, active_crop, today, activities, weather)
 
         if (
             farm.latitude is None
@@ -293,91 +307,54 @@ class AdvisorService:
         if dashboard:
             self._schedule_advisor_refresh(key,context)
             return None
-        response = await self._generate_local_advice(
-            context=context,
-            farmer_id=farmer_id,
-            farm=farm,
-            crop=crop,
-            today=today,
-            activities=activities,
-            weather=weather,
-        )
+        response = await self.planner.generate_daily_advice(context=context)
         generated_iso = datetime.now(timezone.utc).isoformat()
         _store(key,response,generated_iso)
         return response.model_copy(
             update={"generated_at": generated_iso, "is_stale": False}
         )
 
-    async def _generate_local_advice(
-        self,
-        *,
-        context: AIContext,
-        farmer_id=None,
-        farm,
-        crop,
-        today,
-        activities,
-        weather,
-    ) -> DailyAdvisorResponse:
-        """Generate daily advice using local hybrid intelligence only.
-
-        External AI is never called for advisory responses. If local
-        intelligence cannot produce a verified answer, returns a
-        graceful limited-capability response.
-
-        When no database session is available (e.g., tests with fake
-        repositories), falls back to the configured planner so existing
-        test infrastructure continues to work.
-        """
-        db_session = getattr(
-            getattr(self, "farm_repository", None), "db", None
-        )
-        if db_session is not None:
-            hybrid = HybridChatService(
-                chat_service=self,
-                farm_resolver=FarmResolver(
-                    session=db_session,
-                    farmer=None,
-                    farm_repository=self.farm_repository,
-                    crop_repository=self.crop_repository,
-                    activity_repository=self.activity_repository,
-                    weather_service=self.weather_service,
-                ),
-                knowledge_retriever=KnowledgeRetriever(session=db_session),
-                response_assembler=ResponseAssembler(language="English"),
-                allow_external_ai=False,
-            )
-
-            # Build a question from the advisory context
-            question_parts = [
-                f"Crop: {context.crop_name}",
-                f"Variety: {context.crop_variety or 'Unknown'}",
-                f"Crop age: {context.crop_age_days} days",
-                f"Soil: {context.soil_type or 'Unknown'}",
-                f"Location: {context.location}",
-                f"Weather: {context.weather}",
-                f"Temperature: {context.temperature}\u00b0C",
-                f"Rain probability: {context.rain_probability}%",
-                f"Activities: {', '.join(context.today_activities) if context.today_activities else 'None'}",
-                "Provide daily farming advice.",
+    def _verified_advice(self, farm, crop, today, activities, weather) -> DailyAdvisorResponse:
+        """Use the current dashboard snapshot and published guidance, without upstream generation."""
+        warnings: list[str] = []
+        recommendations: list[str] = []
+        if crop is None:
+            summary = "No active crop. Review planned crops before starting field work."
+        else:
+            if activities is None and today is not None:
+                activities = self.activity_repository.get_today_activities(crop.id, today)
+            pending = [
+                item.title for item in (activities or [])
+                if item.status in (ActivityStatus.PENDING, ActivityStatus.IN_PROGRESS)
             ]
-            question = ". ".join(question_parts)
+            if today is None:
+                warnings.append("Today's tasks are unavailable until the farm location sets a local timezone.")
+                summary = f"Review {crop.crop_name} in Crops. Farm-local date is unavailable."
+            elif pending:
+                summary = f"Review {len(pending)} outstanding tasks for {crop.crop_name}."
+                recommendations.extend(pending[:5])
+            else:
+                summary = f"No outstanding tasks today for {crop.crop_name}."
 
-            hybrid_result = await hybrid.orchestrator.handle(
-                question=question,
-                farm_id=str(crop.farm_id) if crop else None,
-                language=context.language or "English",
-            )
-
-            return DailyAdvisorResponse(
-                summary=hybrid_result.response.text[:200],
-                warnings=[],
-                recommendations=[hybrid_result.response.text],
-                priority="LOW",
-            )
-
-        # No DB session available; fall back to the planner.
-        return await self.planner.generate_daily_advice(context=context)
+            region = (farm.state or "").strip()
+            articles = KnowledgeRetriever(self.farm_repository.db).search(
+                query=crop.crop_name, crop=crop.crop_name, region=region, topic="Growth Stages",
+                limit=1,
+            ) if region else []
+            if articles:
+                article = articles[0]
+                recommendations.append(
+                    f"{article.content}\nSource: {article.source_name or article.source_url}"
+                )
+            else:
+                warnings.append("No verified growth-stage guidance for this crop and region.")
+        if weather is None:
+            summary += " Live weather is unavailable."
+            warnings.append("Check local conditions before making weather-dependent decisions.")
+        return DailyAdvisorResponse(
+            summary=summary, warnings=warnings, recommendations=recommendations,
+            priority="LOW", generated_at=datetime.now(timezone.utc).isoformat(),
+        )
 
     def _schedule_advisor_refresh(self, key: tuple, context: AIContext) -> None:
         if key in _ADVISOR_REFRESHING or len(_ADVISOR_TASKS) >= 2:
@@ -387,52 +364,7 @@ class AdvisorService:
 
         async def _refresh() -> None:
             try:
-                db_session = getattr(
-                    getattr(self, "farm_repository", None), "db", None
-                )
-                if db_session is not None:
-                    hybrid = HybridChatService(
-                        chat_service=self,
-                        farm_resolver=FarmResolver(
-                            session=db_session,
-                            farmer=None,
-                            farm_repository=self.farm_repository,
-                            crop_repository=self.crop_repository,
-                            activity_repository=self.activity_repository,
-                            weather_service=self.weather_service,
-                        ),
-                        knowledge_retriever=KnowledgeRetriever(session=db_session),
-                        response_assembler=ResponseAssembler(language="English"),
-                        allow_external_ai=False,
-                    )
-                    question_parts = [
-                        f"Crop: {context.crop_name}",
-                        f"Variety: {context.crop_variety or 'Unknown'}",
-                        f"Crop age: {context.crop_age_days} days",
-                        f"Soil: {context.soil_type or 'Unknown'}",
-                        f"Location: {context.location}",
-                        f"Weather: {context.weather}",
-                        f"Temperature: {context.temperature}\u00b0C",
-                        f"Rain probability: {context.rain_probability}%",
-                        f"Activities: {', '.join(context.today_activities) if context.today_activities else 'None'}",
-                        "Provide daily farming advice.",
-                    ]
-                    question = ". ".join(question_parts)
-                    hybrid_result = await hybrid.orchestrator.handle(
-                        question=question,
-                        language=context.language or "English",
-                    )
-                    response = DailyAdvisorResponse(
-                        summary=hybrid_result.response.text[:200],
-                        warnings=[],
-                        recommendations=[hybrid_result.response.text],
-                        priority="LOW",
-                    )
-                else:
-                    # No DB session available; fall back to the planner.
-                    response = await self.planner.generate_daily_advice(
-                        context=context
-                    )
+                response = await self.planner.generate_daily_advice(context=context)
                 _store(key, response, datetime.now(timezone.utc).isoformat())
             except Exception as exc:  # stale entry remains labelled stale
                 logger.warning(

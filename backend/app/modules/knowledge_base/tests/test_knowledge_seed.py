@@ -7,6 +7,8 @@ and duplicate prevention.
 import os
 import sys
 from datetime import date
+from pathlib import Path
+from runpy import run_path
 from uuid import uuid4
 
 import pytest
@@ -16,6 +18,7 @@ from app.modules.knowledge_base.seed_content import (
     CATEGORIES,
     SOURCES,
 )
+from app.modules.knowledge_base.models import KnowledgeCategory, KnowledgeReviewHistory
 
 # Add scripts directory to path for seed_knowledge_base import
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "scripts"))
@@ -38,8 +41,46 @@ def test_content_validation_passes():
     summary = validate_content()
     assert not summary.errors, f"Validation errors: {summary.errors}"
     assert summary.articles_created > 0
-    assert summary.sources_created > 0
-    assert summary.categories_created > 0
+    assert summary.sources_created == len(SOURCES)
+    assert summary.categories_created == len(CATEGORIES)
+
+
+def test_production_seed_requires_migrated_schema(monkeypatch, tmp_path):
+    from sqlalchemy import create_engine, inspect
+
+    monkeypatch.setenv("APP_ENV", "production")
+    url = f"sqlite:///{(tmp_path / 'unmigrated.sqlite').as_posix()}"
+    summary = ImportSummary()
+    write_to_database(url, summary)
+    assert summary.errors == ["Apply the knowledge-base Alembic migration before seeding."]
+    engine = create_engine(url)
+    try:
+        assert not inspect(engine).get_table_names()
+    finally:
+        engine.dispose()
+
+
+def test_created_only_models_match_release_migration(monkeypatch):
+    from alembic import op
+    from sqlalchemy import Column
+    from sqlalchemy.dialects.sqlite import dialect
+    from types import SimpleNamespace
+
+    columns = {}
+    monkeypatch.setattr(
+        op, "create_table",
+        lambda name, *items: columns.update({
+            name: {item.name for item in items if isinstance(item, Column)}
+        }),
+    )
+    monkeypatch.setattr(op, "create_index", lambda *args: None)
+    monkeypatch.setattr(op, "get_bind", lambda: SimpleNamespace(dialect=dialect()))
+    revision = Path(__file__).resolve().parents[4] / (
+        "alembic/versions/hybrid_intelligence_v1_knowledge_base.py"
+    )
+    run_path(str(revision))["upgrade"]()
+    for model in (KnowledgeCategory, KnowledgeReviewHistory):
+        assert set(model.__table__.columns.keys()) == columns[model.__tablename__]
 
 
 def test_no_duplicate_articles():

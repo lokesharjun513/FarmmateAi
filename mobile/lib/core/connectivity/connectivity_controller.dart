@@ -26,6 +26,7 @@ class ConnectivityController extends ChangeNotifier {
     Duration initialRetryDelay = const Duration(seconds: 2),
     Duration maxRetryDelay = const Duration(seconds: 30),
     Future<void> Function(Duration)? delay,
+    this.autoRetry = true,
   }) : _probe = probe,
        _debounce = debounce,
        _initialRetryDelay = initialRetryDelay,
@@ -37,6 +38,11 @@ class ConnectivityController extends ChangeNotifier {
   final Duration _initialRetryDelay;
   final Duration _maxRetryDelay;
   final Future<void> Function(Duration) _delay;
+
+  /// When false, automatic retries are owned by the connection experience
+  /// controller (bounded 2/4/8/10s schedule with a 120s waiting budget).
+  /// Deliberately true by default for existing callers and tests.
+  final bool autoRetry;
 
   ConnectivityState _state = ConnectivityState.checking;
   ConnectivityState _lastProblem = ConnectivityState.noNetwork;
@@ -183,7 +189,7 @@ class ConnectivityController extends ChangeNotifier {
   }
 
   void _scheduleRetry() {
-    if (_disposed || !_foreground) return;
+    if (_disposed || !_foreground || !autoRetry) return;
 
     final token = ++_retryToken;
     _retryAttempt++;

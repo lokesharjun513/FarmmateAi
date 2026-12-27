@@ -16,14 +16,29 @@ from sqlalchemy.orm import Session
 
 from app.modules.knowledge_base.models import (
     KnowledgeArticle,
-    KnowledgeCategory,
     KnowledgeSource,
-    KnowledgeTranslation,
 )
-from app.modules.knowledge_base.repository import KnowledgeRepository
 
 
 ConfidenceLevel = Literal["high", "medium", "low", "insufficient"]
+_CROP_ALIASES = {
+    "paddy": "rice", "వరి": "rice", "धान": "rice",
+    "peanut": "groundnut", "corn": "maize",
+}
+_QUESTION_WORDS = frozenset(
+    "what how when where should can i my is for the to me about tell please "
+    "does do a an in on of grow".split()
+)
+_KNOWLEDGE_TERMS = {
+    "నీటిపారుదల": "irrigation", "सिंचाई": "irrigation",
+    "ఎరువు": "fertilizer", "खाद": "fertilizer",
+    "irrigate": "irrigation",
+}
+
+
+def normalize_crop(crop: str) -> str:
+    name = " ".join(crop.casefold().split())
+    return _CROP_ALIASES.get(name, name)
 
 
 @dataclass
@@ -53,10 +68,6 @@ class KnowledgeRetriever:
 
     def __init__(self, session: Session):
         self.session = session
-        self.repository = __import__(
-            "app.modules.knowledge_base.repository",
-            fromlist=["KnowledgeRepository"],
-        ).KnowledgeRepository(session)
 
     # ------------------------------------------------------------------
     # Public search
@@ -73,21 +84,22 @@ class KnowledgeRetriever:
     ) -> list[KnowledgeResult]:
         """Search knowledge articles for the given query.
 
-        Returns results sorted by relevance. Articles with
-        verification_status='verified' score higher. Draft articles
-        are excluded.
+        All meaningful query terms must match a verified, published article.
         """
         if not query or not query.strip():
             return []
 
-        normalized_query = query.strip().lower()
-        terms = [t for t in re.split(r"\s+", normalized_query) if t]
+        terms = list(dict.fromkeys(
+            _KNOWLEDGE_TERMS.get(term, normalize_crop(term))
+            for term in re.sub(r"""[.,!?;:()"']""", " ", query.casefold()).split()
+            if term not in _QUESTION_WORDS
+        ))
         if not terms:
             return []
 
-        # Build base query: only non-draft, verified-or-pending articles
         stmt = select(KnowledgeArticle).where(
             KnowledgeArticle.is_draft.is_(False),
+            KnowledgeArticle.verification_status == "verified",
         )
 
         # Language filter: prefer exact language match, fall back to English
@@ -98,31 +110,32 @@ class KnowledgeRetriever:
 
         # Metadata filters
         if crop:
-            stmt = stmt.where(KnowledgeArticle.crop.ilike(f"%{crop}%"))
+            stmt = stmt.where(func.lower(KnowledgeArticle.crop) == normalize_crop(crop))
         if topic:
-            stmt = stmt.where(KnowledgeArticle.topic.ilike(f"%{topic}%"))
+            stmt = stmt.where(func.lower(KnowledgeArticle.topic).contains(
+                topic.casefold(), autoescape=True
+            ))
         if region:
-            stmt = stmt.where(KnowledgeArticle.region.ilike(f"%{region}%"))
+            stmt = stmt.where(or_(
+                func.lower(KnowledgeArticle.region) == region.strip().casefold(),
+                KnowledgeArticle.region.is_(None),
+            ))
 
         # Full-text search terms across title, content, topic
         for term in terms:
-            like = f"%{term}%"
             stmt = stmt.where(
                 or_(
-                    KnowledgeArticle.title.ilike(like),
-                    KnowledgeArticle.content.ilike(like),
-                    KnowledgeArticle.topic.ilike(like),
+                    func.lower(KnowledgeArticle.title).contains(term, autoescape=True),
+                    func.lower(KnowledgeArticle.content).contains(term, autoescape=True),
+                    func.lower(KnowledgeArticle.topic).contains(term, autoescape=True),
                 )
             )
 
-        # Order: verified first, then by creation date
         stmt = stmt.order_by(
-            # Verified articles first
-            case(
-                (KnowledgeArticle.verification_status == "verified", 0),
-                else_=1,
-            ),
+            case((KnowledgeArticle.language == language, 0), else_=1),
+            case((KnowledgeArticle.region.is_not(None), 0), else_=1),
             KnowledgeArticle.created_at.desc(),
+            KnowledgeArticle.id,
         ).limit(limit)
 
         rows = self.session.scalars(stmt).all()

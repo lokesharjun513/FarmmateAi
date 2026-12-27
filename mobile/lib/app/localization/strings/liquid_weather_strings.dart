@@ -21,6 +21,12 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwWeatherUnavailable': 'Weather unavailable',
     'lwWeatherUnavailableHint':
         'We could not load the weather for this location.',
+    'lwProviderNotConfigured': 'Live weather is not configured',
+    'lwProviderNotConfiguredHint':
+        'The weather provider is not configured for this environment. Your farm data is unaffected.',
+    'lwWeatherNetworkError': 'Weather service unreachable',
+    'lwWeatherNetworkErrorHint':
+        'Check your internet connection and try again.',
     'lwRetry': 'Try again',
     'lwSunrise': 'Sunrise',
     'lwSunset': 'Sunset',
@@ -79,6 +85,12 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwUnavailable': 'అందుబాటులో లేదు',
     'lwWeatherUnavailable': 'వాతావరణం అందుబాటులో లేదు',
     'lwWeatherUnavailableHint': 'ఈ స్థానానికి వాతావరణాన్ని లోడ్ చేయలేకపోయాం.',
+    'lwProviderNotConfigured': 'ప్రత్యక్ష వాతావరణం కాన్ఫిగర్ కాలేదు',
+    'lwProviderNotConfiguredHint':
+        'ఈ పర్యావరణంలో వాతావరణ సేవ సెటప్ చేయలేదు. మీ పొలం డేటాకు ఇది ప్రభావం చూపదు.',
+    'lwWeatherNetworkError': 'వాతావరణ సేవ చేరుకోలేకపోయింది',
+    'lwWeatherNetworkErrorHint':
+        'మీ ఇంటర్నెట్ కనెక్షన్ తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.',
     'lwRetry': 'మళ్లీ ప్రయత్నించు',
     'lwSunrise': 'సూర్యోదయం',
     'lwSunset': 'సూర్యాస్తమయం',
@@ -138,6 +150,12 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwUnavailable': 'उपलब्ध नहीं',
     'lwWeatherUnavailable': 'मौसम उपलब्ध नहीं',
     'lwWeatherUnavailableHint': 'इस स्थान के लिए मौसम लोड नहीं हो सका।',
+    'lwProviderNotConfigured': 'लाइव मौसम कॉन्फ़िगर नहीं है',
+    'lwProviderNotConfiguredHint':
+        'इस परिवेश में मौसम सेवा सेटअप नहीं है। आपके खेत के डेटा पर इसका कोई असर नहीं है।',
+    'lwWeatherNetworkError': 'मौसम सेवा से संपर्क नहीं हो सका',
+    'lwWeatherNetworkErrorHint':
+        'अपना इंटरनेट कनेक्शन जाँचें और फिर प्रयास करें।',
     'lwRetry': 'पुनः प्रयास करें',
     'lwSunrise': 'सूर्योदय',
     'lwSunset': 'सूर्यास्त',

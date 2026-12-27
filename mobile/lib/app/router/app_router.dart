@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/presentation/screens/login_screen.dart';
@@ -30,7 +31,11 @@ import '../../features/farmer/presentation/screens/profile_tab_screen.dart';
 
 import '../../features/onboarding/screens/post_login_onboarding_screen.dart';
 
-GoRouter createRouter(AuthProvider authProvider, {Future<void>? restoration}) {
+GoRouter createRouter(
+  AuthProvider authProvider, {
+  Future<void>? restoration,
+  VoidCallback? onWelcomeShown,
+}) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: authProvider,
@@ -185,7 +190,7 @@ GoRouter createRouter(AuthProvider authProvider, {Future<void>? restoration}) {
       GoRoute(
         path: '/',
         builder: (context, state) {
-          return const SplashScreen();
+          return SplashScreen(onEntranceComplete: onWelcomeShown);
         },
       ),
 

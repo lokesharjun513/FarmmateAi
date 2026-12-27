@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../app/localization/app_localizations.dart';
 import '../../app/theme/intelligence_tokens.dart';
@@ -8,6 +9,7 @@ import '../../core/session/auth_session.dart';
 import '../../shared/widgets/selection/farmmate_select.dart';
 import '../farm/data/farm_repository.dart';
 import '../farm/data/models/farm_model.dart';
+import '../farm/providers/farm_provider.dart';
 import 'conversation.dart';
 import 'data/ask_fm_repository.dart';
 import 'intelligence_orb.dart';
@@ -51,18 +53,24 @@ String preferredLanguage(String text, String fallback) {
 
 class _AskFMScreenState extends State<AskFMScreen> {
   late final _repository = widget.repository ?? AskFmRepository();
-  late final _farmRepository = widget.farmRepository ?? FarmRepository();
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
   final _questions = <_Question>[];
   late final _reader = ReadAloud(_notice);
   late final AppLifecycleListener _lifecycle;
-  List<FarmModel> _farms = [];
-  FarmModel? _farm;
+  FarmProvider? _ownedFarms;
+  late FarmProvider _farmProvider;
+  String? _selectedFarmId;
+  List<FarmModel> get _farms => _farmProvider.farms;
+  FarmModel? get _farm =>
+      _farms.where((farm) => farm.id == _selectedFarmId).firstOrNull ??
+      _farms.firstOrNull;
+  bool get _loading => _farmProvider.isInitialLoading;
+  String? get _farmsError => _farms.isEmpty ? _farmProvider.errorMessage : null;
   String _language = 'English';
-  bool _loading = true, _sending = false;
-  String? _error, _farmsError;
+  bool _sending = false;
+  String? _error;
   _Question? _failed;
 
   @override
@@ -71,12 +79,26 @@ class _AskFMScreenState extends State<AskFMScreen> {
     _lifecycle = AppLifecycleListener(onInactive: _reader.stop);
     _focus.addListener(_onFocusChange);
     AuthSession.instance.addListener(_reset);
-    _loadFarms();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final shared = context.watch<FarmProvider?>();
+    _farmProvider =
+        shared ??
+        (_ownedFarms ??= FarmProvider(repository: widget.farmRepository)
+          ..addListener(_ownedFarmsChanged));
+    if (!_farmProvider.hasLoaded &&
+        !_farmProvider.isLoading &&
+        !_farmProvider.hasError) {
+      final provider = _farmProvider;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(provider, _farmProvider)) {
+          provider.loadFarms();
+        }
+      });
+    }
     if (!TickerMode.valuesOf(context).enabled ||
         ModalRoute.isCurrentOf(context) == false) {
       _reader.stop();
@@ -87,6 +109,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
   @override
   void dispose() {
     AuthSession.instance.removeListener(_reset);
+    _ownedFarms?.dispose();
     _focus.removeListener(_onFocusChange);
     _lifecycle.dispose();
     _reader.dispose();
@@ -107,11 +130,9 @@ class _AskFMScreenState extends State<AskFMScreen> {
     _controller.clear();
     setState(() {
       _clear();
-      _farm = null;
-      _farms = [];
-      _farmsError = null;
+      _selectedFarmId = null;
       _language = 'English';
-      _loading = _sending = false;
+      _sending = false;
     });
   }
 
@@ -123,31 +144,11 @@ class _AskFMScreenState extends State<AskFMScreen> {
 
   bool _current(int generation) =>
       mounted && AuthSession.isCurrentGeneration(generation);
-  Future<void> _loadFarms() async {
-    final generation = AuthSession.currentGeneration;
-    if (!_loading) {
-      setState(() {
-        _loading = true;
-        _farmsError = null;
-      });
-    }
-    try {
-      final farms = await _farmRepository.getFarms();
-      if (!_current(generation)) return;
-      setState(() {
-        _farms = farms;
-        _farm = farms.firstOrNull;
-        _loading = false;
-      });
-    } catch (e) {
-      if (_current(generation)) {
-        setState(() {
-          _loading = false;
-          _farmsError = _friendlyError(e);
-        });
-      }
-    }
+  void _ownedFarmsChanged() {
+    if (mounted) setState(() {});
   }
+
+  Future<void> _loadFarms() => _farmProvider.refreshFarms();
 
   String _friendlyError(Object e) {
     final text = e.toString().replaceFirst('Exception: ', '').trim();
@@ -162,7 +163,11 @@ class _AskFMScreenState extends State<AskFMScreen> {
   }
 
   Future<void> _send([_Question? retry]) async {
-    if (_sending || _farm == null) return;
+    if (_sending ||
+        _farm == null ||
+        (retry != null && !_farms.any((farm) => farm.id == retry.farmId))) {
+      return;
+    }
     final text = retry?.text ?? _controller.text.trim();
     if (text.isEmpty || text.length > 2000) return;
     final generation = AuthSession.currentGeneration;
@@ -313,7 +318,7 @@ class _AskFMScreenState extends State<AskFMScreen> {
     }
     if (!_current(generation) || fresh == null) return;
     setState(() {
-      _farm = chosen;
+      _selectedFarmId = chosen.id;
       if (fresh == true) _clear();
       _error = null;
       _failed = null;
@@ -326,7 +331,6 @@ class _AskFMScreenState extends State<AskFMScreen> {
     final content = Material(
       color: c.background,
       child: SafeArea(
-        top: !widget.embedded,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 700),

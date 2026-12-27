@@ -74,11 +74,13 @@ class StartupPermissionGate extends StatefulWidget {
     super.key,
     required this.child,
     required this.ready,
+    this.welcomeReady,
     this.permissions = const StartupPermissions(),
   });
 
   final Widget child;
   final Completer<void> ready;
+  final Future<void>? welcomeReady;
   final StartupPermissions permissions;
 
   @override
@@ -95,6 +97,8 @@ class _StartupPermissionGateState extends State<StartupPermissionGate> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || widget.ready.isCompleted) return;
       try {
+        await widget.welcomeReady;
+        if (!mounted) return;
         if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
           await widget.permissions.run(_explain);
         }
@@ -153,41 +157,49 @@ class _StartupPermissionGateState extends State<StartupPermissionGate> {
         widget.child,
         if (notice != null) ...[
           const ModalBarrier(dismissible: false, color: Colors.black54),
-          AlertDialog(
-            scrollable: true,
-            icon: const Center(child: FarmMateBrandTile()),
-            title: Text(
-              l10n.t(switch (notice) {
-                PermissionNotice.location => 'onboardingLocationTitle',
-                PermissionNotice.notifications => 'notifications',
-                _ => 'onboardingLocationUnavailable',
-              }),
-            ),
-            content: Text(
-              l10n.t(switch (notice) {
-                PermissionNotice.location => 'startupLocation',
-                PermissionNotice.locationSettings =>
-                  'onboardingLocationDeniedForever',
-                PermissionNotice.services => 'onboardingLocationServiceOff',
-                PermissionNotice.notifications => 'startupNotificationsOff',
-              }),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => _answer(false),
-                child: Text(l10n.t('startupSkip')),
+          PopScope(
+            canPop: true,
+            onPopInvokedWithResult: (didPop, _) {
+              // Android back dismisses the dialog; also resolve the pending
+              // choice so the ModalBarrier cannot linger over the app.
+              if (didPop) _answer(false);
+            },
+            child: AlertDialog(
+              scrollable: true,
+              icon: const Center(child: FarmMateBrandTile()),
+              title: Text(
+                l10n.t(switch (notice) {
+                  PermissionNotice.location => 'onboardingLocationTitle',
+                  PermissionNotice.notifications => 'notifications',
+                  _ => 'onboardingLocationUnavailable',
+                }),
               ),
-              FilledButton(
-                onPressed: () => _answer(true),
-                child: Text(
-                  l10n.t(
-                    notice == PermissionNotice.location
-                        ? 'onboardingContinue'
-                        : 'onboardingOpenSettings',
+              content: Text(
+                l10n.t(switch (notice) {
+                  PermissionNotice.location => 'startupLocation',
+                  PermissionNotice.locationSettings =>
+                    'onboardingLocationDeniedForever',
+                  PermissionNotice.services => 'onboardingLocationServiceOff',
+                  PermissionNotice.notifications => 'startupNotificationsOff',
+                }),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => _answer(false),
+                  child: Text(l10n.t('startupSkip')),
+                ),
+                FilledButton(
+                  onPressed: () => _answer(true),
+                  child: Text(
+                    l10n.t(
+                      notice == PermissionNotice.location
+                          ? 'onboardingContinue'
+                          : 'onboardingOpenSettings',
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ],

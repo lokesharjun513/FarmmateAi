@@ -8,6 +8,8 @@ mode, admin authorization, and migration correctness.
 import asyncio
 import pytest
 from datetime import date, timedelta
+from types import SimpleNamespace
+import unicodedata
 from uuid import uuid4
 
 from app.modules.hybrid_intelligence.intent_classifier import (
@@ -147,6 +149,36 @@ def test_unsupported_response():
     assert response.intent == "unsupported"
     assert response.confidence == "high"
     assert len(response.text) > 0
+
+
+@pytest.mark.parametrize(
+    ("language", "script", "farm", "tasks", "age", "unavailable"),
+    [
+        ("English", "LATIN", "farm summary", "Today's tasks", "12 days old", "verified information"),
+        ("Telugu", "TELUGU", "పొలం", "నేటి పనులు", "12 రోజులు", "ధృవీకరించిన సమాచారం"),
+        ("Hindi", "DEVANAGARI", "सारांश", "आज के कार्य", "12 दिन", "सत्यापित जानकारी"),
+    ],
+)
+def test_localized_answers_have_consistent_templates(language, script, farm, tasks, age, unavailable):
+    assembler = ResponseAssembler(language)
+    ctx = SimpleNamespace(
+        farm_name="QA Farm", location=None, soil_type=None, land_area=2, land_unit="Acres",
+        water_source=None, irrigation_method=None, crop_name="Rice", crop_age_days=12,
+        today=date(2026, 6, 13), sowing_date=date(2026, 6, 1),
+        today_activities=[], pending_tasks=[], completed_tasks_today=0,
+        temperature=None, weather_condition=None,
+    )
+    greeting = assembler.greeting()
+    assert any(script in unicodedata.name(character, "") for character in greeting.text)
+    answers = [
+        greeting.text, assembler.farm_summary(ctx).text,
+        assembler.crop_age(ctx).text, assembler.task_information(ctx).text,
+    ]
+    assert farm in answers[1] and age in answers[2] and tasks in answers[3]
+    assert unavailable in assembler.knowledge_response([], "uncovered question").text
+    assert assembler.weather_information(ctx).confidence == "insufficient"
+    assert all(unicodedata.name(character, "").startswith((script, "LATIN"))
+               for answer in answers for character in answer if character.isalpha())
 
 
 # ========================================================

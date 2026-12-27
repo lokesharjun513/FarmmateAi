@@ -14,6 +14,7 @@ from app.modules.hybrid_intelligence.knowledge_retriever import (
     KnowledgeRetriever,
     KnowledgeResult,
 )
+from app.modules.knowledge_base.seed_content import ARTICLES
 
 
 # ---------------------------------------------------------------------------
@@ -267,3 +268,74 @@ def test_retrieval_limit_respected(db):
 
     results = retriever.search(query="rice irrigation", language="en", crop="Rice", limit=10)
     assert len(results) == 10
+
+
+@pytest.mark.parametrize(
+    ("language", "query", "fallback"),
+    [
+        ("en", "How should I irrigate paddy?", None),
+        ("te", "వరి నీటిపారుదల", "ధృవీకరించిన తెలుగు సమాచారం లేదు"),
+        ("hi", "धान सिंचाई", "सत्यापित हिंदी जानकारी उपलब्ध नहीं है"),
+    ],
+)
+def test_published_rice_irrigation_and_labeled_language_fallback(db, language, query, fallback):
+    from app.modules.hybrid_intelligence.response_assembler import ResponseAssembler
+
+    article = next(row for row in ARTICLES if row.title == "Rice: Irrigation Management")
+    _seed_article(db, article.crop, content=article.content, topic=article.topic)
+    _seed_article(db, article.crop, language="te", content=article.content,
+                  topic=article.topic, verification_status="pending")
+
+    retriever = _make_retriever(db)
+    results = retriever.search(query=query, crop="Paddy", topic="Irrigation",
+                               language=language, region="Andhra Pradesh")
+    assert [result.content for result in results] == [article.content]
+    assert retriever.search(query=query, crop="Rice", language=language, region="Telangana") == []
+    assert retriever.search(query="rice disease spots", crop="Rice", language=language) == []
+    assembler = ResponseAssembler({"en": "English", "te": "Telugu", "hi": "Hindi"}[language])
+    response = assembler.knowledge_response(results, query)
+    assert response.sources[0]["source"] == "Test Source"
+    if fallback:
+        assert response.text.startswith(fallback) or fallback in response.text.splitlines()[0]
+
+
+@pytest.mark.asyncio
+async def test_verified_local_rice_plan_is_structured_and_disallows_region_mismatch(db):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.modules.crop_planner.service import CropPlannerService
+    from app.modules.crop_season.models import CropSeasonStatus, FarmingSeason
+    from app.modules.knowledge_base.repository import KnowledgeRepository
+    from app.shared.exceptions import ValidationError
+
+    article = next(row for row in ARTICLES if row.title == "Rice: Growth Stages and Duration")
+    knowledge = KnowledgeRepository(db)
+    category = knowledge.create_category(name="Growth", slug="growth")
+    source = knowledge.create_source(name=article.source_name, organization=article.source_organization,
+                                     url=article.source_url, verification_status="verified")
+    knowledge.create_article(category_id=category.id, source_id=source.id, title=article.title,
+                             content=article.content, crop=article.crop, topic=article.topic,
+                             language=article.language, region=article.region,
+                             verification_status=article.verification_status, is_draft=False)
+    repository = Mock(db=db)
+    repository.has_plan.return_value = False
+    service = CropPlannerService(repository)
+    service.planner = Mock()
+    service._save_plan = Mock()
+    crop = SimpleNamespace(
+        id=uuid4(), crop_name="Paddy", crop_variety=None, season=FarmingSeason.RABI,
+        status=CropSeasonStatus.PLANNED, farm=SimpleNamespace(state="Andhra Pradesh"),
+    )
+    args = dict(crop_season=crop, state="Andhra Pradesh", district="Nellore",
+                village="QA Village", soil_type=None)
+    result = await service.generate_plan(**args)
+    assert result.crop_name == "Paddy"
+    assert [stage.start_day for stage in result.stages] == [1, 9, 42, 82]
+    assert all(stage.activities[0].activity_type == "OTHER" for stage in result.stages)
+    assert all(article.source_name in stage.description for stage in result.stages)
+    service.planner.generate.assert_not_called()
+    repository.commit.assert_called_once()
+    crop.farm.state = "Telangana"
+    with pytest.raises(ValidationError, match="No verified local crop plan"):
+        await service.generate_plan(**args)

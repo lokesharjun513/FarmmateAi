@@ -66,7 +66,7 @@ class _CropPlanScreenState extends State<CropPlanScreen> {
     }
   }
 
-  Future<void> _run() async {
+  Future<void> _run({bool recoverExisting = false}) async {
     if (_isRunning) {
       return;
     }
@@ -82,11 +82,13 @@ class _CropPlanScreenState extends State<CropPlanScreen> {
       final crop = widget.crop;
       final farm = widget.farm;
 
-      if (!provider.hasGeneratedPlan) {
-        await provider.generateCropPlan(crop: crop, farm: farm);
+      if (recoverExisting) {
+        await provider.loadCropPlan(crop.id, allowEmpty: true);
       }
-
-      await provider.loadCropPlan(crop.id);
+      if (!recoverExisting || provider.planStages.isEmpty) {
+        await provider.generateCropPlan(crop: crop, farm: farm);
+        await provider.loadCropPlan(crop.id);
+      }
 
       if (!mounted) {
         return;
@@ -122,7 +124,7 @@ class _CropPlanScreenState extends State<CropPlanScreen> {
   /// generate endpoint refuses duplicates), loading the existing plan recovers
   /// from the partial success.
   Future<void> _regenerate() async {
-    await _run();
+    await _run(recoverExisting: true);
   }
 
   CropCreationOutcome get _outcome {
@@ -213,6 +215,7 @@ class _CropPlanScreenState extends State<CropPlanScreen> {
   Widget _buildHeader() {
     final l10n = context.l10n;
     final cropName = widget.crop.cropName;
+    final planError = widget.provider.planErrorMessage;
 
     final (title, subtitle) = switch (_state) {
       _PlanRunState.running => (
@@ -254,6 +257,10 @@ class _CropPlanScreenState extends State<CropPlanScreen> {
             height: 1.5,
           ),
         ),
+        if (_state == _PlanRunState.failed && planError != null) ...[
+          const SizedBox(height: 8),
+          Text(planError, style: TextStyle(color: colors.textSecondary)),
+        ],
       ],
     );
   }

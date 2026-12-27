@@ -5,9 +5,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/app/localization/app_localizations.dart';
 import 'package:mobile/app/theme/farmmate_theme.dart';
+import 'package:mobile/core/connectivity/connection_experience_controller.dart';
 import 'package:mobile/core/connectivity/connectivity_controller.dart';
 import 'package:mobile/core/connectivity/connectivity_gate.dart';
 import 'package:mobile/core/connectivity/connectivity_probe.dart';
+import 'package:mobile/core/connectivity/startup_orchestrator.dart';
 import 'package:mobile/core/connectivity/network_settings.dart';
 import 'package:mobile/features/auth/providers/auth_provider.dart';
 import 'package:mobile/features/onboarding/data/onboarding_repository.dart';
@@ -149,16 +151,31 @@ class _StatefulContentState extends State<_StatefulContent> {
 
 Widget _app({
   required ConnectivityController connectivity,
+  required ConnectionExperienceController experience,
   required AuthProvider auth,
   required Widget child,
   VoidCallback? onReconnected,
   NetworkSettingsLauncher? launcher,
 }) {
+  final orchestrator = StartupOrchestrator(
+    connectivity: connectivity,
+    experience: experience,
+    permissionsReady: Future.value(),
+    delay: (_) async {},
+    reducedMotion: true,
+  )..start();
+  addTearDown(orchestrator.dispose);
   return MultiProvider(
     providers: [
       ChangeNotifierProvider<ConnectivityController>.value(value: connectivity),
+      ChangeNotifierProvider<ConnectionExperienceController>.value(
+        value: experience,
+      ),
+      ChangeNotifierProvider<StartupOrchestrator>.value(value: orchestrator),
       ChangeNotifierProvider<AuthProvider>.value(value: auth),
     ],
+    // Reduced motion keeps the Lottie and pulse controllers idle so these
+    // gate-regression widget tests can settle deterministically.
     child: MaterialApp(
       theme: FarmMateTheme.light,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -168,13 +185,30 @@ Widget _app({
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: ConnectivityGate(
-        onReconnected: onReconnected,
-        networkSettings: launcher ?? _FakeLauncher(false),
-        child: child,
+      builder: (context, childWidget) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: ConnectivityGate(
+          orchestrator: orchestrator,
+          onReconnected: onReconnected,
+          networkSettings: launcher ?? _FakeLauncher(false),
+          child: childWidget ?? const SizedBox.shrink(),
+        ),
       ),
+      home: child,
     ),
   );
+}
+
+ConnectionExperienceController _experience(
+  ConnectivityController controller, {
+  Future<void> Function(Duration)? delay,
+}) {
+  final experience = ConnectionExperienceController(
+    connectivity: controller,
+    delay: delay ?? _neverRetry,
+  )..start();
+  addTearDown(experience.dispose);
+  return experience;
 }
 
 void _usePhone(WidgetTester tester, [Size size = const Size(390, 844)]) {
@@ -197,16 +231,23 @@ void main() {
       ..handler = () async => ConnectivityState.noNetwork;
     final controller = ConnectivityController(probe: probe, delay: _neverRetry);
     addTearDown(controller.dispose);
+    final experience = _experience(controller);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
 
     await controller.checkNow();
+    await experience.retryNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text("You're not connected"), findsOneWidget);
+    expect(find.text('A Farmer Is Never Alone.'), findsOneWidget);
     expect(find.byKey(const Key('connection_required_screen')), findsOneWidget);
   });
 
@@ -219,12 +260,18 @@ void main() {
       delay: (_) async {},
     );
     addTearDown(controller.dispose);
+    final experience = _experience(controller);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
 
     await controller.checkNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -240,17 +287,29 @@ void main() {
       ..handler = () async => ConnectivityState.serviceUnreachable;
     final controller = ConnectivityController(probe: probe, delay: _neverRetry);
     addTearDown(controller.dispose);
+    final experience = _experience(controller);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
 
     await controller.checkNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('FarmMate AI is temporarily unavailable'), findsOneWidget);
-    expect(find.text("You're not connected"), findsNothing);
+    expect(find.text('A Farmer Is Never Alone.'), findsOneWidget);
+    expect(
+      find.text(
+        "You're offline right now. We'll reconnect when your internet returns.",
+      ),
+      findsNothing,
+    );
+    expect(find.byKey(const Key('connection_network_settings')), findsNothing);
   });
 
   testWidgets('backend unavailable maps to the service screen', (tester) async {
@@ -259,16 +318,22 @@ void main() {
       ..handler = () async => ConnectivityState.backendUnavailable;
     final controller = ConnectivityController(probe: probe, delay: _neverRetry);
     addTearDown(controller.dispose);
+    final experience = _experience(controller);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
 
     await controller.checkNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('FarmMate AI is temporarily unavailable'), findsOneWidget);
+    expect(find.text('A Farmer Is Never Alone.'), findsOneWidget);
   });
 
   testWidgets('manual Try Again restores the app when the probe succeeds', (
@@ -279,12 +344,23 @@ void main() {
       ..handler = () async => ConnectivityState.noNetwork;
     final controller = ConnectivityController(probe: probe, delay: _neverRetry);
     addTearDown(controller.dispose);
+    final experience = ConnectionExperienceController(
+      connectivity: controller,
+      delay: _neverRetry,
+      waitingBudget: Duration.zero,
+    )..start();
+    addTearDown(experience.dispose);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
 
     await controller.checkNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -302,6 +378,7 @@ void main() {
     final delay = _ManualDelay();
     final controller = ConnectivityController(probe: probe, delay: delay.call);
     addTearDown(controller.dispose);
+    final experience = _experience(controller, delay: delay.call);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
     var reconnected = 0;
@@ -310,6 +387,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         connectivity: controller,
+        experience: experience,
         auth: auth,
         onReconnected: () => reconnected++,
         child: const Text('app'),
@@ -337,6 +415,7 @@ void main() {
     final delay = _ManualDelay();
     final controller = ConnectivityController(probe: probe, delay: delay.call);
     addTearDown(controller.dispose);
+    final experience = _experience(controller, delay: delay.call);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
     var reconnected = 0;
@@ -345,6 +424,7 @@ void main() {
     await tester.pumpWidget(
       _app(
         connectivity: controller,
+        experience: experience,
         auth: auth,
         onReconnected: () => reconnected++,
         child: const Text('app'),
@@ -371,6 +451,7 @@ void main() {
         delay: delay.call,
       );
       addTearDown(controller.dispose);
+      final experience = _experience(controller, delay: delay.call);
       final auth = _TestAuthProvider(initialStatus: AuthStatus.authenticated);
       addTearDown(auth.dispose);
 
@@ -378,6 +459,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           connectivity: controller,
+          experience: experience,
           auth: auth,
           child: const _StatefulContent(),
         ),
@@ -400,10 +482,10 @@ void main() {
           .pixels;
 
       probe.handler = () async => ConnectivityState.noNetwork;
-      await controller.checkNow();
+      await experience.retryNow();
       await tester.pumpAndSettle();
 
-      expect(find.text("You're not connected"), findsOneWidget);
+      expect(find.text('A Farmer Is Never Alone.'), findsOneWidget);
 
       // The underlying UI stays mounted but is inert: no new actions run
       // while the connection experience is shown.
@@ -447,14 +529,17 @@ void main() {
     final delay = _ManualDelay();
     final controller = ConnectivityController(probe: probe, delay: delay.call);
     addTearDown(controller.dispose);
+    final experience = _experience(controller, delay: delay.call);
     final auth = _TestAuthProvider();
     addTearDown(auth.dispose);
     final launcher = _FakeLauncher(true);
 
     await controller.checkNow();
+    await experience.retryNow();
     await tester.pumpWidget(
       _app(
         connectivity: controller,
+        experience: experience,
         auth: auth,
         launcher: launcher,
         child: const Text('app'),
@@ -487,18 +572,22 @@ void main() {
       delay: (_) async {},
     );
     addTearDown(controller.dispose);
+    final experience = _experience(controller);
     final auth = _TestAuthProvider(transient: true);
     addTearDown(auth.dispose);
 
     await controller.checkNow();
     await tester.pumpWidget(
-      _app(connectivity: controller, auth: auth, child: const Text('app')),
+      _app(
+        connectivity: controller,
+        experience: experience,
+        auth: auth,
+        child: const Text('app'),
+      ),
     );
     await tester.pumpAndSettle();
 
-    // Backend is reachable but the restore was transient: service screen,
-    // and the stored session is still the one being retried.
-    expect(find.text('FarmMate AI is temporarily unavailable'), findsOneWidget);
+    expect(find.text('A Farmer Is Never Alone.'), findsOneWidget);
     expect(find.byKey(const Key('connection_required_screen')), findsOneWidget);
 
     auth.setStatus(AuthStatus.initial);
@@ -507,4 +596,85 @@ void main() {
 
     expect(auth.restoreCalls, 1);
   });
+
+  testWidgets(
+    'startup final success scene navigates with stable connectivity',
+    (tester) async {
+      _usePhone(tester);
+      final probe = _FakeProbe()
+        ..handler = () async => ConnectivityState.serviceUnreachable;
+      final controller = ConnectivityController(
+        probe: probe,
+        autoRetry: false,
+        delay: (_) async {},
+      );
+      addTearDown(controller.dispose);
+      final experience = ConnectionExperienceController(
+        connectivity: controller,
+        delay: (_) => Completer<void>().future,
+      )..start();
+      addTearDown(experience.dispose);
+      final auth = _TestAuthProvider();
+      addTearDown(auth.dispose);
+      final permissions = Completer<void>();
+      final orchestrator = StartupOrchestrator(
+        connectivity: controller,
+        experience: experience,
+        permissionsReady: permissions.future,
+        delay: (_) async {},
+      )..start();
+      addTearDown(orchestrator.dispose);
+
+      await controller.checkNow();
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<ConnectivityController>.value(
+              value: controller,
+            ),
+            ChangeNotifierProvider<ConnectionExperienceController>.value(
+              value: experience,
+            ),
+            ChangeNotifierProvider<StartupOrchestrator>.value(
+              value: orchestrator,
+            ),
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ],
+          child: MaterialApp(
+            theme: FarmMateTheme.light,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: ConnectivityGate(
+              orchestrator: orchestrator,
+              networkSettings: _FakeLauncher(false),
+              child: const Text('app'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('connection_required_screen')), findsNothing);
+      permissions.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.byKey(const Key('connection_required_screen')),
+        findsOneWidget,
+      );
+
+      probe.handler = () async => ConnectivityState.ready;
+      await controller.checkNow();
+      await tester.pumpAndSettle();
+
+      expect(orchestrator.shouldNavigate, isTrue);
+      expect(find.text('app'), findsOneWidget);
+      expect(find.byKey(const Key('connection_required_screen')), findsNothing);
+    },
+  );
 }

@@ -19,6 +19,7 @@ from app.modules.farm.models import Farm
 from app.modules.farm.repository import FarmRepository
 from app.modules.farmer.models import Farmer
 from app.modules.weather.service import WeatherService
+from app.shared.exceptions import WeatherServiceError
 
 
 @dataclass
@@ -52,6 +53,9 @@ class FarmContext:
     today_activities: list[str] = field(default_factory=list)
     pending_tasks: list[str] = field(default_factory=list)
     completed_tasks_today: int = 0
+    region: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 class FarmResolver:
@@ -111,27 +115,6 @@ class FarmResolver:
                 crop = self.crop_repository.get_active_by_farm(farm.id)
             except Exception:
                 crop = None
-
-        # Weather
-        weather_condition = None
-        temperature = None
-        humidity = None
-        rain_probability = None
-        if farm is not None and farm.latitude is not None and farm.longitude is not None:
-            try:
-                weather = self.weather_service.get_current_weather(
-                    latitude=farm.latitude,
-                    longitude=farm.longitude,
-                    location=farm.district or "Unknown",
-                )
-                if weather is not None:
-                    weather_condition = weather.weather_condition
-                    temperature = weather.temperature
-                    humidity = weather.humidity or 0
-                    rain_probability = weather.rain_probability or 0
-            except Exception:
-                # Weather unavailable - continue without it
-                pass
 
         # Crop info
         crop_name = None
@@ -196,15 +179,35 @@ class FarmResolver:
             expected_harvest_date=expected_harvest_date,
             crop_age_days=crop_age_days,
             today=today,
-            weather_condition=weather_condition,
-            temperature=temperature,
-            humidity=humidity,
-            rain_probability=rain_probability,
+            weather_condition=None,
+            temperature=None,
+            humidity=None,
+            rain_probability=None,
+            region=farm.state,
+            latitude=farm.latitude,
+            longitude=farm.longitude,
             has_active_crop=has_active_crop,
             today_activities=today_activities,
             pending_tasks=pending_tasks,
             completed_tasks_today=completed_tasks_today,
         )
+
+    async def load_weather(self, context: FarmContext) -> None:
+        if context.latitude is None or context.longitude is None:
+            return
+        try:
+            response = await self.weather_service.get_current_weather(
+                latitude=context.latitude, longitude=context.longitude,
+                location=context.region or "Farm",
+            )
+        except WeatherServiceError:
+            return
+        weather = response.data
+        if weather is not None:
+            context.weather_condition = weather.weather_condition
+            context.temperature = weather.temperature
+            context.humidity = weather.humidity
+            context.rain_probability = weather.rain_probability
 
     @staticmethod
     def _primary_farm(farms: list[Farm]) -> Farm | None:

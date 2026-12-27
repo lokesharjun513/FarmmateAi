@@ -5,6 +5,20 @@
 /// present a local save as a confirmed server result.
 const Map<String, Map<String, String>> connectivityStrings = {
   'en': {
+    // Animated connection experience (emotional headline stays constant)
+    'connHeadline': 'A Farmer Is Never Alone.',
+    'connBody': "Every seed. Every season. We're with you.",
+    'connOfflineStatus':
+        "You're offline right now. We'll reconnect when your internet returns.",
+    'connReadyStatus': 'Connected to FarmMate AI.',
+    'connStatus0': 'Connecting to FarmMate...',
+    'connStatus1': 'Preparing your farm assistant...',
+    'connStatus2': 'Getting everything ready for you...',
+    'connStatus3': 'Thank you for your patience...',
+    'connStatus4': "Still connecting. We're here with you.",
+    'connStatusExtended':
+        'FarmMate is taking longer than expected. Please try again.',
+
     // Connection required (no network)
     'connNotConnectedTitle': "You're not connected",
     'connNotConnectedBody':
@@ -18,9 +32,10 @@ const Map<String, Map<String, String>> connectivityStrings = {
     'connRetryIn': 'Retrying in {count}s',
 
     // Backend / service unavailable
-    'connServiceUnavailableTitle': 'FarmMate AI is temporarily unavailable',
+    'connServiceUnavailableTitle':
+        'FarmMate AI is taking longer than expected',
     'connServiceUnavailableBody':
-        'Your internet connection works, but the FarmMate service cannot be reached right now. Please try again in a moment.',
+        'Your internet works, but the FarmMate service is not responding yet. You can try again when you are ready.',
     'connServiceWaking':
         'The service may take a moment to start. It is retried automatically.',
 
@@ -86,6 +101,20 @@ const Map<String, Map<String, String>> connectivityStrings = {
         'Reminders on this device are local notifications, not confirmed push messages.',
   },
   'te': {
+    // Animated connection experience (emotional headline stays constant)
+    'connHeadline': 'రైతు ఎప్పుడూ ఒంటరి కాదు.',
+    'connBody': 'ప్రతి విత్తనంలో, ప్రతి పంట కాలంలో మీకు తోడుగా ఉంటాం.',
+    'connOfflineStatus':
+        'మీ ఇంటర్నెట్ ఇప్పుడు అందుబాటులో లేదు. ఇంటర్నెట్ తిరిగి వచ్చినప్పుడు మేము స్వయంచాలకంగా కనెక్ట్ అవుతాం.',
+    'connReadyStatus': 'FarmMate AIకి కనెక్ట్ అయ్యారు.',
+    'connStatus0': 'FarmMateకి కనెక్ట్ అవుతోంది...',
+    'connStatus1': 'మీ పొలం సహాయకుడిని సిద్ధం చేస్తోంది...',
+    'connStatus2': 'మీ కోసం అన్నీ సిద్ధం చేస్తోంది...',
+    'connStatus3': 'మీ ఓర్పుకు ధన్యవాదాలు...',
+    'connStatus4': 'ఇంకా కనెక్ట్ అవుతోంది. మేము మీతో ఉన్నాం.',
+    'connStatusExtended':
+        'FarmMateకి కనెక్ట్ కావడానికి ఎక్కువ సమయం పడుతోంది. దయచేసి మళ్లీ ప్రయత్నించండి.',
+
     // Connection required (no network)
     'connNotConnectedTitle': 'మీరు కనెక్ట్ అయి లేరు',
     'connNotConnectedBody':
@@ -100,9 +129,10 @@ const Map<String, Map<String, String>> connectivityStrings = {
     'connRetryIn': '{count}సె తర్వాత మళ్లీ ప్రయత్నిస్తుంది',
 
     // Backend / service unavailable
-    'connServiceUnavailableTitle': 'FarmMate AI తాత్కాలికంగా అందుబాటులో లేదు',
+    'connServiceUnavailableTitle':
+        'FarmMate AIకి కనెక్ట్ కావడానికి ఎక్కువ సమయం పడుతోంది',
     'connServiceUnavailableBody':
-        'మీ ఇంటర్నెట్ కనెక్షన్ పనిచేస్తోంది, కానీ FarmMate సేవ ఇప్పుడు చేరుకోలేకపోతున్నాము. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.',
+        'మీ ఇంటర్నెట్ పనిచేస్తోంది, కానీ FarmMate సేవ ఇంకా స్పందించడం లేదు. సిద్ధంగా ఉన్నప్పుడు మళ్లీ ప్రయత్నించండి.',
     'connServiceWaking':
         'సేవ ప్రారంభం కావడానికి కొంత సమయం పట్టవచ్చు. స్వయంచాలకంగా మళ్లీ ప్రయత్నిస్తుంది.',
 
@@ -170,6 +200,20 @@ const Map<String, Map<String, String>> connectivityStrings = {
         'ఈ పరికరంలోని రిమైండర్లు స్థానిక నోటిఫికేషన్లు, నిర్ధారిత పుష్ సందేశాలు కావు.',
   },
   'hi': {
+    // Animated connection experience (emotional headline stays constant)
+    'connHeadline': 'किसान कभी अकेला नहीं होता।',
+    'connBody': 'हर बीज, हर मौसम में हम आपके साथ हैं।',
+    'connOfflineStatus':
+        'आपका इंटरनेट अभी उपलब्ध नहीं है। इंटरनेट लौटने पर हम अपने आप फिर कनेक्ट हो जाएँगे।',
+    'connReadyStatus': 'FarmMate AI से कनेक्ट हो गया।',
+    'connStatus0': 'FarmMate से कनेक्ट हो रहा है...',
+    'connStatus1': 'आपका खेत सहायक तैयार हो रहा है...',
+    'connStatus2': 'आपके लिए सब कुछ तैयार किया जा रहा है...',
+    'connStatus3': 'आपके धैर्य के लिए धन्यवाद...',
+    'connStatus4': 'अभी भी कनेक्ट हो रहा है। हम आपके साथ हैं।',
+    'connStatusExtended':
+        'FarmMate को कनेक्ट होने में अपेक्षित से अधिक समय लग रहा है। कृपया फिर प्रयास करें।',
+
     // Connection required (no network)
     'connNotConnectedTitle': 'आप कनेक्ट नहीं हैं',
     'connNotConnectedBody':
@@ -184,9 +228,9 @@ const Map<String, Map<String, String>> connectivityStrings = {
     'connRetryIn': '{count}सेकंड में फिर प्रयास',
 
     // Backend / service unavailable
-    'connServiceUnavailableTitle': 'FarmMate AI अभी उपलब्ध नहीं है',
+    'connServiceUnavailableTitle': 'FarmMate AI को कनेक्ट होने में अधिक समय लग रहा है',
     'connServiceUnavailableBody':
-        'आपका इंटरनेट कनेक्शन काम कर रहा है, लेकिन FarmMate सेवा अभी पहुँच से बाहर है। कृपया थोड़ी देर में फिर प्रयास करें।',
+        'आपका इंटरनेट चल रहा है, लेकिन FarmMate सेवा अभी उत्तर नहीं दे रही है। जब आप तैयार हों, फिर प्रयास करें।',
     'connServiceWaking':
         'सेवा शुरू होने में थोड़ा समय लग सकता है। यह अपने आप फिर प्रयास करता है।',
 

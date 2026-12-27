@@ -141,6 +141,13 @@ class WeatherService:
         # data was actually retrieved.
         fetched_at = datetime.now(timezone.utc)
 
+        # Check provider availability first. Without weather there is no
+        # reason to send the coordinates to the reverse geocoder.
+        weather_data = await self.weather_provider.get_current_weather(
+            latitude=latitude,
+            longitude=longitude,
+        )
+
         # ------------------------------------------------------
         # 1. Resolve actual location
         # ------------------------------------------------------
@@ -160,15 +167,6 @@ class WeatherService:
                 latitude=latitude,
                 longitude=longitude,
             )
-
-        # ------------------------------------------------------
-        # 2. Get weather
-        # ------------------------------------------------------
-
-        weather_data = await self.weather_provider.get_current_weather(
-            latitude=latitude,
-            longitude=longitude,
-        )
 
         current = weather_data.get("current", {})
         condition = current.get("condition") or {}

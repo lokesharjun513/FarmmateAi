@@ -22,18 +22,7 @@ class AuthScaffold extends StatelessWidget {
     final colors = context.colors;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: colors.isDark
-            ? Brightness.light
-            : Brightness.dark,
-        statusBarBrightness: colors.isDark ? Brightness.dark : Brightness.light,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarContrastEnforced: false,
-        systemNavigationBarIconBrightness: colors.isDark
-            ? Brightness.light
-            : Brightness.dark,
-      ),
+      value: FarmMateTheme.systemBars(Theme.of(context).brightness),
       child: Scaffold(
         backgroundColor: colors.systemBackground,
         body: Stack(

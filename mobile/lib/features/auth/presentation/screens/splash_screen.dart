@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -15,7 +13,9 @@ import '../widgets/auth_widgets.dart';
 /// splash already displays the launcher icon; this screen continues that
 /// mark with one restrained entrance and leaves as soon as auth is ready.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({super.key, this.onEntranceComplete});
+
+  final VoidCallback? onEntranceComplete;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -41,11 +41,12 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
     _entrance.addStatusListener((status) {
-      if (status == AnimationStatus.completed) setState(() {});
+      if (status != AnimationStatus.completed) return;
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onEntranceComplete?.call();
+      });
     });
-    unawaited(
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky),
-    );
   }
 
   @override
@@ -61,7 +62,6 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _entrance.dispose();
-    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     super.dispose();
   }
 
@@ -93,110 +93,126 @@ class _SplashScreenState extends State<SplashScreen>
     }
     final colors = context.colors;
     final l10n = context.l10n;
-    final icons = colors.isDark ? Brightness.light : Brightness.dark;
+    final footer = Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FarmMateMetrics.s5,
+        vertical: 12,
+      ),
+      child: Text(
+        l10n.t('splashBrandValues'),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: colors.textTertiary.withValues(alpha: 0.9),
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 1,
+        ),
+      ),
+    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: icons,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarIconBrightness: icons,
-        systemNavigationBarContrastEnforced: false,
-      ),
+      value: FarmMateTheme.systemBars(Theme.of(context).brightness),
       child: Scaffold(
         backgroundColor: colors.systemBackground,
         body: Stack(
           children: [
             const _SplashBackground(),
             SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FarmMateMetrics.s7,
+              child: Column(
+                children: [
+                  // Balance the measured footer so it cannot shift the centre.
+                  Visibility(
+                    visible: false,
+                    maintainState: true,
+                    maintainAnimation: true,
+                    maintainSize: true,
+                    child: footer,
                   ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ScaleTransition(
-                        scale: _markScale,
-                        child: const _SplashBrand(),
-                      ),
-                      FadeTransition(
-                        opacity: _copyFade,
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: FarmMateMetrics.s7,
+                        ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const SizedBox(height: 28),
-                            Text(
-                              'FarmMate AI',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.displaySmall
-                                  ?.copyWith(
-                                    color: colors.textPrimary,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: -1,
+                            ScaleTransition(
+                              scale: _markScale,
+                              child: const _SplashBrand(),
+                            ),
+                            FadeTransition(
+                              opacity: _copyFade,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(height: 28),
+                                  Text(
+                                    'FarmMate AI',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .displaySmall
+                                        ?.copyWith(
+                                          color: colors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -1,
+                                        ),
                                   ),
-                            ),
-                            const SizedBox(height: 8),
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 280),
-                              child: Text(
-                                l10n.t('splashTagline'),
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: colors.textSecondary,
-                                      height: 1.45,
+                                  const SizedBox(height: 8),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 280,
                                     ),
-                              ),
-                            ),
-                            const SizedBox(height: 36),
-                            AnimatedSwitcher(
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : FarmMotion.standard,
-                              switchInCurve: FarmMotion.enter,
-                              switchOutCurve: FarmMotion.exit,
-                              child: Semantics(
-                                key: ValueKey(_status(auth)),
-                                liveRegion: true,
-                                child: Text(
-                                  _status(auth),
-                                  textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colors.textTertiary,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
+                                    child: Text(
+                                      l10n.t('splashTagline'),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            color: colors.textSecondary,
+                                            height: 1.45,
+                                          ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 36),
+                                  AnimatedSwitcher(
+                                    duration:
+                                        MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : FarmMotion.standard,
+                                    switchInCurve: FarmMotion.enter,
+                                    switchOutCurve: FarmMotion.exit,
+                                    child: Semantics(
+                                      key: ValueKey(_status(auth)),
+                                      liveRegion: true,
+                                      child: Text(
+                                        _status(auth),
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color: colors.textTertiary,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                            ),
                                       ),
-                                ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  footer,
+                ],
               ),
             ),
-            if (MediaQuery.sizeOf(context).height >
-                520 * MediaQuery.textScalerOf(context).scale(1))
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: MediaQuery.viewPaddingOf(context).bottom + 22,
-                child: Text(
-                  l10n.t('splashBrandValues'),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.textTertiary.withValues(alpha: 0.9),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 1,
-                  ),
-                ),
-              ),
           ],
         ),
       ),

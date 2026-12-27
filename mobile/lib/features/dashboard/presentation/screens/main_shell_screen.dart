@@ -431,42 +431,49 @@ class _MainShellContentState extends State<_MainShellContent>
         // The navigation bar itself is fully transparent except for the pill.
         extendBody: true,
         backgroundColor: context.colors.systemBackground,
-        body: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 700),
-              // Offstage keeps each visited tab's state alive (scroll
-              // positions, form input, providers) while skipping layout and
-              // paint for the four hidden tabs. IndexedStack would lay out
-              // every tab on each frame, including the 500-activity timeline.
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  for (var i = 0; i < _screens.length; i++)
-                    Offstage(
-                      offstage: i != _currentIndex,
-                      child: TickerMode(
-                        enabled: i == _currentIndex,
-                        child: _visited.contains(i)
-                            ? i == _tasksTab && _cropTaskDestination != null
-                                  ? FarmTasksScreen(
-                                      key: ValueKey(_cropTaskDestination),
-                                      farmId: _cropTaskDestination!.farmId,
-                                      farmName: '',
-                                      initialCropId:
-                                          _cropTaskDestination!.cropId,
-                                      onBack: _closeCropTasks,
-                                    )
-                                  : _screens[i]
-                            : const SizedBox.shrink(),
-                      ),
+        body:
+            // Offstage keeps each visited tab's state alive (scroll
+            // positions, form input, providers) while skipping layout and
+            // paint for the four hidden tabs. IndexedStack would lay out
+            // every tab on each frame, including the 500-activity timeline.
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                for (var i = 0; i < _screens.length; i++)
+                  Offstage(
+                    offstage: i != _currentIndex,
+                    child: TickerMode(
+                      enabled: i == _currentIndex,
+                      child: !_visited.contains(i)
+                          ? const SizedBox.shrink()
+                          : i == _homeTab || i == _askAiTab
+                          ? _screens[i]
+                          : SafeArea(
+                              bottom: false,
+                              child: Center(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 700,
+                                  ),
+                                  child:
+                                      i == _tasksTab &&
+                                          _cropTaskDestination != null
+                                      ? FarmTasksScreen(
+                                          key: ValueKey(_cropTaskDestination),
+                                          farmId: _cropTaskDestination!.farmId,
+                                          farmName: '',
+                                          initialCropId:
+                                              _cropTaskDestination!.cropId,
+                                          onBack: _closeCropTasks,
+                                        )
+                                      : _screens[i],
+                                ),
+                              ),
+                            ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ),
-        ),
         // The keyboard already occupies the bottom of the screen; keeping the
         // floating pill visible would stack it on top of the keyboard.
         bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0

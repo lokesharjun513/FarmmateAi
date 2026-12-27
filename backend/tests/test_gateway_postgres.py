@@ -102,6 +102,9 @@ async def test_migration_cycle_and_restart(tmp_path):
         with engine.begin() as c:
             for role in api_roles:
                 c.execute(text(f"create role {role}"))
+                c.execute(
+                    text(f"alter default privileges in schema public grant all on tables to {role}")
+                )
         expected = {
             "ai_providers",
             "ai_models",
@@ -109,6 +112,11 @@ async def test_migration_cycle_and_restart(tmp_path):
             "ai_combo_models",
             "ai_model_metrics",
             "ai_model_benchmarks",
+            "knowledge_sources",
+            "knowledge_categories",
+            "knowledge_articles",
+            "knowledge_translations",
+            "knowledge_review_history",
         }
         migrate("upgrade", "head")
         assert set(inspect(engine).get_table_names()) == before | expected
@@ -122,7 +130,10 @@ async def test_migration_cycle_and_restart(tmp_path):
                 )
                 for role in api_roles:
                     assert not c.scalar(
-                        text("select has_table_privilege(:role, :table, 'select')"),
+                        text(
+                            "select has_table_privilege("
+                            ":role, :table, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE')"
+                        ),
                         {"role": role, "table": table},
                     )
         migrate("downgrade", "b3c4d5e6f7a8")

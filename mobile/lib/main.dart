@@ -5,7 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show SystemChrome, SystemUiMode, SystemUiOverlayStyle;
+    show MethodChannel, SystemChrome, SystemUiMode, SystemUiOverlayStyle;
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -21,9 +21,11 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/network/api_client.dart';
 import 'core/startup_permissions.dart';
 import 'core/offline/offline_cache_store.dart';
+import 'core/connectivity/connection_experience_controller.dart';
 import 'core/connectivity/connectivity_controller.dart';
 import 'core/connectivity/connectivity_gate.dart';
 import 'core/connectivity/connectivity_probe.dart';
+import 'core/connectivity/startup_orchestrator.dart';
 
 import 'features/notifications/data/device_token_repository.dart';
 import 'features/notifications/providers/notification_provider.dart';
@@ -132,8 +134,14 @@ Future<void> main() async {
   // SHARED API CLIENT / CONNECTIVITY
   // ============================================================
 
+  // Automatic retries are owned by the connection experience controller
+  // (bounded 2/4/8/10s schedule with an overall ~120s waiting budget).
   final connectivity = ConnectivityController(
     probe: BackendConnectivityProbe(),
+    autoRetry: false,
+  );
+  final connectionExperience = ConnectionExperienceController(
+    connectivity: connectivity,
   );
   connectivity.start();
 
@@ -303,6 +311,7 @@ Future<void> main() async {
 
   final restored = () async {
     await connectivity.checkNow();
+    connectionExperience.start();
     if (!connectivity.isReady) return;
     await authProvider.checkAuthStatus();
   }();
@@ -315,11 +324,26 @@ Future<void> main() async {
   // ============================================================
 
   final permissionsReady = Completer<void>();
+  final welcomeReady = Completer<void>();
+  if (binding.platformDispatcher.defaultRouteName != '/') {
+    welcomeReady.complete();
+  }
+  final startupOrchestrator = StartupOrchestrator(
+    connectivity: connectivity,
+    experience: connectionExperience,
+    permissionsReady: permissionsReady.future,
+  )..start();
   final startup = Future.wait([
     restored,
     permissionsReady.future,
   ]).then<void>((_) {});
-  final router = createRouter(authProvider, restoration: startup);
+  final router = createRouter(
+    authProvider,
+    restoration: startup,
+    onWelcomeShown: () {
+      if (!welcomeReady.isCompleted) welcomeReady.complete();
+    },
+  );
   final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
   final notificationNavigation = NotificationNavigationController();
@@ -379,9 +403,12 @@ Future<void> main() async {
     openNotification(message);
   });
 
+  final statusBarTopDp = ValueNotifier<double?>(null);
+
   runApp(
     FarmMateApp(
       permissionsReady: permissionsReady,
+      welcomeReady: welcomeReady.future,
       authProvider: authProvider,
       onboardingProvider: onboardingProvider,
       weatherProvider: weatherProvider,
@@ -396,12 +423,26 @@ Future<void> main() async {
       themeModeProvider: themeModeProvider,
       localeProvider: localeProvider,
       connectivity: connectivity,
+      connectionExperience: connectionExperience,
+      startupOrchestrator: startupOrchestrator,
+      statusBarTopDp: statusBarTopDp,
       router: router,
       scaffoldMessengerKey: messengerKey,
     ),
   );
 
   binding.addPostFrameCallback((_) async {
+    // Some OEMs (e.g. ColorOS) add the camera cutout safe inset on top of the
+    // status-bar inset in MediaQuery.padding.top. Query the actual top edge
+    // of the safe content area so foreground content applies it once.
+    try {
+      final dp = await const MethodChannel(
+        'farmmate/insets',
+      ).invokeMethod<double>('statusBarTopDp');
+      if (dp != null && dp > 0) statusBarTopDp.value = dp;
+    } catch (error) {
+      debugPrint('Status bar inset query unavailable: ${error.runtimeType}');
+    }
     try {
       await Future.wait([pushReady, startup]);
     } catch (error) {
@@ -454,6 +495,7 @@ class FarmMateApp extends StatelessWidget {
   const FarmMateApp({
     super.key,
     required this.permissionsReady,
+    this.welcomeReady,
     required this.authProvider,
     required this.onboardingProvider,
     required this.weatherProvider,
@@ -468,11 +510,15 @@ class FarmMateApp extends StatelessWidget {
     required this.themeModeProvider,
     required this.localeProvider,
     required this.connectivity,
+    required this.connectionExperience,
+    required this.startupOrchestrator,
+    required this.statusBarTopDp,
     required this.router,
     required this.scaffoldMessengerKey,
   });
 
   final Completer<void> permissionsReady;
+  final Future<void>? welcomeReady;
   final AuthProvider authProvider;
   final OnboardingProvider onboardingProvider;
   final WeatherProvider weatherProvider;
@@ -487,6 +533,9 @@ class FarmMateApp extends StatelessWidget {
   final ThemeModeProvider themeModeProvider;
   final LocaleProvider localeProvider;
   final ConnectivityController connectivity;
+  final ConnectionExperienceController connectionExperience;
+  final StartupOrchestrator startupOrchestrator;
+  final ValueNotifier<double?> statusBarTopDp;
   final GoRouter router;
   final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey;
 
@@ -552,76 +601,95 @@ class FarmMateApp extends StatelessWidget {
         ChangeNotifierProvider<ConnectivityController>.value(
           value: connectivity,
         ),
+
+        ChangeNotifierProvider<ConnectionExperienceController>.value(
+          value: connectionExperience,
+        ),
+
+        ChangeNotifierProvider<StartupOrchestrator>.value(
+          value: startupOrchestrator,
+        ),
       ],
 
       // ==========================================================
       // APP
       // ==========================================================
-      child: Consumer2<ThemeModeProvider, LocaleProvider>(
-        builder: (context, appearance, language, _) {
-          return MaterialApp.router(
-            themeAnimationCurve: FarmMotion.enter,
-            themeAnimationDuration: FarmMotion.duration(context),
-            debugShowCheckedModeBanner: false,
-            title: 'FarmMate AI',
-            theme: FarmMateTheme.light,
-            darkTheme: FarmMateTheme.dark,
-            themeMode: appearance.mode,
-            locale: language.locale,
-            supportedLocales: AppLocalizations.supportedLocales,
-            localizationsDelegates: const [
-              AppLocalizations.delegate,
-              GlobalMaterialLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-              GlobalCupertinoLocalizations.delegate,
-            ],
-            scaffoldMessengerKey: scaffoldMessengerKey,
-            routerConfig: router,
-            builder: (context, child) {
-              // Resolve from the app's ThemeMode, not the enclosing theme:
-              // MaterialApp's own theme is not visible in its builder yet.
-              final brightness = switch (appearance.mode) {
-                ThemeMode.system => MediaQuery.platformBrightnessOf(context),
-                ThemeMode.dark => Brightness.dark,
-                ThemeMode.light => Brightness.light,
-              };
-              final icons =
-                  brightness == Brightness.dark ? Brightness.light : Brightness.dark;
-              return AnnotatedRegion<SystemUiOverlayStyle>(
-                value: SystemUiOverlayStyle(
-                  statusBarColor: Colors.transparent,
-                  statusBarIconBrightness: icons,
-                  systemStatusBarContrastEnforced: false,
-                  systemNavigationBarColor: Colors.transparent,
-                  systemNavigationBarDividerColor: Colors.transparent,
-                  systemNavigationBarIconBrightness: icons,
-                  systemNavigationBarContrastEnforced: false,
-                ),
-                child: StartupPermissionGate(
-                  ready: permissionsReady,
-                  child: ConnectivityGate(
-                    onReconnected: () {
-                      unawaited(taskProvider.onConnectivityRestored());
-                      unawaited(notificationProvider.refreshBadge());
-                      // Existing throttle decides whether weather actually refreshes.
-                      unawaited(weatherCarouselProvider.refreshActiveIfDue());
-                      if (dashboardProvider.hasDashboard) {
-                        unawaited(dashboardProvider.refreshDashboard());
-                      }
-                      if (farmProvider.hasLoaded) {
-                        unawaited(farmProvider.refreshFarms());
-                      }
-                      if (cropProvider.hasLoaded) {
-                        unawaited(cropProvider.refreshCrops());
-                      }
-                    },
-                    child: child ?? const SizedBox.shrink(),
+      child: ValueListenableBuilder<double?>(
+        valueListenable: statusBarTopDp,
+        builder: (context, statusTop, _) => Consumer2<ThemeModeProvider, LocaleProvider>(
+          builder: (context, appearance, language, _) {
+            return MaterialApp.router(
+              themeAnimationCurve: FarmMotion.enter,
+              themeAnimationDuration: FarmMotion.duration(context),
+              debugShowCheckedModeBanner: false,
+              title: 'FarmMate AI',
+              theme: FarmMateTheme.light,
+              darkTheme: FarmMateTheme.dark,
+              themeMode: appearance.mode,
+              locale: language.locale,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: const [
+                AppLocalizations.delegate,
+                GlobalMaterialLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
+                GlobalCupertinoLocalizations.delegate,
+              ],
+              scaffoldMessengerKey: scaffoldMessengerKey,
+              routerConfig: router,
+              builder: (context, child) {
+                // Resolve from the app's ThemeMode, not the enclosing theme:
+                // MaterialApp's own theme is not visible in its builder yet.
+                final brightness = switch (appearance.mode) {
+                  ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+                  ThemeMode.dark => Brightness.dark,
+                  ThemeMode.light => Brightness.light,
+                };
+                 // Use the larger of the status bar and cutout, without adding
+                 // them together. Preserve Flutter's lateral insets in landscape.
+                var query = MediaQuery.of(context);
+                if (statusTop != null &&
+                    query.orientation == Orientation.portrait &&
+                    query.padding.top > statusTop) {
+                  query = query.copyWith(
+                    padding: query.padding.copyWith(top: statusTop),
+                    viewPadding: query.viewPadding.copyWith(top: statusTop),
+                  );
+                }
+                return MediaQuery(
+                  data: query,
+                  child: AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: FarmMateTheme.systemBars(brightness),
+                    child: StartupPermissionGate(
+                      ready: permissionsReady,
+                      welcomeReady: welcomeReady,
+                      child: ConnectivityGate(
+                        orchestrator: startupOrchestrator,
+                        onReconnected: () {
+                          unawaited(taskProvider.onConnectivityRestored());
+                          unawaited(notificationProvider.refreshBadge());
+                          // Existing throttle decides whether weather actually refreshes.
+                          unawaited(
+                            weatherCarouselProvider.refreshActiveIfDue(),
+                          );
+                          if (dashboardProvider.hasDashboard) {
+                            unawaited(dashboardProvider.refreshDashboard());
+                          }
+                          if (farmProvider.hasLoaded) {
+                            unawaited(farmProvider.refreshFarms());
+                          }
+                          if (cropProvider.hasLoaded) {
+                            unawaited(cropProvider.refreshCrops());
+                          }
+                        },
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
                   ),
-                ),
-              );
-            },
-          );
-        },
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

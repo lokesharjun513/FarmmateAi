@@ -5,6 +5,8 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 enum VoicePhase { preparing, listening, finishing, ready, error, closed }
 
+const offlineSpeechOnly = bool.fromEnvironment('OFFLINE_SPEECH_ONLY');
+
 String? recognitionLocale(
   String language,
   Iterable<String> locales, {
@@ -106,7 +108,7 @@ class Dictation extends ChangeNotifier {
       final locale = recognitionLocale(
         language,
         locales.map((item) => item.localeId),
-        tryOnline: android,
+        tryOnline: android && !offlineSpeechOnly,
       );
       if (locale == null) {
         _finish('Install $language speech recognition on this device.');
@@ -119,7 +121,9 @@ class Dictation extends ChangeNotifier {
         settings = message.contains('permission');
         _finish(switch (message) {
           'error_language_not_supported' || 'error_language_unavailable' =>
-            'Install $language speech recognition or enable online recognition.',
+            offlineSpeechOnly
+                ? 'Install $language offline speech recognition.'
+                : 'Install $language speech recognition or enable online recognition.',
           'error_no_match' ||
           'error_speech_timeout' => 'No speech detected. Please try again.',
           'error_network' ||
@@ -155,6 +159,7 @@ class Dictation extends ChangeNotifier {
         listenOptions: SpeechListenOptions(
           localeId: locale,
           partialResults: true,
+          onDevice: offlineSpeechOnly,
           listenMode: ListenMode.dictation,
           pauseFor: const Duration(seconds: 6),
         ),

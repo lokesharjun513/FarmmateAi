@@ -17,7 +17,6 @@ from app.modules.hybrid_intelligence.farm_resolver import FarmResolver, FarmCont
 from app.modules.hybrid_intelligence.intent_classifier import (
     Intent,
     classify_intent,
-    needs_clarification,
 )
 from app.modules.hybrid_intelligence.knowledge_retriever import (
     KnowledgeRetriever,
@@ -96,7 +95,7 @@ class HybridOrchestrator:
         intent = classify_intent(question, resolved_language)
 
         # If ambiguous or unsupported, ask for clarification
-        if needs_clarification(intent, question):
+        if intent == "unsupported":
             return HybridResult(
                 response=self.response_assembler.unsupported(),
                 source="clarification",
@@ -127,6 +126,8 @@ class HybridOrchestrator:
             )
 
         # Step 4-6: Execute local logic based on intent
+        if intent == "weather_information":
+            await self.farm_resolver.load_weather(ctx)
         local_response = self._execute_intent(intent, ctx, question)
 
         # Step 7: Consider external AI only when explicitly permitted
@@ -196,29 +197,20 @@ class HybridOrchestrator:
     ) -> LocalResponse:
         """Retrieve knowledge and assemble a response for knowledge-based intents."""
 
-        # Build search query from question + crop context
-        query_parts = [question]
-        if ctx.crop_name:
-            query_parts.append(ctx.crop_name)
-        if ctx.season:
-            query_parts.append(ctx.season)
-        query = " ".join(query_parts)
-
-        # Determine topic filter from intent
         topic_map = {
             "irrigation_guidance": "Irrigation",
             "nutrient_information": "Nutrient deficiencies",
-            "disease_information": "Disease symptoms",
-            "pest_information": "Pest identification",
+            "disease_information": "Common Diseases",
+            "pest_information": "Common Pests",
         }
         topic = topic_map.get(intent)
 
         results = self.knowledge_retriever.search(
-            query=query,
+            query=question,
             language=self._map_language(ctx.farmer_id if hasattr(ctx, 'farmer_id') else None),
             crop=ctx.crop_name,
             topic=topic,
-            region=ctx.location,
+            region=ctx.region,
             limit=5,
         )
 

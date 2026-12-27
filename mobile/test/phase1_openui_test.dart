@@ -101,7 +101,48 @@ Future<void> _pumpWeather(
   await tester.pumpAndSettle();
 }
 
+class _RestoringAuth extends FakeOnboardingAuthProvider {
+  @override
+  bool get isLoading => true;
+}
+
 void main() {
+  testWidgets('welcome content is centered independently of the footer', (
+    tester,
+  ) async {
+    final auth = _RestoringAuth();
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: auth,
+        child: MaterialApp(
+          theme: FarmMateTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              padding: const EdgeInsets.only(top: 50, bottom: 24),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: const SplashScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final viewport = tester.getRect(find.byType(Scaffold));
+    final group = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(Column),
+          )
+          .first,
+    );
+    expect(group.center.dx, closeTo(viewport.center.dx, .5));
+    expect(group.center.dy, closeTo(viewport.center.dy + (50 - 24) / 2, .5));
+  });
+
   for (final complete in [false, true]) {
     testWidgets(
       'settled splash routes once with reduced motion, profile=$complete',
@@ -179,9 +220,12 @@ void main() {
     await _pumpWeather(tester);
     tester.view.physicalSize = const Size(2100, 3000);
     await tester.pumpAndSettle();
-    Offset cardCenter(String label) => tester.getCenter(find.ancestor(
-      of: find.text(label), matching: find.byType(WeatherGlassCard),
-    ));
+    Offset cardCenter(String label) => tester.getCenter(
+      find.ancestor(
+        of: find.text(label),
+        matching: find.byType(WeatherGlassCard),
+      ),
+    );
     final direction = cardCenter('Wind direction');
     final rain = cardCenter('Rainfall');
     expect(rain.dx, greaterThan(direction.dx));
