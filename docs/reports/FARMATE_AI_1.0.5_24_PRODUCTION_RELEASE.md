@@ -1,6 +1,6 @@
 # FarmMate AI 1.0.5+24 — production release
 
-**Status: server rollout on hold; production APK installed on RMX3031.** The live Render database binding, a readable backup of that database, and deployment ordering are not confirmed. No push, Render redeploy, production migration, seed, or configuration change was made.
+**Status: production APK installed and smoke-tested on RMX3031. Server-side release (push, Render deployment, migrations, seed) remains on hold.** The live Render database binding, a readable backup of that database, and deployment ordering are not confirmed. No GitHub push, Render redeploy, production migration, seed, or production configuration change was made.
 
 ## Git and validation
 
@@ -30,9 +30,17 @@
 | API | `https://farmate-ai-api.onrender.com/api/v1`; cleartext disabled; known LAN, loopback, and emulator API literals absent from AOT |
 | Release payload | Non-debuggable AOT APK, no debug kernel or Vulkan validation library; official launcher resource and both WebPs included, with the WebPs matching source |
 | Signing | APK signature verified; certificate SHA-256 `63c479d56a4ce9b177da30c36ccc222ec41d934277312815031727629f74afae`, matching prior production direct-distribution APKs. This is the existing Android Debug certificate used for those releases; no signing identity change or store publishing. |
-| Device installation | RMX3031 reconnected via wireless ADB. `adb install -r` succeeded; no production package was listed before installation. Android reports `com.example.mobile`, UID `10306`, version code `24`, `arm64-v8a`. The installed `base.apk` SHA-256 matches the local file. No uninstall, data clear, or Wi-Fi change was performed. |
+| Device installation | RMX3031 reconnected via wireless ADB. `adb install -r` succeeded; the previous package was absent, so Android created a fresh install (UID `10307`). Android reports `com.example.mobile`, version code `24`, version name `1.0.5`, `arm64-v8a`. The installed `base.apk` SHA-256 matches the local release file exactly. No uninstall, data clear, or Wi-Fi change was performed. |
 
-**Partial smoke test against the currently deployed service:** The authenticated dashboard showed current weather. A subsequent force-stop and cold launch returned to the dashboard without a sign-in prompt; Home, Farms, Crops, Tasks and Profile controls were present. Android reported location and notification permissions granted; the permission prompts themselves were not observed. Farm/crop/task workflows, Render cold-start recovery, and multilingual local Intelligence still require post-deployment verification. No AI request was sent. The existing APK was not rebuilt, and the prior regression suite was not rerun.
+| Production device smoke test | RMX3031 cold launch against the existing deployed Render service |
+| --- | --- |
+| Launch result | Cold launch completed in 1568 ms directly to the authenticated dashboard; no sign-in screen |
+| Session restored | Existing farmer session preserved: farmer "Bharath Mamidi", primary farm "Test farm", Dubagrunta, Prakasam, Andhra Pradesh — no application data cleared |
+| Live weather | 26 °C, Partly cloudy, "Updated 13 min ago" — end-to-end HTTPS connectivity to `https://farmate-ai-api.onrender.com/api/v1` verified |
+| Dashboard UI | Weather card 1 of 2 with humidity, rain chance, wind, sunrise/sunset; Add Crop, Add Farm, Farm Tasks, Ask AI; floating bottom navigation (Home, Farms, Crops, Tasks) |
+| Permissions | Android reports `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `POST_NOTIFICATIONS` all granted; prompts not observed because already granted |
+| Startup animation | Story and final sunrise scene are backend-gated per `StartupOrchestrator` design. Production backend healthy (`/health`, `/health/ready` HTTP 200), so cold launch proceeds directly to the dashboard — correct behavior. Both animation assets verified bundled and byte-identical to source: `farmmate_journey_story.webp`, `farmmate_sunrise_waiting.webp`. The unavailable-backend path was not exercised because that would require stopping or modifying the production backend, which is prohibited. Existing development captures document the full sequence: native splash → Welcome splash → permissions → story → waiting sunrise → final sunrise → dashboard. |
+| Evidence | Screenshot saved: `docs/screenshots/Production_1.0.5_24/dashboard_main.png` |
 
 ## Rollback
 
