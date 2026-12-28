@@ -1,7 +1,7 @@
 # FarmMate AI Weather Details Redesign
 
 **Status:** Implemented and locally verified
-**Scope:** Weather coordinate/forecast mapping and the dedicated Weather Details screen. The Home dashboard source was not changed by this work.
+**Scope:** Weather coordinate/forecast mapping and the dedicated Weather Details screen. The only Home dashboard edits in the weather commits are the approved current-hour rain metric correction and its associated label/goldens; the Weather Details redesign adds no further dashboard changes.
 
 ## Summary
 
