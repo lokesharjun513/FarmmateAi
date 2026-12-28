@@ -340,10 +340,11 @@ class _WeatherCardSurface extends StatelessWidget {
     final weather = data.weather;
 
     WeatherCardThemeEntry palette;
+    var phase = WeatherDayPhase.unknown;
     if (weather == null) {
       palette = WeatherCardTheme.fallback;
     } else {
-      final phase = WeatherThemeResolver.dayPhase(
+      phase = WeatherThemeResolver.dayPhase(
         sunriseUtc: weather.sunrise,
         sunsetUtc: weather.sunset,
         ianaTimezone: weather.timezone,
@@ -363,6 +364,9 @@ class _WeatherCardSurface extends StatelessWidget {
         sunset: weather.sunset,
       );
     }
+    if (Theme.of(context).brightness == Brightness.dark) {
+      palette = palette.forDarkTheme();
+    }
 
     return PressScale(
       child: DecoratedBox(
@@ -380,6 +384,13 @@ class _WeatherCardSurface extends StatelessWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: WeatherAtmospherePainter(palette.condition, phase),
+                  ),
+                ),
+              ),
               Material(
                 type: MaterialType.transparency,
                 child: InkWell(

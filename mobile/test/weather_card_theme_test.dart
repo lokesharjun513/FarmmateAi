@@ -27,8 +27,16 @@ void main() {
     );
 
     expect(day.gradient, isNot(night.gradient));
-    expect(day.gradient.first, const Color(0xFFA96E32));
-    expect(night.gradient.first, const Color(0xFF101C30));
+    expect(day.gradient, const [
+      Color(0xFF8ABCE6),
+      Color(0xFFD6E8F3),
+      Color(0xFFF8E4A5),
+    ]);
+    expect(night.gradient, const [
+      Color(0xFF14253F),
+      Color(0xFF344F73),
+      Color(0xFF4C6386),
+    ]);
   });
 
   test('unknown condition or solar phase never resolves as sunny', () {
@@ -71,22 +79,26 @@ void main() {
           phase: phase,
         );
         for (final background in palette.gradient) {
+          final atmosphericBackground =
+              palette.condition == MeteoconsCondition.thunderstorms
+              ? Color.alphaBlend(const Color(0x66101827), background)
+              : background;
           final surfaces = [
-            (palette.primaryText, background, 'primary'),
-            (palette.secondaryText, background, 'secondary'),
+            (palette.primaryText, atmosphericBackground, 'primary'),
+            (palette.secondaryText, atmosphericBackground, 'secondary'),
             (
               palette.metricLabel,
-              Color.alphaBlend(palette.metricSurface, background),
+              Color.alphaBlend(palette.metricSurface, atmosphericBackground),
               'metric label',
             ),
             (
               palette.metricValue,
-              Color.alphaBlend(palette.metricSurface, background),
+              Color.alphaBlend(palette.metricSurface, atmosphericBackground),
               'metric value',
             ),
             (
               palette.badgeText,
-              Color.alphaBlend(palette.badgeSurface, background),
+              Color.alphaBlend(palette.badgeSurface, atmosphericBackground),
               'badge',
             ),
             (
@@ -95,7 +107,7 @@ void main() {
                 Colors.white.withValues(
                   alpha: palette.refresh.computeLuminance() < 0.2 ? 0.22 : 0.04,
                 ),
-                background,
+                atmosphericBackground,
               ),
               'refresh glass',
             ),
@@ -126,9 +138,9 @@ void main() {
       phase: WeatherDayPhase.day,
     );
     expect(palette.gradient, const [
-      Color(0xFFA96E32),
-      Color(0xFFD4A254),
-      Color(0xFFEAC47C),
+      Color(0xFF8ABCE6),
+      Color(0xFFD6E8F3),
+      Color(0xFFF8E4A5),
     ]);
 
     for (final background in palette.gradient) {
@@ -144,6 +156,50 @@ void main() {
       expect((lighter + 0.05) / (darker + 0.05), greaterThanOrEqualTo(4.5));
     }
   });
+
+  test(
+    'dark variants retain condition hues with readable composited surfaces',
+    () {
+      for (final condition in MeteoconsCondition.values) {
+        final light = WeatherCardTheme.resolve(
+          facts: WeatherConditionFacts(
+            condition: condition,
+            iconSlug: 'test',
+            isAnimated: false,
+          ),
+          phase: WeatherDayPhase.day,
+        );
+        final dark = light.forDarkTheme();
+        expect(dark.gradient, hasLength(light.gradient.length));
+        for (final background in dark.gradient) {
+          final metricBackground = Color.alphaBlend(
+            dark.metricSurface,
+            background,
+          );
+          final badgeBackground = Color.alphaBlend(
+            dark.badgeSurface,
+            background,
+          );
+          for (final (foreground, surface, role) in [
+            (dark.primaryText, background, 'primary'),
+            (dark.secondaryText, background, 'secondary'),
+            (dark.metricLabel, metricBackground, 'metric label'),
+            (dark.metricValue, metricBackground, 'metric value'),
+            (dark.badgeText, badgeBackground, 'badge'),
+            (dark.refresh, background, 'refresh'),
+          ]) {
+            final a = foreground.computeLuminance();
+            final b = surface.computeLuminance();
+            expect(
+              (a > b ? a : b) + 0.05,
+              greaterThanOrEqualTo(((a < b ? a : b) + 0.05) * 4.5),
+              reason: '$condition dark $role on $surface',
+            );
+          }
+        }
+      }
+    },
+  );
 
   test('sunrise and sunset palettes keep readable foreground contrast', () {
     final sunrise = DateTime.utc(2026, 12, 28, 6);
