@@ -51,4 +51,11 @@ class AppColors {
 
   static const Color aiBubbleBg = Color(0xFFE7F2E8);
   static const Color userBubbleBg = Color(0xFF0B5737);
+
+  // Premium startup animation palette (approved light agricultural theme)
+  static const Color startupBgPrimary = Color(0xFFF5F8F1);
+  static const Color startupBgSecondary = Color(0xFFE7F0E5);
+  static const Color startupTextPrimary = Color(0xFF172C23);
+  static const Color startupBrandGreen = Color(0xFF19865C);
+  static const Color startupTextSecondary = Color(0xFF68796F);
 }

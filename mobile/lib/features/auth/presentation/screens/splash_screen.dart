@@ -4,14 +4,26 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
+import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/farm_motion.dart';
 import '../../../../app/theme/farmmate_theme.dart';
 import '../../../auth/providers/auth_provider.dart';
-import '../widgets/auth_widgets.dart';
+import '../../../../core/connectivity/connection_experience_controller.dart';
+import '../../../../shared/widgets/farm_mate_brand_tile.dart';
+import '../../../../shared/widgets/farmmate_journey_painting.dart';
 
-/// Brand introduction with no artificial loading delay. The Android 12+
-/// splash already displays the launcher icon; this screen continues that
-/// mark with one restrained entrance and leaves as soon as auth is ready.
+/// Premium startup animation screen.
+///
+/// Displays the FarmMate AI logo and application name above a responsive,
+/// centered farmer journey animation. A subtle loading indicator and
+/// contextual status message appear below the animation. All system bars
+/// match the light agricultural theme. The screen fades in on entrance and
+/// navigates away as soon as authentication state settles.
+///
+/// Backend readiness is observed through [ConnectionExperienceController];
+/// while the backend is waking up, the journey animation plays and the status
+/// message updates with elapsed time. When the backend becomes ready, the
+/// screen navigates to the appropriate application screen.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.onEntranceComplete});
 
@@ -24,22 +36,12 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _entrance;
-  late final Animation<double> _markScale;
-  late final Animation<double> _copyFade;
   bool _routed = false;
 
   @override
   void initState() {
     super.initState();
     _entrance = AnimationController(vsync: this, duration: FarmMotion.standard);
-    final curve = CurvedAnimation(parent: _entrance, curve: FarmMotion.enter);
-    _markScale = Tween<double>(begin: 0.94, end: 1).animate(curve);
-    _copyFade = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(
-        parent: _entrance,
-        curve: const Interval(0.25, 1, curve: FarmMotion.enter),
-      ),
-    );
     _entrance.addStatusListener((status) {
       if (status != AnimationStatus.completed) return;
       setState(() {});
@@ -77,9 +79,40 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  String _status(AuthProvider auth) => auth.isAuthenticated
-      ? context.l10n.t('splashWelcomeBack')
-      : context.l10n.t('splashPreparing');
+  String _statusMessage(
+    BuildContext context,
+    AuthProvider auth,
+    ConnectionExperienceController? experience,
+  ) {
+    final l10n = context.l10n;
+    final state = experience?.state;
+    final elapsed = experience?.elapsed ?? Duration.zero;
+
+    switch (state) {
+      case ConnectionExperienceState.internetUnavailable:
+        return l10n.t('connOfflineStatus');
+      case ConnectionExperienceState.extendedServerFailure:
+        return l10n.t('connStatusExtended');
+      case ConnectionExperienceState.backendReady:
+        return auth.isAuthenticated
+            ? l10n.t('splashWelcomeBack')
+            : l10n.t('splashPreparing');
+      case ConnectionExperienceState.checkingConnection:
+      case ConnectionExperienceState.connectingToServer:
+      case ConnectionExperienceState.waitingForBackendReadiness:
+        break;
+      case null:
+        break;
+    }
+
+    final seconds = elapsed.inSeconds;
+    if (seconds < 5) return l10n.t('connStatus0');
+    if (seconds < 15) return l10n.t('connStatus1');
+    if (seconds < 30) return l10n.t('connStatus2');
+    if (seconds < 60) return l10n.t('connStatus3');
+    if (seconds < 120) return l10n.t('connStatus4');
+    return l10n.t('connStatusExtended');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -91,217 +124,103 @@ class _SplashScreenState extends State<SplashScreen>
         !_routed) {
       WidgetsBinding.instance.addPostFrameCallback(_navigateToNext);
     }
-    final colors = context.colors;
-    final l10n = context.l10n;
-    final footer = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: FarmMateMetrics.s5,
-        vertical: 12,
-      ),
-      child: Text(
-        l10n.t('splashBrandValues'),
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: colors.textTertiary.withValues(alpha: 0.9),
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-          letterSpacing: 1,
-        ),
-      ),
-    );
+
+    ConnectionExperienceController? experience;
+    try {
+      experience = Provider.of<ConnectionExperienceController>(
+        context,
+        listen: false,
+      );
+    } catch (_) {
+      experience = null;
+    }
+    final statusMessage = _statusMessage(context, auth, experience);
+    final isWaiting =
+        experience != null &&
+        (experience.state == ConnectionExperienceState.checkingConnection ||
+            experience.state == ConnectionExperienceState.connectingToServer ||
+            experience.state ==
+                ConnectionExperienceState.waitingForBackendReadiness);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: FarmMateTheme.systemBars(Theme.of(context).brightness),
+      value: FarmMateTheme.systemBars(Brightness.light),
       child: Scaffold(
-        backgroundColor: colors.systemBackground,
-        body: Stack(
-          children: [
-            const _SplashBackground(),
-            SafeArea(
+        backgroundColor: AppColors.startupBgPrimary,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // Balance the measured footer so it cannot shift the centre.
-                  Visibility(
-                    visible: false,
-                    maintainState: true,
-                    maintainAnimation: true,
-                    maintainSize: true,
-                    child: footer,
+                  // Brand: logo + application name.
+                  Column(
+                    children: [
+                      const FarmMateBrandTile(size: 56),
+                      const SizedBox(height: FarmMateMetrics.s2),
+                      Text(
+                        'FarmMate AI',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.startupTextPrimary,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.4,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
                   ),
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FarmMateMetrics.s7,
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ScaleTransition(
-                              scale: _markScale,
-                              child: const _SplashBrand(),
-                            ),
-                            FadeTransition(
-                              opacity: _copyFade,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(height: 28),
-                                  Text(
-                                    'FarmMate AI',
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .displaySmall
-                                        ?.copyWith(
-                                          color: colors.textPrimary,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: -1,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      maxWidth: 280,
-                                    ),
-                                    child: Text(
-                                      l10n.t('splashTagline'),
-                                      textAlign: TextAlign.center,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyLarge
-                                          ?.copyWith(
-                                            color: colors.textSecondary,
-                                            height: 1.45,
-                                          ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 36),
-                                  AnimatedSwitcher(
-                                    duration:
-                                        MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : FarmMotion.standard,
-                                    switchInCurve: FarmMotion.enter,
-                                    switchOutCurve: FarmMotion.exit,
-                                    child: Semantics(
-                                      key: ValueKey(_status(auth)),
-                                      liveRegion: true,
-                                      child: Text(
-                                        _status(auth),
-                                        textAlign: TextAlign.center,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: colors.textTertiary,
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w500,
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+
+                  const SizedBox(height: 38),
+
+                  // Responsive farmer journey animation, centred
+                  // horizontally, scaled to available space.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 420,
+                      maxHeight: 320,
+                    ),
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: FarmMateJourneyPainting(
+                        maxWidth: 420,
+                        maxHeight: 320,
                       ),
                     ),
                   ),
-                  footer,
+
+                  const SizedBox(height: FarmMateMetrics.s4),
+
+                  // Loading indicator + contextual status message.
+                  if (isWaiting) ...[
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.startupBrandGreen,
+                      ),
+                    ),
+                    const SizedBox(height: FarmMateMetrics.s2),
+                  ],
+                  Text(
+                    statusMessage,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.startupTextSecondary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4,
+                    ),
+                  ),
+
+                  const SizedBox(height: 38),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Concentric rings around the unchanged official brand tile.
-class _SplashBrand extends StatelessWidget {
-  const _SplashBrand();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Container(
-          width: 148,
-          height: 148,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: colors.primaryAction.withValues(alpha: 0.06),
           ),
         ),
-        Container(
-          width: 118,
-          height: 118,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: colors.primaryAction.withValues(alpha: 0.16),
-            ),
-          ),
-        ),
-        const AuthBrandMark(size: 88),
-      ],
-    );
-  }
-}
-
-class _SplashBackground extends StatelessWidget {
-  const _SplashBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    final primary = context.colors.primaryAction;
-    final dark = context.colors.isDark;
-    return IgnorePointer(
-      child: ExcludeSemantics(
-        child: Stack(
-          children: [
-            Positioned(
-              top: -170,
-              right: -145,
-              child: _SplashOrb(
-                size: 350,
-                color: primary.withValues(alpha: dark ? 0.12 : 0.07),
-              ),
-            ),
-            Positioned(
-              bottom: -210,
-              left: -165,
-              child: _SplashOrb(
-                size: 390,
-                color: primary.withValues(alpha: dark ? 0.10 : 0.05),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SplashOrb extends StatelessWidget {
-  const _SplashOrb({required this.size, required this.color});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
       ),
     );
   }
