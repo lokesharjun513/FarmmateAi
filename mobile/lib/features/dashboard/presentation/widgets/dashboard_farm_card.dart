@@ -363,10 +363,11 @@ class DashboardFarmCard extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: _MetricColumn(
-                              value: FarmNumbers.of(
-                                context,
-                              ).area(farm.landArea),
-                              unit: farm.landUnit,
+                              value: FarmNumbers.of(context).areaWithUnit(
+                                farm.landArea,
+                                farm.landUnit,
+                                l10n,
+                              ),
                               label: l10n.t('land'),
                             ),
                           ),
@@ -405,23 +406,21 @@ class DashboardFarmCard extends StatelessWidget {
 }
 
 class _MetricColumn extends StatelessWidget {
-  const _MetricColumn({required this.value, required this.label, this.unit});
+  const _MetricColumn({required this.value, required this.label});
 
   final String value;
   final String label;
-  final String? unit;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final valueText = unit == null ? value : '$value $unit';
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         children: [
           Text(
-            valueText,
+            value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

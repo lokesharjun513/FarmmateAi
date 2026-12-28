@@ -968,7 +968,9 @@ class _AddFarmFormState extends State<AddFarmForm> {
                 const SizedBox(height: 15),
 
                 Text(
-                  '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
+                  FarmNumbers.of(
+                    context,
+                  ).areaWithUnit(farm.landArea, farm.landUnit, context.l10n),
                   style: TextStyle(
                     color: colors.textSecondary,
                     fontSize: 14,

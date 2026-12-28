@@ -243,11 +243,9 @@ class FarmProgressCard extends StatelessWidget {
 
     if (area == null || area <= 0) return '';
 
-    final unit = farm.landUnit ?? context.l10n.t('acres');
-
-    final formatted = FarmNumbers.of(context).area(area);
-
-    return '$formatted $unit';
+    return FarmNumbers.of(
+      context,
+    ).areaWithUnit(area, farm.landUnit, context.l10n);
   }
 
   String _semanticsLabel(BuildContext context) {

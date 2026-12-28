@@ -1129,8 +1129,9 @@ class _CropHeaderCard extends StatelessWidget {
               if (crop.landArea > 0)
                 _InfoPill(
                   icon: Icons.straighten_rounded,
-                  label:
-                      '${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
+                  label: FarmNumbers.of(
+                    context,
+                  ).areaWithUnit(crop.landArea, crop.landUnit, context.l10n),
                 ),
             ],
           ),

@@ -663,7 +663,11 @@ class _FarmCard extends StatelessWidget {
                             if (hasLand) ...[
                               const SizedBox(height: 4),
                               Text(
-                                '${FarmNumbers.of(context).area(farm.landArea)} ${_landUnit(context, farm)}',
+                                FarmNumbers.of(context).areaWithUnit(
+                                  farm.landArea,
+                                  farm.landUnit,
+                                  context.l10n,
+                                ),
                                 style: TextStyle(
                                   color: colors.textSecondary,
                                   fontSize: 13.5,
@@ -713,11 +717,6 @@ class _FarmCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _landUnit(BuildContext context, FarmModel farm) {
-    final unit = farm.landUnit.trim();
-    return unit.isNotEmpty ? unit : context.l10n.t('farmAcres');
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/farmmate_theme.dart';
+import '../../../../shared/farm_numbers.dart';
 import '../../../farm/data/models/farm_model.dart';
 import '../../providers/crop_provider.dart';
 import '../../providers/crop_recommendation_provider.dart';
@@ -759,7 +760,7 @@ class _FarmSummaryCard extends StatelessWidget {
                       children: [
                         _SummaryPill(
                           icon: Icons.landscape_outlined,
-                          label: _areaLabel(farm),
+                          label: _areaLabel(context, farm),
                         ),
                         if (farm.soilType != null &&
                             farm.soilType!.trim().isNotEmpty)
@@ -827,14 +828,10 @@ class _FarmSummaryCard extends StatelessWidget {
     return parts.isEmpty ? farm.district.trim() : parts.join(' · ');
   }
 
-  static String _areaLabel(FarmModel farm) {
-    final unit = farm.landUnit.trim();
-    final area = farm.landArea;
-    final text = area == area.roundToDouble()
-        ? area.toInt().toString()
-        : area.toString();
-
-    return '$text $unit';
+  static String _areaLabel(BuildContext context, FarmModel farm) {
+    return FarmNumbers.of(
+      context,
+    ).areaWithUnit(farm.landArea, farm.landUnit, context.l10n);
   }
 }
 

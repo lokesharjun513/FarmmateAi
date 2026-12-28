@@ -532,8 +532,9 @@ class _FarmDetailsCard extends StatelessWidget {
           _DetailIconRow(
             icon: Icons.straighten_rounded,
             label: l10n.t('farmLandArea'),
-            value:
-                '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
+            value: FarmNumbers.of(
+              context,
+            ).areaWithUnit(farm.landArea, farm.landUnit, l10n),
           ),
           if (farm.soilType != null) ...[
             const SizedBox(height: 12),
@@ -912,7 +913,7 @@ class _CropTile extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${crop.season.label} ${crop.year} · ${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
+                        '${crop.season.label} ${crop.year} · ${FarmNumbers.of(context).areaWithUnit(crop.landArea, crop.landUnit, context.l10n)}',
                         style: TextStyle(
                           color: colors.textSecondary,
                           fontSize: 13.5,

@@ -27,7 +27,7 @@ screen, API, package, backend, database, or release configuration was added.
 | 8 | Duplicate update timestamps removed | IMPLEMENTED AND VERIFIED | Timestamp now appears once in the weather footer; dashboard test asserts one update label. |
 | 9 | Weather metric readability | IMPLEMENTED AND VERIFIED | Palette contrast test evaluates foregrounds against gradient ends and composited metric/badge surfaces at WCAG AA 4.5:1. |
 | 10 | Sunrise/sunset alignment | IMPLEMENTED AND VERIFIED | Balanced equal-width sunrise/sunset items and location-timezone formatting; existing timezone widget tests pass. |
-| 11 | Refresh behavior | IMPLEMENTED AND VERIFIED | Pull-to-refresh refreshes dashboard and weather providers independently; card refresh and existing retry/cache regression tests remain. |
+| 11 | Refresh behavior | IMPLEMENTED AND VERIFIED | Pull-to-refresh refreshes dashboard and weather providers independently; card refresh preserves visible weather on failure. The footer age intentionally uses the provider observation timestamp (`lastUpdated`), not fetch time; an unchanged observation therefore remains the same age after a successful fetch. |
 | 12 | Weather animations | IMPLEMENTED AND VERIFIED | Meteocons animation is active only for the visible card and is disabled for reduced-motion or inactive ticker states. |
 | 13 | Hourly forecast | IMPLEMENTED AND VERIFIED | Weather-details screen renders supplied hourly data; widget test and forecast screenshot cover it. |
 | 14 | Seven-day forecast | BLOCKED BY MISSING DATA | UI renders every supplied daily row, but current backend config defaults to one forecast day and permits at most three. No backend/config change was authorized; the UI does not invent four more days. |
@@ -35,7 +35,7 @@ screen, API, package, backend, database, or release configuration was added.
 | 16 | Wind compass | IMPLEMENTED AND VERIFIED | Added a compass for supported cardinal/intercardinal strings from the existing `wind_direction` field; unknown strings remain text-only. |
 | 17 | Supported agricultural weather insights | BLOCKED BY MISSING DATA | Existing advisor summary remains visible, but current dashboard data does not provide a reliable crop-specific weather recommendation. No irrigation/spray advice was fabricated. |
 | 18 | Premium quick actions | IMPLEMENTED AND VERIFIED | Existing glass dock, differentiated primary action, haptics, semantics and navigation tests retained. |
-| 19 | My Farms layout and singular/plural corrections | IMPLEMENTED AND VERIFIED | Existing responsive farm cards and localized count/area formatting are retained; section tests pass. |
+| 19 | My Farms layout and singular/plural corrections | IMPLEMENTED AND VERIFIED | Existing responsive farm cards are retained; displayed land areas now share locale-aware decimal, missing-value, and singular/plural unit formatting for English, Telugu, and Hindi. |
 | 20 | Liquid glass bottom navigation | PARTIALLY IMPLEMENTED | Current working tree contains the notched glass bar and a deterministic screenshot. `notched_nav_bar.dart` had pre-existing unstaged workspace edits and was intentionally not included in this audit commit. |
 | 21 | Bottom content padding | IMPLEMENTED AND VERIFIED | Scroll content reserves safe-area/dock clearance; existing dashboard clearance tests pass. |
 | 22 | Accessibility and reduced motion | IMPLEMENTED AND VERIFIED | Touch targets/semantics, scalable text, ticker visibility gating, and reduced-motion branches are present and covered by focused tests. |
@@ -63,6 +63,8 @@ remains limited by the existing backend configuration noted above.
 - `dart format` — changed Dart files formatted.
 - Focused widget tests — dashboard, weather details/forecast, visual-evidence
   captures, weather palettes/contrast, and existing dashboard refinements passed.
+- Focused rerun: `dashboard_model_test.dart`, `home_dashboard_test.dart`, and
+  `weather_carousel_provider_test.dart` passed (14, 39, and 5 tests).
 - `flutter analyze` — clean.
 - `flutter test` — 1,135 passed; only the two documented crop-overview golden
   tests failed. Their baselines remain unchanged.

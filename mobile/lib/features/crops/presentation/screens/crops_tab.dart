@@ -912,8 +912,9 @@ class _CropSeasonCard extends StatelessWidget {
               if (crop.landArea > 0)
                 _MetaPill(
                   icon: Icons.straighten_rounded,
-                  label:
-                      '${FarmNumbers.of(context).area(crop.landArea)} ${crop.landUnit}',
+                  label: FarmNumbers.of(
+                    context,
+                  ).areaWithUnit(crop.landArea, crop.landUnit, l10n),
                 ),
             ],
           ),

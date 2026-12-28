@@ -584,21 +584,9 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   }
 
   String _landLabel(FarmModel farm) {
-    final area = farm.landArea <= 0
-        ? '0'
-        : FarmNumbers.of(context).area(farm.landArea);
-    final unit = farm.landUnit.trim();
-    var unitLabel = switch (unit.toLowerCase()) {
-      'acres' => context.l10n.t('farmAcres'),
-      'hectares' => context.l10n.t('farmHectares'),
-      _ => unit,
-    };
-    // Singularize "1 Acres" -> "1 Acre" (and equivalent units).
-    if (farm.landArea == 1 && unitLabel.toLowerCase().endsWith('s')) {
-      unitLabel = unitLabel.substring(0, unitLabel.length - 1);
-    }
-
-    return '$area $unitLabel';
+    return FarmNumbers.of(
+      context,
+    ).areaWithUnit(farm.landArea, farm.landUnit, context.l10n);
   }
 
   String _statusLabel(CropSeasonStatus status) {
@@ -837,7 +825,13 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
 
     final landSummary = dashboard.landTotals.isEmpty
         ? ''
-        : dashboard.landTotals.map((total) => total.label).join(' + ');
+        : dashboard.landTotals
+              .map(
+                (total) => FarmNumbers.of(
+                  context,
+                ).areaWithUnit(total.totalArea, total.unit, context.l10n),
+              )
+              .join(' + ');
 
     return _sliverList(
       bottomPadding,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../app/localization/app_localizations.dart';
+
 /// Display only. Form fields, API payloads and coordinates use raw values.
 class FarmNumbers {
   FarmNumbers._(String locale)
@@ -23,6 +25,27 @@ class FarmNumbers {
   final NumberFormat _whole, _area, _tenths, _money;
   String whole(num value) => _whole.format(value.round());
   String area(num value) => _area.format(value);
+  String areaWithUnit(num? value, String? unit, AppLocalizations l10n) {
+    if (value == null || !value.isFinite) {
+      return l10n.t('farmAreaUnavailable');
+    }
+
+    final normalized = unit?.trim().toLowerCase() ?? '';
+    final singular = value == 1;
+    final unitLabel = switch (normalized) {
+      '' || 'acre' || 'acres' => l10n.t(singular ? 'farmAcre' : 'farmAcres'),
+      'hectare' ||
+      'hectares' => l10n.t(singular ? 'farmHectare' : 'farmHectares'),
+      'gunta' || 'guntas' => l10n.t(singular ? 'farmGunta' : 'farmGuntas'),
+      'cent' || 'cents' => l10n.t(singular ? 'farmCent' : 'farmCents'),
+      'sq yard' ||
+      'sq yards' => l10n.t(singular ? 'farmSqYard' : 'farmSqYards'),
+      _ => unit!.trim(),
+    };
+
+    return '${area(value)} $unitLabel';
+  }
+
   String tenths(num value) => _tenths.format(value);
   String percent(num points) => '${whole(points)}%';
 

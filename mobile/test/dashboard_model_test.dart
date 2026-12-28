@@ -1,7 +1,10 @@
 // Unit tests for dashboard model formatting (land area pluralization).
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:flutter/material.dart';
+import 'package:mobile/app/localization/app_localizations.dart';
 import 'package:mobile/features/dashboard/data/models/dashboard_model.dart';
+import 'package:mobile/shared/farm_numbers.dart';
 
 FarmDashboard _farm({required double landArea, required String landUnit}) {
   return FarmDashboard.fromJson({
@@ -17,6 +20,39 @@ FarmDashboard _farm({required double landArea, required String landUnit}) {
 }
 
 void main() {
+  group('localized land-area display', () {
+    test('formats a singular acre with the active locale', () {
+      expect(
+        FarmNumbers.forLocale(
+          const Locale('en'),
+        ).areaWithUnit(1, 'Acres', const AppLocalizations(Locale('en'))),
+        '1 Acre',
+      );
+      expect(
+        FarmNumbers.forLocale(
+          const Locale('te'),
+        ).areaWithUnit(1, 'Acres', const AppLocalizations(Locale('te'))),
+        '1 ఎకరం',
+      );
+      expect(
+        FarmNumbers.forLocale(
+          const Locale('hi'),
+        ).areaWithUnit(1, 'Acres', const AppLocalizations(Locale('hi'))),
+        '1 एकड़',
+      );
+    });
+
+    test('retains decimals and handles missing area', () {
+      final numbers = FarmNumbers.forLocale(const Locale('en'));
+      const l10n = AppLocalizations(Locale('en'));
+      expect(numbers.areaWithUnit(2.5, 'Acres', l10n), '2.5 Acres');
+      expect(
+        numbers.areaWithUnit(null, 'Acres', l10n),
+        'Land area unavailable',
+      );
+    });
+  });
+
   group('formattedLandArea', () {
     test('singularizes acres when the area is exactly 1', () {
       expect(_farm(landArea: 1, landUnit: 'Acres').formattedLandArea, '1 Acre');

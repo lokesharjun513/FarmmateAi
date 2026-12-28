@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../../app/theme/app_colors.dart';
+import '../../../../../app/localization/app_localizations.dart';
 import '../../../data/models/dashboard_model.dart';
 import '../../../providers/dashboard_provider.dart';
 
@@ -431,7 +432,14 @@ class _DashboardTabState extends State<DashboardTab>
 
               Row(
                 children: [
-                  _farmInfo(Icons.square_foot_rounded, farm.formattedLandArea),
+                  _farmInfo(
+                    Icons.square_foot_rounded,
+                    FarmNumbers.of(context).areaWithUnit(
+                      farm.landArea,
+                      farm.landUnit,
+                      AppLocalizations.of(context),
+                    ),
+                  ),
 
                   const SizedBox(width: 8),
 

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../app/theme/app_colors.dart';
+import '../../../../app/localization/app_localizations.dart';
 import '../../../weather/data/models/weather_model.dart';
 import '../../../weather/providers/weather_provider.dart';
 import '../../data/models/dashboard_model.dart';
@@ -391,7 +392,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               _farmInfo(
                 Icons.square_foot_rounded,
-                '${FarmNumbers.of(context).area(farm.landArea)} ${farm.landUnit}',
+                FarmNumbers.of(context).areaWithUnit(
+                  farm.landArea,
+                  farm.landUnit,
+                  AppLocalizations.of(context),
+                ),
               ),
 
               const SizedBox(width: 10),

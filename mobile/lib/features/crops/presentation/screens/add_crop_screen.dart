@@ -550,12 +550,9 @@ class _FarmCard extends StatelessWidget {
   }
 
   static String _areaLabel(BuildContext context, FarmModel farm) {
-    final unit = farm.landUnit.trim();
-    final area = farm.landArea;
-
-    final text = FarmNumbers.of(context).area(area);
-
-    return '$text $unit';
+    return FarmNumbers.of(
+      context,
+    ).areaWithUnit(farm.landArea, farm.landUnit, context.l10n);
   }
 }
 
