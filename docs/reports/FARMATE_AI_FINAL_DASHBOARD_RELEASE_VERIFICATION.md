@@ -2,8 +2,10 @@
 
 **Decision: NO-GO.** Dashboard refinement integration is complete, and the
 weather palette work below is implemented, but the release gates are not met.
-The final full Flutter suite has eight golden failures, complete final visual
-evidence was not captured, and no final APK was built or installed.
+The clean committed-head full Flutter suite has eight golden failures. Two
+crop-overview failures were reproduced on a clean historical baseline; the
+other six still need approved deterministic evidence or a reviewed baseline
+decision. No final APK was built or installed.
 
 ## Integration and source state
 
@@ -15,6 +17,11 @@ evidence was not captured, and no final APK was built or installed.
 - At start, `main` was 8 commits ahead of `origin/main`; after integration it
   was 9 ahead. The working tree already held unrelated edits and untracked
   content. These remain untouched and are excluded from this report commit.
+- Verification was run from a detached clean worktree at `5b8964f`
+  (`D:\Projects\Farmate_AI_Final_Verification`), not the dirty original
+  workspace. A second detached worktree at `e71bace` was used for the
+  historical crop-golden comparison. Both worktrees used Flutter 3.44.8 /
+  Dart 3.12.2.
 
 ## Scope changes in this phase
 
@@ -56,7 +63,8 @@ evidence was not captured, and no final APK was built or installed.
 - Targeted dashboard/weather/startup/API/localization run: **111 passed,
   1 failed**. The single failing test is the stale dashboard screenshot
   evidence; its widget assertions ran, but the stored image differs.
-- Final full `flutter test --reporter expanded`: **1,136 passed, 8 failed**.
+- Clean committed-head `flutter test --reporter expanded`: **1,136 passed,
+  8 failed**.
 
 The eight failures are:
 
@@ -70,14 +78,26 @@ The eight failures are:
 8. `premium_dashboard_visual_evidence_test.dart`: weather palette visual
    evidence.
 
-The two crop-overview golden failures were documented before this phase. Their
-current expected/actual image sizes differ, but the working tree already had
-uncommitted edits to `liquid_crop_overview.dart`; therefore this run cannot
-prove those failures are unchanged or unrelated. The Hindi/Telugu progress
-goldens and the two greeting goldens also differ from their stored captures.
-Dashboard and palette captures are stale relative to the integrated/refined
-visuals. No golden baseline was regenerated. Consequently, zero new failures
-and zero golden changes are **not** established.
+### Failure dispositions
+
+| Test | Classification | Evidence and decision |
+|---|---|---|
+| Hindi farm progress card | **E — environment-dependent / unresolved** | Actual and expected differ in a small localized glyph region; the available runtime renders fallback square glyphs, so this environment cannot establish correct Hindi typography. No baseline update. |
+| Telugu farm progress card | **E — environment-dependent / unresolved** | Same fallback-glyph limitation as Hindi; localized rendering cannot be approved from the available font environment. No baseline update. |
+| Light greeting/header | **A — intentional UI change** | Diff is limited to the updated header/greeting rendering following the approved `e5e0a2c` refinement. No text clipping or major alignment failure is visible in the compared capture. Baseline not regenerated because final evidence matrix is incomplete. |
+| Dark greeting/header | **A — intentional UI change** | Same approved header/greeting refinement, with dark-theme rendering. Baseline not regenerated. |
+| Crop overview empty | **D — pre-existing unrelated failure** | Reproduced on clean `e71bace` and clean `5b8964f` with the same dimensions: expected 390×424, actual 390×400. No crop source or baseline changes. |
+| Crop overview populated | **D — pre-existing unrelated failure** | Reproduced on clean `e71bace` and clean `5b8964f` with the same dimensions: expected 390×353, actual 390×329. No crop source or baseline changes. |
+| Premium dashboard visual evidence | **C — outdated evidence plus unresolved bell subcapture** | Full dashboard and weather-card images differ from stored captures after the approved palette update; current dashboard still visibly contains the approved bell and dashboard sections. The close-up bell subcapture also differs in the bell region (8.07%, 1,387 pixels) without an established deterministic cause. No screenshot was overwritten. |
+| Weather palette visual evidence | **C — outdated test evidence** | The expected ten-tile sheet reflects the earlier palettes; the current sheet visibly uses the updated sunny/day, clear-night, cloud, rain, storm, fog, sunrise and sunset treatments. The evidence test covers light palette swatches only, not the requested light/dark × all-condition matrix. No baseline was regenerated. |
+
+The image comparison artifacts are in the isolated worktree under
+`mobile/test/goldens/failures/` (local test images, diffs and masters), and
+`mobile/test/failures/` (dashboard, weather-card and notification-bell
+comparisons). These generated diagnostics are not committed. No golden or
+evidence baseline was regenerated. The two crop failures are proven historical;
+the remaining six are not all resolved, so the acceptance criterion of zero
+new/unexplained failures is not met.
 
 ## APK and device gate
 
@@ -100,9 +120,12 @@ and zero golden changes are **not** established.
 Existing deterministic evidence remains under
 `docs/screenshots/Premium_Dashboard_Redesign/`, including
 `dashboard_390x844.png` and `weather_card_refinement_390x844.png`. The
-dashboard/palette goldens no longer match the final source, and no complete
-matrix was captured or visually reviewed for both themes, all weather states,
-loading/unavailable, large text, narrow layout, Telugu, and Hindi.
+dashboard/palette captures are stale against the final source. The captured
+390×844 dashboard is structurally intact, including the approved notification
+bell, quick actions and lower dashboard content. No complete current matrix
+was captured or visually reviewed for both themes, all weather states,
+loading/unavailable, large text, narrow layout, Telugu, and Hindi. Fallback
+glyph rendering prevented reliable localized typography sign-off.
 
 `docs/screenshots/Final_Dashboard_Device_Verification/` has no new evidence.
 The required nine actual-device screenshots were not captured. Existing older
@@ -111,13 +134,13 @@ this build.
 
 ## Release limitations / next gate
 
-1. Resolve or explicitly disposition the eight golden mismatches without
-   blindly regenerating baselines; first isolate the pre-existing dirty crop
-   overview and navigation edits.
+1. Obtain a stable font/rendering environment for Hindi and Telugu; make the
+   golden evidence deterministic and resolve the notification-bell close-up.
 2. Capture and inspect the requested final deterministic light/dark, palette,
    locale, loading/unavailable, narrow and large-text screenshots.
-3. Re-run analyzer and the full suite with zero new failures.
-4. Only then build to the separate `FINAL-RC.apk` path, inspect AAB/APK
+3. Re-run analyzer and the full suite; retain only the two crop failures if
+   they remain identical to the clean historical baseline.
+4. Only then build to the separate `FINAL-RC.apk` path, inspect APK
    metadata, production endpoint and signing, and install on a connected
    RMX3031 without clearing app data.
 5. Perform the authenticated smoke test and save actual-device evidence.
@@ -125,3 +148,21 @@ this build.
 No push or Render deployment was performed. Public distribution would still
 require a release-signing decision; the existing direct-distribution debug
 certificate was not replaced.
+
+## Readiness decisions at this checkpoint
+
+1. **Source-code verification: NOT ACCEPTED** — analyzer is clean and the
+   historical crop failures are isolated, but six golden/evidence failures
+   remain without complete approved/deterministic resolution and the requested
+   evidence matrix is absent.
+2. **APK artifact verification: NOT STARTED** — intentionally blocked by the
+   source/test gate. The requested FINAL-RC APK was not built.
+3. **Actual-device verification: PENDING / NOT PERFORMED** — no APK install,
+   authenticated session check, live backend smoke test or device screenshot.
+4. **Public distribution readiness: NOT READY** — no artifact verification or
+   device acceptance; the existing debug certificate is not public-release
+   signing.
+
+Current source checkpoint: **`5b8964f86520b0f13280e3ea0a644b6dff99cf5c`**.
+This follow-up report records verification only; no source, golden, APK or
+device state was changed in this phase.
