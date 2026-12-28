@@ -430,7 +430,17 @@ class DashboardWeatherCarouselState extends State<DashboardWeatherCarousel>
     _syncLocations(farms);
 
     final missingLocationFarms = farms
-        .where((farm) => farm.latitude == null || farm.longitude == null)
+        .where(
+          (farm) =>
+              farm.latitude == null ||
+              farm.longitude == null ||
+              !farm.latitude!.isFinite ||
+              !farm.longitude!.isFinite ||
+              farm.latitude! < -90 ||
+              farm.latitude! > 90 ||
+              farm.longitude! < -180 ||
+              farm.longitude! > 180,
+        )
         .toList(growable: false);
 
     return ListenableBuilder(

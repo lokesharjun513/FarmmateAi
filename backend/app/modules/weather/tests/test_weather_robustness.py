@@ -97,6 +97,19 @@ async def test_provider_success_builds_request(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_provider_preserves_farm_coordinate_precision_for_forecast():
+    captured = {}
+
+    def handler(request):
+        captured["params"] = dict(request.url.params)
+        return json_response(200, valid_payload())
+
+    await make_provider(handler).get_current_weather(14.44261, 79.98651)
+
+    assert captured["params"]["q"] == "14.44261,79.98651"
+
+
+@pytest.mark.asyncio
 async def test_provider_missing_key_raises_without_calling_upstream(monkeypatch):
     monkeypatch.setattr(
         "app.modules.weather.provider.settings.WEATHERAPI_API_KEY",
@@ -456,12 +469,12 @@ async def test_cache_concurrent_requests_deduplicate():
     assert results[0].data == {"temp": 42}
 
 
-def test_cache_key_rounds_coordinates():
-    assert build_weather_cache_key(14.44261, 79.98651) == (
-        "14.4426:79.9865"
+def test_cache_key_preserves_coordinate_precision():
+    assert build_weather_cache_key(14.44261, 79.98651) != (
+        build_weather_cache_key(14.44264, 79.98654)
     )
-    assert build_weather_cache_key(14.44, 79.99) == (
-        "14.44:79.99"
+    assert build_weather_cache_key(14.44, 79.99) != (
+        build_weather_cache_key(14.44001, 79.99001)
     )
 
 
@@ -530,6 +543,15 @@ def test_endpoint_returns_503_when_upstream_rate_limited(monkeypatch):
     assert body["success"] is False
     assert "temporarily unavailable" in body["message"]
     assert body["errors"] == []
+
+
+def test_endpoint_rejects_non_finite_coordinates():
+    response = TestClient(make_app()).get(
+        "/weather/current",
+        params={"latitude": "NaN", "longitude": 79.9},
+    )
+
+    assert response.status_code == 422
 
 
 def test_endpoint_stale_message(monkeypatch):

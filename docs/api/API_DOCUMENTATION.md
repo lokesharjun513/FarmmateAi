@@ -135,8 +135,13 @@ farm drives the AI context.
 
 Weather notes:
 
-* Coordinates are required and range-validated; the server resolves the
-  location name only when the caller does not supply one.
+* Coordinates are required and finite/range-validated. They are the only
+  provider weather lookup input; optional `location` is a display label only.
+  Farm callers use the saved farm coordinates without rounding. Current
+  conditions and forecast are returned from that same coordinate-based
+  provider request.
+* Cache and request-dedup keys preserve coordinate precision, so distinct
+  farm points do not share weather data merely because they are nearby.
 * `CurrentWeatherResponse` carries the provider's IANA timezone, current
   measurements, sunrise/sunset, `hourly_forecast` and `daily_forecast`
   (empty lists when the provider/plan does not return them).

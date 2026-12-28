@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import monotonic
@@ -71,6 +72,17 @@ class WeatherService:
         location: str | None = None,
         bypass_cache: bool = False,
     ) -> WeatherResult:
+        if (
+            isinstance(latitude, bool)
+            or not isinstance(latitude, (int, float))
+            or not -90 <= latitude <= 90
+            or not math.isfinite(latitude)
+            or isinstance(longitude, bool)
+            or not isinstance(longitude, (int, float))
+            or not -180 <= longitude <= 180
+            or not math.isfinite(longitude)
+        ):
+            raise ValueError("Valid finite latitude and longitude are required.")
 
         key = build_weather_cache_key(latitude, longitude)
 
@@ -118,8 +130,8 @@ class WeatherService:
         data = data.model_copy(
             update={
                 "location": resolved_label,
-                "latitude": round(float(latitude), 4),
-                "longitude": round(float(longitude), 4),
+                "latitude": float(latitude),
+                "longitude": float(longitude),
             }
         )
 

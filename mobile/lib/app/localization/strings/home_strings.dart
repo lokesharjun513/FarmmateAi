@@ -96,8 +96,10 @@ const Map<String, Map<String, String>> homeStrings = {
     'sunrise': 'Sunrise',
     'sunset': 'Sunset',
     'calm': 'Calm',
-    'farmsNeedLocationOne': '{count} farm needs a location for weather',
-    'farmsNeedLocationMany': '{count} farms need a location for weather',
+    'farmsNeedLocationOne':
+        '{count} farm needs its map location updated for weather',
+    'farmsNeedLocationMany':
+        '{count} farms need their map locations updated for weather',
 
     // Ask FarmMate AI
     'askFarmMate': 'Ask FarmMate',
@@ -254,8 +256,10 @@ const Map<String, Map<String, String>> homeStrings = {
     'sunrise': 'సూర్యోదయం',
     'sunset': 'సూర్యాస్తమయం',
     'calm': 'ప్రశాంతం',
-    'farmsNeedLocationOne': '{count} పొలానికి వాతావరణం కోసం స్థానం కావాలి',
-    'farmsNeedLocationMany': '{count} పొలాలకు వాతావరణం కోసం స్థానం కావాలి',
+    'farmsNeedLocationOne':
+        'వాతావరణం కోసం {count} పొలం మ్యాప్ స్థానాన్ని నవీకరించాలి',
+    'farmsNeedLocationMany':
+        'వాతావరణం కోసం {count} పొలాల మ్యాప్ స్థానాలను నవీకరించాలి',
 
     'askFarmMate': 'FarmMate ని అడగండి',
     'aiGuidanceForFarm': 'మీ పొలం కోసం AI మార్గదర్శనం',
@@ -409,8 +413,10 @@ const Map<String, Map<String, String>> homeStrings = {
     'sunrise': 'सूर्योदय',
     'sunset': 'सूर्यास्त',
     'calm': 'शांत',
-    'farmsNeedLocationOne': '{count} खेत को मौसम के लिए स्थान चाहिए',
-    'farmsNeedLocationMany': '{count} खेतों को मौसम के लिए स्थान चाहिए',
+    'farmsNeedLocationOne':
+        'मौसम के लिए {count} खेत का नक्शे वाला स्थान अपडेट करें',
+    'farmsNeedLocationMany':
+        'मौसम के लिए {count} खेतों के नक्शे वाले स्थान अपडेट करें',
 
     'askFarmMate': 'FarmMate से पूछें',
     'aiGuidanceForFarm': 'आपके खेत के लिए AI मार्गदर्शन',

@@ -447,7 +447,9 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
             ? null
             : () => provider.loadCurrentWeather(),
         isLoading: provider.isLoading,
-        errorMessage: provider.errorMessage,
+        errorMessage: provider.errorMessage == 'updateFarmLocationForWeather'
+            ? context.l10n.t('farmNoLocationSaved')
+            : provider.errorMessage,
       );
     }
 

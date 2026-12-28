@@ -33,15 +33,25 @@ extension WeatherSourceLabel on WeatherSource {
 
 /// Coordinates + label for a farm (or manual) weather target.
 class WeatherFarmLocation {
-  final double latitude;
-  final double longitude;
+  final double? latitude;
+  final double? longitude;
   final String label;
 
   const WeatherFarmLocation({
-    required this.latitude,
-    required this.longitude,
+    this.latitude,
+    this.longitude,
     required this.label,
   });
+
+  bool get hasValidCoordinates =>
+      latitude != null &&
+      longitude != null &&
+      latitude!.isFinite &&
+      longitude!.isFinite &&
+      latitude! >= -90 &&
+      latitude! <= 90 &&
+      longitude! >= -180 &&
+      longitude! <= 180;
 }
 
 class WeatherProvider extends ChangeNotifier with SessionScopedChangeNotifier {
@@ -166,19 +176,35 @@ class WeatherProvider extends ChangeNotifier with SessionScopedChangeNotifier {
         return;
       }
 
+      if (!target.hasValidCoordinates) {
+        _weather = null;
+        _source = null;
+        _errorMessage = targetSource == WeatherSource.farm
+            ? 'updateFarmLocationForWeather'
+            : 'Weather coordinates are invalid.';
+        return;
+      }
+
+      if (_weather != null &&
+          (_weather!.latitude != target.latitude ||
+              _weather!.longitude != target.longitude)) {
+        _weather = null;
+        _source = null;
+      }
+
       // --------------------------------------------------------
       // 2. Request weather from backend
       // --------------------------------------------------------
 
       final weather = await _weatherRepository.getCurrentWeather(
-        latitude: target.latitude,
-        longitude: target.longitude,
+        latitude: target.latitude!,
+        longitude: target.longitude!,
         location: _backendLocation(target.label),
       );
 
       // Stale-response guard: this fetch is no longer the latest one
       // (e.g. the farm or account changed mid-request); discard it.
-      if (!_isCurrent(generation, requestId)) {
+      if (!_isCurrent(generation, requestId) || _pendingReload) {
         return;
       }
 
@@ -194,7 +220,7 @@ class WeatherProvider extends ChangeNotifier with SessionScopedChangeNotifier {
         );
       }
     } catch (e) {
-      if (!_isCurrent(generation, requestId)) {
+      if (!_isCurrent(generation, requestId) || _pendingReload) {
         return;
       }
 
@@ -282,8 +308,12 @@ class WeatherProvider extends ChangeNotifier with SessionScopedChangeNotifier {
   /// Unlike [loadCurrentWeather], a switch requested while a fetch is
   /// in flight schedules a fresh load after the in-flight one finishes.
   Future<void> reloadForFarmSwitch() async {
+    _weather = null;
+    _source = null;
+    _errorMessage = null;
     if (_isLoading) {
       _pendingReload = true;
+      notifyListeners();
       return;
     }
 

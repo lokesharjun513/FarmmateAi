@@ -24,11 +24,13 @@ async def current_weather(
         ...,
         ge=-90,
         le=90,
+        allow_inf_nan=False,
     ),
     longitude: float = Query(
         ...,
         ge=-180,
         le=180,
+        allow_inf_nan=False,
     ),
     location: str | None = Query(
         None,
@@ -79,11 +81,13 @@ async def weather_recommendation(
         ...,
         ge=-90,
         le=90,
+        allow_inf_nan=False,
     ),
     longitude: float = Query(
         ...,
         ge=-180,
         le=180,
+        allow_inf_nan=False,
     ),
     location: str | None = Query(
         None,

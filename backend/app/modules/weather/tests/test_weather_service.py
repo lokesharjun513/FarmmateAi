@@ -259,6 +259,36 @@ async def test_get_current_weather_calls_providers_with_coordinates():
 
 
 @pytest.mark.asyncio
+async def test_same_village_farms_fetch_independent_coordinates():
+    class TrackingWeatherProvider:
+        def __init__(self):
+            self.calls = []
+
+        async def get_current_weather(self, latitude, longitude):
+            self.calls.append((latitude, longitude))
+            return make_payload()
+
+    provider = TrackingWeatherProvider()
+    service = WeatherService(
+        weather_provider=provider,
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    await service.get_current_weather(
+        14.44261, 79.98651, location="Same Village"
+    )
+    await service.get_current_weather(
+        14.44264, 79.98654, location="Same Village"
+    )
+
+    assert provider.calls == [
+        (14.44261, 79.98651),
+        (14.44264, 79.98654),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_get_current_weather_prefers_caller_location():
     """A caller-supplied location (e.g. the farm's saved village/district)
     wins over the reverse-geocoded name."""
@@ -781,7 +811,7 @@ async def test_cached_weather_keeps_per_caller_location_label():
     assert first.temperature == second.temperature
 
 @pytest.mark.asyncio
-async def test_cached_weather_does_not_leak_first_callers_label_or_precise_coordinates():
+async def test_cached_weather_keeps_exact_coordinates_and_per_caller_label():
 
     service = WeatherService(
         weather_provider=MockWeatherProvider(make_payload()),
@@ -803,6 +833,31 @@ async def test_cached_weather_does_not_leak_first_callers_label_or_precise_coord
     assert first.location == "Farmer A Farm"
     # The cached entry must not hand caller B caller A's farm label.
     assert second.location != "Farmer A Farm"
-    # Coordinates are capped at the cache-key precision (~11 m).
-    assert second.latitude == round(14.91674, 4)
-    assert second.longitude == round(79.99444, 4)
+    assert second.latitude == 14.91674
+    assert second.longitude == 79.99444
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("latitude", "longitude"),
+    [
+        (None, 79.9),
+        (float("nan"), 79.9),
+        (float("inf"), 79.9),
+        (91.0, 79.9),
+        (14.4, -181.0),
+        ("not-a-number", 79.9),
+    ],
+)
+async def test_weather_rejects_invalid_coordinates(latitude, longitude):
+    provider = MockWeatherProvider(make_payload())
+    service = WeatherService(
+        weather_provider=provider,
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    with pytest.raises(ValueError, match="finite latitude and longitude"):
+        await service.get_current_weather(latitude, longitude)
+
+    assert provider.called_with is None

@@ -62,7 +62,8 @@ const Map<String, Map<String, String>> farmStrings = {
     'farmDetails': 'Farm details',
     'farmNotFound': 'Farm not found or already deleted.',
     'farmNotFoundShort': 'Farm not found.',
-    'farmNoLocationSaved': 'No location saved for this farm.',
+    'farmNoLocationSaved':
+        'Update this farm’s location on the map to see weather.',
     'farmCoordinatesNotSet': 'Coordinates not set',
     'farmPinCode': 'PIN: {pin}',
     'farmLandArea': 'Land area',
@@ -281,7 +282,8 @@ const Map<String, Map<String, String>> farmStrings = {
     'farmDetails': 'పొలం వివరాలు',
     'farmNotFound': 'పొలం కనుగొనబడలేదు లేదా ఇప్పటికే తొలగించబడింది.',
     'farmNotFoundShort': 'పొలం కనుగొనబడలేదు.',
-    'farmNoLocationSaved': 'ఈ పొలానికి స్థానం సేవ్ చేయలేదు.',
+    'farmNoLocationSaved':
+        'వాతావరణం చూడటానికి మ్యాప్‌లో ఈ పొలం స్థానాన్ని నవీకరించండి.',
     'farmCoordinatesNotSet': 'కోఆర్డినేట్లు సెట్ చేయలేదు',
     'farmPinCode': 'పిన్: {pin}',
     'farmLandArea': 'భూమి విస్తీర్ణం',
@@ -502,7 +504,8 @@ const Map<String, Map<String, String>> farmStrings = {
     'farmDetails': 'खेत का विवरण',
     'farmNotFound': 'खेत नहीं मिला या पहले ही हटा दिया गया।',
     'farmNotFoundShort': 'खेत नहीं मिला।',
-    'farmNoLocationSaved': 'इस खेत का कोई स्थान सहेजा नहीं गया।',
+    'farmNoLocationSaved':
+        'मौसम देखने के लिए नक्शे पर इस खेत का स्थान अपडेट करें।',
     'farmCoordinatesNotSet': 'निर्देशांक सेट नहीं हैं',
     'farmPinCode': 'पिन: {pin}',
     'farmLandArea': 'ज़मीन का क्षेत्र',

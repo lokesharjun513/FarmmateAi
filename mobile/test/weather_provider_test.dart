@@ -49,6 +49,7 @@ class FakeWeatherRepository extends WeatherRepository {
   final Future<CurrentWeatherModel> Function() _handler;
 
   int calls = 0;
+  final List<(double, double, String)> coordinates = [];
 
   @override
   Future<CurrentWeatherModel> getCurrentWeather({
@@ -57,6 +58,7 @@ class FakeWeatherRepository extends WeatherRepository {
     required String location,
   }) {
     calls++;
+    coordinates.add((latitude, longitude, location));
     return _handler();
   }
 }
@@ -80,6 +82,7 @@ void main() {
       expect(provider.isLoading, isFalse);
       expect(locationService.calls, 1);
       expect(repository.calls, 1);
+      expect(repository.coordinates.single, (14.4426, 79.9865, 'Nellore'));
     });
 
     test('uses farm coordinates and marks the source as farm', () async {
@@ -89,8 +92,11 @@ void main() {
       final provider = WeatherProvider(
         weatherRepository: repository,
         locationService: locationService,
-        farmLocationResolver: () async =>
-            const WeatherFarmLocation(latitude: 15.2, longitude: 79.9, label: 'Vasili, Atmakur'),
+        farmLocationResolver: () async => const WeatherFarmLocation(
+          latitude: 15.2,
+          longitude: 79.9,
+          label: 'Vasili, Atmakur',
+        ),
       );
 
       await provider.loadCurrentWeather();
@@ -101,24 +107,61 @@ void main() {
       // Farm coordinates win: GPS must never be consulted.
       expect(locationService.calls, 0);
       expect(repository.calls, 1);
+      expect(repository.coordinates.single, (15.2, 79.9, 'Vasili, Atmakur'));
     });
 
-    test('falls back to device GPS when no farm coordinates exist', () async {
-      final repository = FakeWeatherRepository(() async => _weather);
-      final locationService = FakeLocationService(_location);
+    test(
+      'switching primary farms requests the newly saved coordinates',
+      () async {
+        var selected = const WeatherFarmLocation(
+          latitude: 15.21542,
+          longitude: 79.90391,
+          label: 'Same Village',
+        );
+        final repository = FakeWeatherRepository(() async => _weather);
+        final provider = WeatherProvider(
+          weatherRepository: repository,
+          locationService: FakeLocationService(_location),
+          farmLocationResolver: () async => selected,
+        );
 
-      final provider = WeatherProvider(
-        weatherRepository: repository,
-        locationService: locationService,
-        farmLocationResolver: () async => null,
-      );
+        await provider.loadCurrentWeather();
+        selected = const WeatherFarmLocation(
+          latitude: 15.21547,
+          longitude: 79.90396,
+          label: 'Same Village',
+        );
+        await provider.reloadForFarmSwitch();
 
-      await provider.loadCurrentWeather();
+        expect(repository.coordinates, [
+          (15.21542, 79.90391, 'Same Village'),
+          (15.21547, 79.90396, 'Same Village'),
+        ]);
+      },
+    );
 
-      expect(provider.source, WeatherSource.device);
-      expect(provider.sourceLabel, 'Current location weather');
-      expect(locationService.calls, 1);
-    });
+    test(
+      'does not substitute device GPS when a farm lacks coordinates',
+      () async {
+        final repository = FakeWeatherRepository(() async => _weather);
+        final locationService = FakeLocationService(_location);
+
+        final provider = WeatherProvider(
+          weatherRepository: repository,
+          locationService: locationService,
+          farmLocationResolver: () async =>
+              const WeatherFarmLocation(label: 'Farm without map location'),
+        );
+
+        await provider.loadCurrentWeather();
+
+        expect(provider.source, isNull);
+        expect(provider.weather, isNull);
+        expect(provider.errorMessage, 'updateFarmLocationForWeather');
+        expect(locationService.calls, 0);
+        expect(repository.calls, 0);
+      },
+    );
 
     test('keeps last observation when a later fetch fails', () async {
       var fail = false;
@@ -169,7 +212,10 @@ void main() {
       await provider.loadCurrentWeather();
 
       expect(provider.weather, isNull);
-      expect(provider.errorMessage, 'Weather service is temporarily unavailable.');
+      expect(
+        provider.errorMessage,
+        'Weather service is temporarily unavailable.',
+      );
     });
 
     test('reports missing location permission without fetching weather', () async {

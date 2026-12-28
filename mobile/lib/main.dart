@@ -241,16 +241,9 @@ Future<void> main() async {
       final primary = farms.where((farm) => farm.isPrimary).firstOrNull;
       final target = primary ?? farms.first;
 
-      final latitude = target.latitude;
-      final longitude = target.longitude;
-
-      if (latitude == null || longitude == null) {
-        return null;
-      }
-
       return WeatherFarmLocation(
-        latitude: latitude,
-        longitude: longitude,
+        latitude: target.latitude,
+        longitude: target.longitude,
         label: target.locationLabel,
       );
     },

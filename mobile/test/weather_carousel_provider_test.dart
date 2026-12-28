@@ -95,6 +95,46 @@ void main() {
     expect(repository.calls, ['1.0,1.0', '2.0,2.0']);
   });
 
+  test(
+    'same village farms request their own full-precision coordinates',
+    () async {
+      final repository = _FakeWeatherRepository(
+        (latitude, longitude) async => _weather(
+          latitude: latitude,
+          longitude: longitude,
+          temperature: latitude,
+        ),
+      );
+      final provider = WeatherCarouselProvider(repository: repository);
+      addTearDown(provider.dispose);
+
+      provider.setLocations(
+        deviceCard: const [],
+        farmCards: const [
+          WeatherCarouselLocation(
+            key: 'farm-a',
+            latitude: 14.44261,
+            longitude: 79.98651,
+            label: 'Same Village',
+          ),
+          WeatherCarouselLocation(
+            key: 'farm-b',
+            latitude: 14.44264,
+            longitude: 79.98654,
+            label: 'Same Village',
+          ),
+        ],
+      );
+
+      await provider.load();
+      provider.setActiveIndex(1);
+
+      expect(repository.calls, ['14.44261,79.98651', '14.44264,79.98654']);
+      expect(provider.cardData(0).weather?.temperature, 14.44261);
+      expect(provider.cardData(1).weather?.temperature, 14.44264);
+    },
+  );
+
   test('concurrent loads are deduplicated per location', () async {
     final completer = Completer<CurrentWeatherModel>();
     final repository = _FakeWeatherRepository(
@@ -145,6 +185,35 @@ void main() {
 
     await provider.load();
     expect(repository.calls, ['1.0,1.0', '5.0,5.0']);
+  });
+
+  test('invalid farm coordinates never trigger a weather request', () async {
+    final repository = _FakeWeatherRepository(
+      (latitude, longitude) async =>
+          _weather(latitude: latitude, longitude: longitude),
+    );
+    final provider = WeatherCarouselProvider(repository: repository);
+    addTearDown(provider.dispose);
+
+    provider.setLocations(
+      deviceCard: const [],
+      farmCards: const [
+        WeatherCarouselLocation(
+          key: 'farm-a',
+          latitude: double.nan,
+          longitude: 79.9,
+          label: 'Same Village',
+        ),
+      ],
+    );
+    await provider.load();
+
+    expect(repository.calls, isEmpty);
+    expect(provider.cardData(0).status, WeatherCardStatus.error);
+    expect(
+      provider.cardData(0).locationIssue,
+      WeatherLocationIssue.missingCoordinates,
+    );
   });
 
   test('removing a farm drops its cache', () async {

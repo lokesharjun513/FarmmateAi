@@ -109,15 +109,8 @@ def build_weather_cache_key(
     latitude: float,
     longitude: float,
 ) -> str:
-    """
-    Cache key based on rounded coordinates so requests for nearby
-    points share an entry. Four decimals is roughly ~11 m of
-    precision, well within weather forecast resolution.
-    """
-    return (
-        f"{round(float(latitude), 4)}:"
-        f"{round(float(longitude), 4)}"
-    )
+    """Use round-trippable coordinate values so distinct farms never collide."""
+    return f"{float(latitude).hex()}:{float(longitude).hex()}"
 
 
 # Module-level singleton: WeatherService instances are constructed

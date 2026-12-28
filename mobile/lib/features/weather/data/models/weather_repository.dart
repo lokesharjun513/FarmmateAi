@@ -35,8 +35,9 @@ class WeatherRepository {
     required double longitude,
     required String location,
   }) {
+    _validateCoordinates(latitude, longitude);
     final key =
-        'weather_repository:get_current_weather:${latitude.toStringAsFixed(4)},${longitude.toStringAsFixed(4)}:${location.trim()}';
+        'weather_repository:get_current_weather:$latitude,$longitude:${location.trim()}';
 
     return _dedup.execute(
       key,
@@ -49,7 +50,18 @@ class WeatherRepository {
   }
 
   String _weatherResourceId(double latitude, double longitude) {
-    return '${latitude.toStringAsFixed(4)},${longitude.toStringAsFixed(4)}';
+    return '$latitude,$longitude';
+  }
+
+  void _validateCoordinates(double latitude, double longitude) {
+    if (!latitude.isFinite ||
+        !longitude.isFinite ||
+        latitude < -90 ||
+        latitude > 90 ||
+        longitude < -180 ||
+        longitude > 180) {
+      throw ArgumentError('Valid finite latitude and longitude are required.');
+    }
   }
 
   Future<void> _saveWeatherCache(
@@ -256,8 +268,9 @@ class WeatherRepository {
     required String location,
     bool forceRefresh = false,
   }) {
+    _validateCoordinates(latitude, longitude);
     final key =
-        'weather_repository:refresh_current_weather:${latitude.toStringAsFixed(4)},${longitude.toStringAsFixed(4)}:${location.trim()}';
+        'weather_repository:refresh_current_weather:$latitude,$longitude:${location.trim()}';
 
     return _dedup.execute(
       key,

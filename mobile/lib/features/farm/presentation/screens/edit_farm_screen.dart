@@ -7,6 +7,7 @@ import '../../../../core/location/location_service.dart' as core_location;
 import '../../../../shared/widgets/ios/ios_layout.dart';
 import '../../../../shared/widgets/selection/farmmate_select.dart';
 import '../../../dashboard/providers/dashboard_provider.dart';
+import '../../../weather/providers/weather_provider.dart';
 import '../../data/models/farm_model.dart';
 import '../../providers/farm_provider.dart';
 import '../widgets/farm_location_picker.dart';
@@ -239,12 +240,16 @@ class _EditFarmScreenState extends State<EditFarmScreen> {
     });
 
     try {
-      await context.read<FarmProvider>().updateFarm(
+      final updatedFarm = await context.read<FarmProvider>().updateFarm(
         widget.farmId,
         _buildUpdateInput(),
       );
 
       if (!mounted) return;
+
+      if (_locationEdited && updatedFarm.isPrimary) {
+        context.read<WeatherProvider>().reloadForFarmSwitch();
+      }
 
       setState(() => _isSubmitting = false);
 
