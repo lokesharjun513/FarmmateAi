@@ -187,7 +187,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
       if (requestId != _requestId || !mounted) return;
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
-      if (mounted) {
+      if (mounted && requestId == _requestId) {
         setState(() => _isLoading = false);
       }
     }
@@ -226,7 +226,7 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
       if (requestId != _requestId || !mounted) return;
       _refreshError = e.toString().replaceFirst('Exception: ', '');
     } finally {
-      if (mounted) {
+      if (mounted && requestId == _requestId) {
         _spinController
           ..stop()
           ..value = 0;
@@ -245,6 +245,9 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
         old?.source != current?.source ||
         old?.label != current?.label) {
       ++_requestId;
+      _spinController
+        ..stop()
+        ..value = 0;
       _weather = null;
       _isLoading = false;
       _errorMessage = null;

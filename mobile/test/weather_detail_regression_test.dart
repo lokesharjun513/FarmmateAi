@@ -76,6 +76,34 @@ class _FakeWeatherRepository extends WeatherRepository {
   }
 }
 
+class _PendingWeatherRepository extends WeatherRepository {
+  final requests = <Completer<CurrentWeatherModel>>[];
+  final refreshes = <Completer<(CurrentWeatherModel, bool)>>[];
+
+  @override
+  Future<CurrentWeatherModel> getCurrentWeather({
+    required double latitude,
+    required double longitude,
+    required String location,
+  }) {
+    final request = Completer<CurrentWeatherModel>();
+    requests.add(request);
+    return request.future;
+  }
+
+  @override
+  Future<(CurrentWeatherModel, bool)> refreshCurrentWeather({
+    required double latitude,
+    required double longitude,
+    required String location,
+    bool forceRefresh = false,
+  }) {
+    final refresh = Completer<(CurrentWeatherModel, bool)>();
+    refreshes.add(refresh);
+    return refresh.future;
+  }
+}
+
 Future<_FakeWeatherRepository> _pumpDetail(WidgetTester tester, {_FakeWeatherRepository? repository, WeatherDetailContext? context, WeatherDetailSource source = WeatherDetailSource.farm, String? farmName}) async {
   final repo = repository ?? _FakeWeatherRepository();
   final ctx = context ?? WeatherDetailContext(latitude: 14.6, longitude: 79.6, label: 'Ramapuram, Kavali, Nellore, Andhra Pradesh', source: source, farmName: farmName);
@@ -213,8 +241,123 @@ void main() {
       expect(find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'), findsOneWidget);
       expect(find.text('Requested farm coordinates'), findsOneWidget);
       expect(find.text('WeatherAPI resolved location'), findsOneWidget);
-      expect(find.text('14.6?, 79.6?'), findsOneWidget);
+      expect(find.text('14.6°, 79.6°'), findsOneWidget);
       expect(find.text('Asia/Kolkata'), findsOneWidget);
+    });
+
+    testWidgets('stale farm request cannot clear the active farm loading state', (
+      tester,
+    ) async {
+      final repository = _PendingWeatherRepository();
+      WeatherDetailContext contextFor(double latitude, String name) =>
+          WeatherDetailContext(
+            latitude: latitude,
+            longitude: 79.6,
+            label: name,
+            source: WeatherDetailSource.farm,
+            farmName: name,
+          );
+      Widget detail(WeatherDetailContext context) => MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WeatherDetailScreen(
+          initialContext: context,
+          repository: repository,
+        ),
+      );
+
+      await tester.pumpWidget(detail(contextFor(14.6, 'Farm A')));
+      await tester.pump();
+      await tester.pumpWidget(detail(contextFor(13.75, 'Farm B')));
+      await tester.pump();
+      expect(repository.requests, hasLength(2));
+
+      IconButton refreshButton() => tester.widget<IconButton>(
+        find.byKey(const Key('weather_detail_refresh')),
+      );
+      expect(refreshButton().onPressed, isNull);
+
+      repository.requests[0].complete(_weather(temperature: 28));
+      await tester.pump();
+      expect(refreshButton().onPressed, isNull);
+      expect(find.text('28°'), findsNothing);
+
+      repository.requests[1].complete(_weather(temperature: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('31°'), findsWidgets);
+    });
+
+    testWidgets('switching farms stops a superseded refresh animation', (
+      tester,
+    ) async {
+      final repository = _PendingWeatherRepository();
+      WeatherDetailContext contextFor(double latitude, String name) =>
+          WeatherDetailContext(
+            latitude: latitude,
+            longitude: 79.6,
+            label: name,
+            source: WeatherDetailSource.farm,
+            farmName: name,
+          );
+      Widget detail(WeatherDetailContext context) => MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WeatherDetailScreen(
+          initialContext: context,
+          repository: repository,
+        ),
+      );
+
+      await tester.pumpWidget(detail(contextFor(14.6, 'Farm A')));
+      await tester.pump();
+      repository.requests[0].complete(_weather(temperature: 28));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('weather_detail_refresh')));
+      await tester.pump();
+      expect(repository.refreshes, hasLength(1));
+      expect(
+        tester
+            .widget<RotationTransition>(
+              find.descendant(
+                of: find.byKey(const Key('weather_detail_refresh')),
+                matching: find.byType(RotationTransition),
+              ),
+            )
+            .turns
+            .isAnimating,
+        isTrue,
+      );
+
+      await tester.pumpWidget(detail(contextFor(13.75, 'Farm B')));
+      await tester.pump();
+      expect(repository.requests, hasLength(2));
+      expect(
+        tester
+            .widget<RotationTransition>(
+              find.descendant(
+                of: find.byKey(const Key('weather_detail_refresh')),
+                matching: find.byType(RotationTransition),
+              ),
+            )
+            .turns
+            .isAnimating,
+        isFalse,
+      );
+
+      repository.refreshes[0].complete((_weather(temperature: 35), false));
+      await tester.pump();
+      expect(find.text('35°'), findsNothing);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const Key('weather_detail_refresh')),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      repository.requests[1].complete(_weather(temperature: 31));
+      await tester.pumpAndSettle();
+      expect(find.text('31°'), findsWidgets);
     });
 
     testWidgets('daylight progress labels before, during and after', (tester) async {
@@ -243,22 +386,22 @@ void main() {
       );
 
       await _pumpDetail(tester, repository: repository);
-      expect(find.text('28Â°'), findsWidgets);
+      expect(find.text('28°'), findsWidgets);
 
       await tester.tap(find.byKey(const Key('weather_detail_refresh')));
       await tester.pump();
 
       // Request in flight: previous data still visible, button disabled.
-      expect(find.text('28Â°'), findsWidgets);
-      expect(find.text('31Â°'), findsNothing);
+      expect(find.text('28°'), findsWidgets);
+      expect(find.text('31°'), findsNothing);
       expect(tester.widget<IconButton>(find.byKey(const Key('weather_detail_refresh'))).onPressed, isNull);
       expect(repository.refreshBypassedCache, isTrue);
 
       completer.complete((_weather(temperature: 31), false));
       await tester.pumpAndSettle();
 
-      expect(find.text('31Â°'), findsWidgets);
-      expect(find.text('28Â°'), findsNothing);
+      expect(find.text('31°'), findsWidgets);
+      expect(find.text('28°'), findsNothing);
       expect(repository.refreshCalls, 1);
       expect(repository.loadCalls, 1);
     });
@@ -331,7 +474,7 @@ void main() {
 
       // Previous data remains; failure is called out; fetch time is not
       // rewritten ("Fetched just now" must not appear).
-      expect(find.text('28Â°'), findsWidgets);
+      expect(find.text('28°'), findsWidgets);
       expect(find.textContaining('Refresh failed'), findsOneWidget);
       expect(find.textContaining('Fetched just now'), findsNothing);
     });

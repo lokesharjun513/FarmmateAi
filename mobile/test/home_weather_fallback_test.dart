@@ -20,6 +20,7 @@ const _fallbackWeather = CurrentWeatherModel(
   weatherCode: 80,
   weatherCondition: 'Light rain shower',
   rainProbability: 57,
+  currentHourRainProbability: 57,
 );
 
 const _location = LocationData(
@@ -107,6 +108,42 @@ void main() {
       // Exactly one device-location request fired.
       expect(locationService.calls, 1);
       expect(weatherRepository.calls, 1);
+    },
+  );
+
+  testWidgets(
+    'does not substitute daily rain probability when current-hour is missing',
+    (tester) async {
+      setPhoneSize(tester);
+
+      final dailyOnlyWeather = CurrentWeatherModel.fromJson({
+        'location': 'Kandukur',
+        'latitude': _location.latitude,
+        'longitude': _location.longitude,
+        'temperature': 29,
+        'wind_speed': 11,
+        'weather_code': 80,
+        'weather_condition': 'Light rain shower',
+        'rain_probability': 57,
+        'daily_rain_probability': 57,
+        'current_hour_rain_probability': null,
+      });
+      final dashboardProvider = providerFor(
+        testDashboard(weatherAvailable: false),
+      );
+      await dashboardProvider.refreshDashboard();
+
+      await tester.pumpWidget(
+        buildHomeApp(
+          provider: dashboardProvider,
+          farms: const [],
+          weatherRepository: FakeWeatherRepository(() async => dailyOnlyWeather),
+          locationService: FakeLocationService(_location),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('57%'), findsNothing);
     },
   );
 
