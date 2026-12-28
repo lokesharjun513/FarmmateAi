@@ -3,6 +3,10 @@
 **Date:** 2026-12-29
 **Scope:** Weather Details, dashboard weather fallback, Flutter-to-local-backend live requests, and focused regressions. No credential values are present in this report.
 
+> **Superseded disposition:** This report records the earlier `a69a08d`
+> checkpoint. The final regression audit and corrected failure classifications
+> are in [`FARMATE_AI_WEATHER_RELEASE_READINESS.md`](FARMATE_AI_WEATHER_RELEASE_READINESS.md).
+
 ## Summary
 
 - All four reported failures were reproduced independently.
