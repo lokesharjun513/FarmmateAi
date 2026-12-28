@@ -12,7 +12,6 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/dashboard_tokens.dart';
 import '../../../../app/theme/farmmate_theme.dart';
-import '../../../../core/utils/timezone_utils.dart';
 import '../../../crops/data/models/crop_season_model.dart';
 import '../../../crops/providers/crop_provider.dart';
 import '../../../crops/providers/crop_recommendation_provider.dart';
@@ -78,7 +77,6 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   bool _foreground = true;
   final _weatherKey = GlobalKey();
   bool _tickerEnabled = true;
-  bool _greetingLocationRequested = false;
   String? _weatherLocationsSignature;
 
   @override
@@ -156,7 +154,6 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
       _minute.value = DateTime.now();
       _refreshChangedSchedule();
       unawaited(_refreshWeather());
-      unawaited(_resolveDeviceForGreeting());
     });
   }
 
@@ -170,37 +167,6 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
         latitude: fix?.latitude,
         longitude: fix?.longitude,
       ),
-    );
-  }
-
-  /// Resolves device GPS once through the carousel provider and reuses its
-  /// coordinates for the greeting timezone - one location resolution, not two.
-  Future<void> _resolveDeviceForGreeting() async {
-    final carousel = context.read<WeatherCarouselProvider>();
-    final dashboard = context.read<DashboardProvider>();
-    if (_greetingLocationRequested ||
-        dashboard.greetingTimezone != null ||
-        !dashboard.hasDashboard ||
-        dashboard.isLoading) {
-      return;
-    }
-    final resolved = await carousel.resolveDeviceLocation(prompt: false);
-
-    if (!mounted ||
-        !_foreground ||
-        !_tickerEnabled ||
-        _greetingLocationRequested) {
-      return;
-    }
-
-    if (resolved == null) return;
-
-    _greetingLocationRequested = true;
-
-    if (dashboard.greetingTimezone != null || dashboard.isLoading) return;
-    await dashboard.refreshDashboard(
-      latitude: resolved.latitude,
-      longitude: resolved.longitude,
     );
   }
 
@@ -266,7 +232,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     }
   }
 
-  Future<void> _refreshAll() async {
+  Future<void> _refreshDashboardData() async {
     if (!mounted) return;
 
     final dashboard = context.read<DashboardProvider>();
@@ -274,9 +240,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     final crops = context.read<CropProvider>();
     final tasks = context.read<TaskProvider>();
     final notifications = context.read<NotificationProvider>();
-    final carousel = context.read<WeatherCarouselProvider>();
-
-    final location = carousel.deviceLocation;
+    final location = context.read<WeatherCarouselProvider>().deviceLocation;
 
     await Future.wait([
       dashboard.refreshDashboard(
@@ -287,7 +251,16 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
       crops.refreshCrops(),
       tasks.loadOverview(forceRefresh: true),
       notifications.load(forceRefresh: true),
-      carousel.refreshVisible(force: true),
+    ]);
+  }
+
+  /// Pull-to-refresh: dashboard data and weather are independent providers,
+  /// so they are refreshed concurrently without resetting each other's state.
+  Future<void> _refreshAll() async {
+    if (!mounted) return;
+    await Future.wait([
+      _refreshDashboardData(),
+      _refreshWeather(timerTick: false),
     ]);
   }
 
@@ -612,11 +585,15 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
         ? '0'
         : FarmNumbers.of(context).area(farm.landArea);
     final unit = farm.landUnit.trim();
-    final unitLabel = switch (unit.toLowerCase()) {
+    var unitLabel = switch (unit.toLowerCase()) {
       'acres' => context.l10n.t('farmAcres'),
       'hectares' => context.l10n.t('farmHectares'),
       _ => unit,
     };
+    // Singularize "1 Acres" -> "1 Acre" (and equivalent units).
+    if (farm.landArea == 1 && unitLabel.toLowerCase().endsWith('s')) {
+      unitLabel = unitLabel.substring(0, unitLabel.length - 1);
+    }
 
     return '$area $unitLabel';
   }
@@ -853,20 +830,6 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
 
     final name = dashboard.farmer.fullName;
 
-    final greetingTimezone = dashboardProvider.greetingTimezone;
-    if (greetingTimezone == null && !_greetingLocationRequested) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _foreground && _tickerEnabled) {
-          unawaited(_resolveDeviceForGreeting());
-        }
-      });
-    }
-
-    final dateLabel = greetingTimezone == null
-        ? null
-        : '${farmLocalToday(greetingTimezone)?.formatLong() ?? ""}'
-              '${dashboardProvider.isUsingLastKnownGpsTimezone ? " · ${l10n.t('lastKnown')}" : ""}';
-
     final taskTiles = _taskTiles(dashboard);
 
     final landSummary = dashboard.landTotals.isEmpty
@@ -892,7 +855,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
           _StaleBanner(onRetry: _refreshAll),
         ],
         const SizedBox(height: 18),
-        LiquidGreeting(name: name, dateLabel: dateLabel),
+        LiquidGreeting(name: name),
         const SizedBox(height: 22),
         KeyedSubtree(
           key: const Key('home_weather_carousel'),

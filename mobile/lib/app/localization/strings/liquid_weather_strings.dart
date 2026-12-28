@@ -38,6 +38,7 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwSunNow': 'Now {time}',
     'lwFarmWeatherFallback': 'Farm',
     'lwCarouselPage': 'Weather card {current} of {count}',
+    'lwViewForecast': 'View forecast',
     'lwGpsDeniedTitle': 'Location permission needed',
     'lwGpsDeniedHint':
         'Allow location access to see weather for your current location.',
@@ -102,6 +103,7 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwSunNow': 'ఇప్పుడు {time}',
     'lwFarmWeatherFallback': 'పొలం',
     'lwCarouselPage': 'వాతావరణ కార్డు {current} / {count}',
+    'lwViewForecast': 'వాతావరణం చూడండి',
     'lwGpsDeniedTitle': 'స్థాన అనుమతి అవసరం',
     'lwGpsDeniedHint':
         'మీ ప్రస్తుత స్థానం వాతావరణం చూడటానికి స్థాన ప్రాప్యతను అనుమతించండి.',
@@ -167,6 +169,7 @@ const Map<String, Map<String, String>> liquidWeatherStrings = {
     'lwSunNow': 'अभी {time}',
     'lwFarmWeatherFallback': 'खेत',
     'lwCarouselPage': 'मौसम कार्ड {current} / {count}',
+    'lwViewForecast': 'पूर्वानुमान देखें',
     'lwGpsDeniedTitle': 'स्थान अनुमति आवश्यक है',
     'lwGpsDeniedHint':
         'अपने वर्तमान स्थान का मौसम देखने के लिए स्थान पहुँच की अनुमति दें।',

@@ -75,7 +75,7 @@ class LiquidHeader extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: tokens.inkSecondary,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w400,
                       height: 1.2,
                     ),
@@ -104,24 +104,20 @@ class LiquidHeader extends StatelessWidget {
   }
 }
 
-/// Time-of-day greeting over the farmer's name.
+/// Device-clock greeting, date and time for the Home dashboard.
 ///
-/// The greeting follows the device's local clock ([GreetingPeriod]) and
-/// refreshes when the app resumes or when the period rolls over while the
-/// dashboard stays open. Empty names fall back to a localized "Farmer";
-/// long names stop at two lines with an ellipsis.
+/// The greeting, date and time are computed from [DateTime.now()] in the
+/// device's local timezone — never fetched from the backend. A private
+/// minute ticker updates the displayed time without rebuilding the rest of
+/// the dashboard, and the greeting/date refresh when the app resumes or at
+/// midnight.
 class LiquidGreeting extends StatefulWidget {
-  const LiquidGreeting({
-    super.key,
-    required this.name,
-    this.dateLabel,
-    this.clock,
-  });
+  const LiquidGreeting({super.key, required this.name, this.clock});
 
+  /// The farmer's full name from the dashboard model.
   final String name;
-  final String? dateLabel;
 
-  /// Optional clock override for tests. Defaults to [DateTime.now].
+  /// Clock override for tests. Defaults to [DateTime.now].
   final DateTime Function()? clock;
 
   @override
@@ -130,51 +126,88 @@ class LiquidGreeting extends StatefulWidget {
 
 class _LiquidGreetingState extends State<LiquidGreeting>
     with WidgetsBindingObserver {
-  Timer? _periodTimer;
-  late GreetingPeriod _period;
+  Timer? _minuteTimer;
+  DateTime _now = DateTime.now();
 
-  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+  DateTime _readNow() => widget.clock?.call() ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _period = GreetingPeriod.forTime(_now());
-    _schedulePeriodRefresh();
+    _now = _readNow();
+    _scheduleMinuteTick();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshPeriod();
+      _refreshNow();
     }
-  }
-
-  void _refreshPeriod() {
-    final period = GreetingPeriod.forTime(_now());
-    if (period != _period && mounted) {
-      setState(() => _period = period);
-    }
-    _schedulePeriodRefresh();
-  }
-
-  void _schedulePeriodRefresh() {
-    _periodTimer?.cancel();
-    final now = _now();
-    final next = GreetingPeriod.nextChangeAfter(now);
-    // One extra second so the boundary has definitely passed when it fires.
-    final delay = next.difference(now) + const Duration(seconds: 1);
-    _periodTimer = Timer(
-      delay.isNegative ? Duration.zero : delay,
-      _refreshPeriod,
-    );
   }
 
   @override
   void dispose() {
-    _periodTimer?.cancel();
+    _minuteTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _refreshNow() {
+    final now = _readNow();
+    if (!mounted || now == _now) return;
+    setState(() => _now = now);
+    _scheduleMinuteTick();
+  }
+
+  void _scheduleMinuteTick() {
+    _minuteTimer?.cancel();
+    final now = _readNow();
+    // Fire at the start of the next minute so the displayed minute hand
+    // stays correct, plus one second so the boundary has passed.
+    final nextMinute = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      now.minute + 1,
+    );
+    final delay = nextMinute.difference(now) + const Duration(seconds: 1);
+    _minuteTimer = Timer(delay.isNegative ? Duration.zero : delay, _refreshNow);
+  }
+
+  String _formatTime(DateTime now) {
+    final hour12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
+    final minute = now.minute.toString().padLeft(2, '0');
+    final period = now.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$minute $period';
+  }
+
+  String _formatDate(DateTime now) {
+    const weekdays = [
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${weekdays[now.weekday % 7]}, ${now.day} ${months[now.month - 1]}';
   }
 
   @override
@@ -183,48 +216,97 @@ class _LiquidGreetingState extends State<LiquidGreeting>
     final l10n = context.l10n;
     final trimmed = widget.name.trim();
     final displayName = trimmed.isEmpty ? l10n.t('lhFarmerFallback') : trimmed;
-    final dateLabel = widget.dateLabel;
+    final period = GreetingPeriod.forTime(_now);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if ((dateLabel ?? '').isNotEmpty) ...[
-          Text(
-            dateLabel!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DashboardType.caption(tokens.inkTertiary),
-          ),
-          const SizedBox(height: 6),
-        ],
-        Text(
-          l10n.t(_period.localizationKey),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: tokens.isDark
-                ? tokens.inkSecondary
-                : const Color(0xFF5A635E),
-            fontSize: 15,
-            fontWeight: FontWeight.w400,
-            letterSpacing: -0.1,
-            height: 1.25,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          displayName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: tokens.isDark ? tokens.ink : const Color(0xFF141A17),
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.6,
-            height: 1.15,
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Show date/time side-by-side only when there's enough horizontal
+        // room. On narrow screens the date is omitted (the time is in the
+        // status bar), keeping the header compact and overflow-free.
+        final showDateTime =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 380;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Left: greeting + farmer name.
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.t(period.localizationKey),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tokens.isDark
+                          ? tokens.inkSecondary
+                          : const Color(0xFF5A635E),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: -0.1,
+                      height: 1.25,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    strutStyle: const StrutStyle(forceStrutHeight: true),
+                    style: TextStyle(
+                      color: tokens.isDark
+                          ? tokens.ink
+                          : const Color(0xFF141A17),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (showDateTime) ...[
+              const SizedBox(width: 8),
+              // Right: date + time, right-aligned.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 100),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _formatDate(_now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.inkTertiary,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w500,
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _formatTime(_now),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

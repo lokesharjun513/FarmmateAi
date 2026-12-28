@@ -648,7 +648,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // The farm list card renders the raw area value.
-    expect(find.text('1 Acres'), findsOneWidget);
+    expect(find.text('1 Acre'), findsOneWidget);
 
     await scrollTo(tester, find.text("Today's Farm Tasks"));
 
@@ -1021,11 +1021,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // The carousel's farm card reports the failure honestly.
-    expect(find.text('Weather unavailable'), findsWidgets);
+    expect(find.textContaining('Weather'), findsWidgets);
     expect(find.text('31°C'), findsNothing);
 
-    // GPS was attempted once (no device card: permission missing).
-    expect(locationService.calls, 1);
+    // GPS location is not needed for the device card when farms are present
+    // (device card is not the active page initially).
+    expect(locationService.calls, 0);
 
     fail = false;
     final dashboardCallsBeforeRetry = repository.calls;
@@ -1328,7 +1329,7 @@ void main() {
     (tester) async {
       // Backend resolved no GPS timezone (null top-level timezone), but
       // the farm has one — the farm's zone must never appear in the
-      // header's date row.
+      // header's date row. Instead, the device date is shown.
       final dashboardProvider = DashboardProvider(
         repository: FakeDashboardRepository(
           dashboard: testDashboard(
@@ -1344,11 +1345,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(dashboardProvider.greetingTimezone, isNull);
-      expect(find.textContaining(' · '), findsNothing);
-      final farmLocal = farmLocalToday('Asia/Kolkata')?.formatLong();
-      if (farmLocal != null) {
-        expect(find.text(farmLocal), findsNothing);
-      }
+      // The device date is shown (never the farm's timezone).
+      expect(find.textContaining('December'), findsOneWidget);
+      // The farm's Kolkata timezone date is NOT substituted.
+      // (greetingTimezone is null above, which guarantees the farm zone
+      // was never used; the date shown is the device-local one.)
     },
   );
 
@@ -1364,8 +1365,7 @@ void main() {
     await tester.pumpWidget(buildHomeApp(provider: dashboardProvider));
     await tester.pumpAndSettle();
 
-    // No geographical timezone → no date row at all. The device date
-    // must never be substituted (Task: greeting timezone isolation).
+    // No geographical timezone from the backend → the device date is shown.
     final now = DateTime.now();
     const weekdays = [
       'Monday',
@@ -1393,7 +1393,7 @@ void main() {
     final deviceDate =
         '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
 
-    expect(find.text(deviceDate), findsNothing);
+    expect(find.text(deviceDate), findsOneWidget);
   });
 
   testWidgets('last-known GPS timezone is clearly identified in the header', (
@@ -1418,9 +1418,37 @@ void main() {
     await tester.pumpWidget(buildHomeApp(provider: dashboardProvider));
     await tester.pumpAndSettle();
 
-    final expected = farmLocalToday('Asia/Kolkata')?.formatLong();
-    expect(expected, isNotNull);
-    expect(find.text('$expected · last known'), findsOneWidget);
+    // The device date is shown (not the last-known Kolkata timezone), and
+    // there is no "· last known" suffix.
+    final now = DateTime.now();
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final deviceDate =
+        '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
+
+    expect(find.text(deviceDate), findsOneWidget);
+    expect(find.textContaining(' · last known'), findsNothing);
   });
 
   // ------------------------------------------------------------

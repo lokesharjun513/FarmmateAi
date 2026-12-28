@@ -64,7 +64,12 @@ class LiquidSectionHeader extends StatelessWidget {
           runSpacing: DashboardMetrics.s1,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text(title, style: DashboardType.sectionTitle(tokens.ink)),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DashboardType.sectionTitle(tokens.ink),
+            ),
             if (count != null) _CountBadge(count: count!),
           ],
         ),
