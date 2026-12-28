@@ -696,14 +696,45 @@ def make_rich_payload():
         "daily_chance_of_rain": 40,
         "maxtemp_c": 34.5,
         "mintemp_c": 22.1,
+        "avgtemp_c": 28.3,
+        "avghumidity": 73.0,
+        "daily_will_it_rain": 1,
         "totalprecip_mm": 3.2,
         "condition": {"code": 1063, "text": "Patchy rain possible"},
     }
+    first_day["astro"].update({
+        "sunrise": "06:35 AM",
+        "sunset": "05:49 PM",
+        "moonrise": "10:07 PM",
+        "moonset": "10:01 AM",
+        "moon_phase": "Waning Gibbous",
+        "moon_illumination": "72",
+    })
+    payload["location"].update({
+        "lat": 15.22704,
+        "lon": 79.87483,
+        "region": "Andhra Pradesh",
+        "country": "India",
+    })
+    payload["current"].update({
+        "gust_kph": 14.5,
+        "wind_degree": 99,
+        "cloud": 2,
+        "dewpoint_c": 22.0,
+        "heatindex_c": 26.5,
+        "windchill_c": 24.2,
+    })
     first_day["hour"] = [
         {
             "time": "2026-11-23 09:00",
             "temp_c": 30.0,
             "chance_of_rain": 25,
+            "precip_mm": 0.0,
+            "humidity": 70,
+            "wind_kph": 7.2,
+            "gust_kph": 11.0,
+            "wind_dir": "E",
+            "wind_degree": 99,
             "condition": {"code": 1000, "text": "Sunny"},
         },
         {
@@ -737,6 +768,18 @@ async def test_get_current_weather_parses_forecasts_and_extended_metrics():
     )).data
 
     assert result.wind_direction == "NE"
+    assert result.wind_gust == 14.5
+    assert result.wind_degree == 99
+    assert result.cloud_cover == 2
+    assert result.dew_point == 22.0
+    assert result.heat_index == 26.5
+    assert result.wind_chill == 24.2
+    assert result.provider_latitude == 15.22704
+    assert result.provider_longitude == 79.87483
+    assert result.latitude == 14.4426
+    assert result.longitude == 79.9865
+    assert result.provider_region == "Andhra Pradesh"
+    assert result.provider_country == "India"
     assert result.daily_high == 34.5
     assert result.daily_low == 22.1
 
@@ -747,6 +790,12 @@ async def test_get_current_weather_parses_forecasts_and_extended_metrics():
     assert first_hour.time.hour == 9
     assert first_hour.temperature == 30.0
     assert first_hour.rain_probability == 25
+    assert first_hour.rainfall_mm == 0
+    assert first_hour.humidity == 70
+    assert first_hour.wind_speed == 7.2
+    assert first_hour.wind_gust == 11.0
+    assert first_hour.wind_direction == "E"
+    assert first_hour.wind_degree == 99
     assert first_hour.weather_code == 0
     assert first_hour.weather_condition == "Sunny"
 
@@ -759,6 +808,15 @@ async def test_get_current_weather_parses_forecasts_and_extended_metrics():
     assert day.min_temperature == 22.1
     assert day.rain_probability == 40
     assert day.rainfall_mm == 3.2
+    assert day.average_temperature == 28.3
+    assert day.average_humidity == 73
+    assert day.will_it_rain is True
+    assert day.sunrise.hour == 6
+    assert day.sunset.hour == 17
+    assert day.moonrise.hour == 22
+    assert day.moonset.hour == 10
+    assert day.moon_phase == "Waning Gibbous"
+    assert day.moon_illumination == 72
     assert day.weather_code == 61
     assert day.date.tzinfo is not None
 
@@ -861,3 +919,19 @@ async def test_weather_rejects_invalid_coordinates(latitude, longitude):
         await service.get_current_weather(latitude, longitude)
 
     assert provider.called_with is None
+
+
+@pytest.mark.asyncio
+async def test_zero_coordinates_are_valid_and_forwarded_unchanged():
+    provider = MockWeatherProvider(make_payload())
+    service = WeatherService(
+        weather_provider=provider,
+        location_provider=MockLocationProvider(),
+        cache=WeatherCache(),
+    )
+
+    result = (await service.get_current_weather(0.0, 0.0)).data
+
+    assert provider.called_with == (0.0, 0.0)
+    assert result.latitude == 0.0
+    assert result.longitude == 0.0

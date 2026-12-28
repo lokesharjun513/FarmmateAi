@@ -254,6 +254,16 @@ class WeatherService:
             astro.get("sunset"),
             api_location.get("tz_id"),
         )
+        moonrise = self._parse_astro_time(
+            first_day.get("date"),
+            astro.get("moonrise"),
+            api_location.get("tz_id"),
+        )
+        moonset = self._parse_astro_time(
+            first_day.get("date"),
+            astro.get("moonset"),
+            api_location.get("tz_id"),
+        )
 
         # ------------------------------------------------------
         # 6. Provider location + last updated (WeatherAPI fields)
@@ -298,6 +308,10 @@ class WeatherService:
         return CurrentWeatherResponse(
             location=resolved_location,
             provider_location=provider_location,
+            provider_latitude=self._opt_float(api_location.get("lat")),
+            provider_longitude=self._opt_float(api_location.get("lon")),
+            provider_region=self._opt_text(api_location.get("region")),
+            provider_country=self._opt_text(api_location.get("country")),
             timezone=tz_id
             if isinstance(tz_id, str)
             and tz_id.strip()
@@ -310,10 +324,16 @@ class WeatherService:
             feels_like=self._opt_float(current.get("feelslike_c")),
             humidity=self._opt_int(current.get("humidity")),
             wind_speed=wind_speed,
+            wind_gust=self._opt_float(current.get("gust_kph")),
             wind_direction=wind_direction,
+            wind_degree=self._opt_int(current.get("wind_degree")),
             pressure=self._opt_float(current.get("pressure_mb")),
             visibility=self._opt_float(current.get("vis_km")),
             uv_index=self._opt_float(current.get("uv")),
+            cloud_cover=self._opt_int(current.get("cloud")),
+            dew_point=self._opt_float(current.get("dewpoint_c")),
+            heat_index=self._opt_float(current.get("heatindex_c")),
+            wind_chill=self._opt_float(current.get("windchill_c")),
             precipitation=self._opt_float(current.get("precip_mm")),
             weather_code=weather_code,
             weather_condition=weather_condition,
@@ -327,6 +347,10 @@ class WeatherService:
             daily_low=daily_low,
             sunrise=sunrise,
             sunset=sunset,
+            moonrise=moonrise,
+            moonset=moonset,
+            moon_phase=self._opt_text(astro.get("moon_phase")),
+            moon_illumination=self._opt_int(astro.get("moon_illumination")),
             hourly_forecast=hourly_forecast,
             daily_forecast=daily_forecast,
         )
@@ -429,11 +453,10 @@ class WeatherService:
                 if local_time is None or temperature is None:
                     continue
 
-                if not isinstance(api_code, int):
-                    continue
-
-                weather_code = int(
-                    WEATHERAPI_TO_WMO.get(api_code, api_code)
+                weather_code = (
+                    int(WEATHERAPI_TO_WMO.get(api_code, api_code))
+                    if isinstance(api_code, int)
+                    else None
                 )
 
                 text = condition.get("text")
@@ -451,6 +474,12 @@ class WeatherService:
                         rain_probability=cls._opt_int(
                             hour.get("chance_of_rain")
                         ),
+                        rainfall_mm=cls._opt_float(hour.get("precip_mm")),
+                        humidity=cls._opt_int(hour.get("humidity")),
+                        wind_speed=cls._opt_float(hour.get("wind_kph")),
+                        wind_gust=cls._opt_float(hour.get("gust_kph")),
+                        wind_direction=cls._opt_text(hour.get("wind_dir")),
+                        wind_degree=cls._opt_int(hour.get("wind_degree")),
                     )
                 )
 
@@ -487,8 +516,7 @@ class WeatherService:
 
             if (
                 local_date is None
-                or max_temperature is None
-                or min_temperature is None
+                or (max_temperature is None and min_temperature is None)
             ):
                 continue
 
@@ -496,6 +524,9 @@ class WeatherService:
 
             if not isinstance(condition, dict):
                 condition = {}
+            astro = day_entry.get("astro") or {}
+            if not isinstance(astro, dict):
+                astro = {}
 
             api_code = condition.get("code")
 
@@ -523,6 +554,37 @@ class WeatherService:
                     weather_code=weather_code,
                     rainfall_mm=cls._opt_float(
                         day.get("totalprecip_mm")
+                    ),
+                    average_temperature=cls._opt_float(day.get("avgtemp_c")),
+                    average_humidity=cls._opt_int(day.get("avghumidity")),
+                    will_it_rain=(
+                        None
+                        if cls._opt_int(day.get("daily_will_it_rain")) is None
+                        else bool(cls._opt_int(day.get("daily_will_it_rain")))
+                    ),
+                    sunrise=cls._parse_astro_time(
+                        day_entry.get("date"),
+                        astro.get("sunrise"),
+                        tz_id,
+                    ),
+                    sunset=cls._parse_astro_time(
+                        day_entry.get("date"),
+                        astro.get("sunset"),
+                        tz_id,
+                    ),
+                    moonrise=cls._parse_astro_time(
+                        day_entry.get("date"),
+                        astro.get("moonrise"),
+                        tz_id,
+                    ),
+                    moonset=cls._parse_astro_time(
+                        day_entry.get("date"),
+                        astro.get("moonset"),
+                        tz_id,
+                    ),
+                    moon_phase=cls._opt_text(astro.get("moon_phase")),
+                    moon_illumination=cls._opt_int(
+                        astro.get("moon_illumination")
                     ),
                 )
             )
@@ -571,6 +633,17 @@ class WeatherService:
     def _opt_int(value) -> int | None:
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             return int(round(float(value)))
+        if isinstance(value, str):
+            try:
+                return int(round(float(value.strip())))
+            except ValueError:
+                pass
+        return None
+
+    @staticmethod
+    def _opt_text(value) -> str | None:
+        if isinstance(value, str) and value.strip():
+            return value.strip()
         return None
 
     @staticmethod

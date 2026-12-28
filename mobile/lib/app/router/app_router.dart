@@ -365,16 +365,20 @@ GoRouter createRouter(
         path: '/weather',
         builder: (context, state) {
           final extra = state.extra as Map<String, dynamic>?;
+          final latitude = extra?['latitude'];
+          final longitude = extra?['longitude'];
           return WeatherDetailScreen(
             initialContext: extra != null
                 ? WeatherDetailContext(
-                    latitude: (extra['latitude'] as num).toDouble(),
-                    longitude: (extra['longitude'] as num).toDouble(),
-                    label: extra['label'] as String,
-                    source: WeatherDetailSource.values.byName(
-                      extra['source'] as String,
-                    ),
-                    farmName: extra['farmName'] as String?,
+                    latitude: latitude is num ? latitude.toDouble() : null,
+                    longitude: longitude is num ? longitude.toDouble() : null,
+                    label: extra['label']?.toString() ?? '',
+                    source:
+                        WeatherDetailSource.values
+                            .where((source) => source.name == extra['source'])
+                            .firstOrNull ??
+                        WeatherDetailSource.farm,
+                    farmName: extra['farmName']?.toString(),
                     onWeatherUpdated:
                         extra['onWeatherUpdated']
                             as void Function(CurrentWeatherModel)?,

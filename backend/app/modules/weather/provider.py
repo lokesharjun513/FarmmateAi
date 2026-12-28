@@ -154,7 +154,7 @@ class WeatherProvider:
             "q": f"{latitude},{longitude}",
             # Tomorrow is required to keep the current-hour lookup valid
             # when a cached response crosses midnight in the farm timezone.
-            "days": max(2, settings.WEATHER_FORECAST_DAYS),
+            "days": max(3, settings.WEATHER_FORECAST_DAYS),
             "aqi": "no",
             "alerts": "no",
         }

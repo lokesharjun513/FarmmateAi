@@ -21,8 +21,8 @@ enum WeatherDetailSource {
 /// update its cached weather for the same coordinates.
 @immutable
 class WeatherDetailContext {
-  final double latitude;
-  final double longitude;
+  final double? latitude;
+  final double? longitude;
   final String label;
   final WeatherDetailSource source;
 
@@ -31,6 +31,16 @@ class WeatherDetailContext {
   final String? farmName;
 
   final void Function(CurrentWeatherModel weather)? onWeatherUpdated;
+
+  bool get hasValidCoordinates =>
+      latitude != null &&
+      longitude != null &&
+      latitude!.isFinite &&
+      longitude!.isFinite &&
+      latitude! >= -90 &&
+      latitude! <= 90 &&
+      longitude! >= -180 &&
+      longitude! <= 180;
 
   const WeatherDetailContext({
     required this.latitude,

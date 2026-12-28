@@ -149,6 +149,11 @@ Weather notes:
   hour in the response timezone. `daily_rain_probability` is today's
   `daily_chance_of_rain`; legacy `rain_probability` remains an alias for
   that daily value. Missing hourly probability stays null, and zero is valid.
+* Current, hourly, daily and astronomy metrics are mapped from the same
+  WeatherAPI forecast response. Hourly and daily records retain their local
+  timestamps; provider-resolved coordinates and place metadata are separate
+  from the requested farm coordinates. The request asks for up to three
+  forecast days, subject to the configured WeatherAPI plan.
 * `bypass_cache=true` forces a fresh upstream request subject to a
   30-second per-coordinate throttle.
 * Cached failures fall back to the last successful observation for up to

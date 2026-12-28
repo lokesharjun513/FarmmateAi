@@ -148,4 +148,107 @@ void main() {
       expect(weather.rainProbability, 17);
     },
   );
+
+  test('parses complete current, hourly, daily and astronomy metrics', () {
+    final weather = CurrentWeatherModel.fromJson({
+      'location': 'Farm label',
+      'latitude': 15.22704,
+      'longitude': 79.87483,
+      'provider_location': 'Pokur, Andhra Pradesh, India',
+      'provider_latitude': 15.23,
+      'provider_longitude': 79.87,
+      'provider_region': 'Andhra Pradesh',
+      'provider_country': 'India',
+      'temperature': 24.2,
+      'feels_like': 27.3,
+      'humidity': 88,
+      'wind_speed': 8.6,
+      'wind_gust': 14.5,
+      'wind_direction': 'E',
+      'wind_degree': 99,
+      'pressure': 1016,
+      'visibility': 10,
+      'cloud_cover': 2,
+      'uv_index': 0,
+      'dew_point': 22,
+      'heat_index': 26.5,
+      'wind_chill': 24.2,
+      'precipitation': 0,
+      'moonrise': '2026-12-28T22:07:00+05:30',
+      'moonset': '2026-12-28T10:01:00+05:30',
+      'moon_phase': 'Waning Gibbous',
+      'moon_illumination': 72,
+      'hourly_forecast': [
+        {
+          'time': '2026-12-28T23:00:00+05:30',
+          'temperature': 24,
+          'weather_condition': 'Clear',
+          'rain_probability': 12,
+          'rainfall_mm': 0,
+          'humidity': 88,
+          'wind_speed': 8.6,
+          'wind_gust': 14.5,
+          'wind_direction': 'E',
+          'wind_degree': 99,
+        },
+      ],
+      'daily_forecast': [
+        {
+          'date': '2026-12-28T00:00:00+05:30',
+          'min_temperature': 22.8,
+          'max_temperature': 29.2,
+          'average_temperature': 25.6,
+          'weather_condition': 'Clear',
+          'rain_probability': 17,
+          'rainfall_mm': 0.11,
+          'average_humidity': 73,
+          'will_it_rain': false,
+          'sunrise': '2026-12-28T06:35:00+05:30',
+          'sunset': '2026-12-28T17:49:00+05:30',
+          'moon_phase': 'Waning Gibbous',
+          'moon_illumination': 72,
+        },
+        {
+          'date': '2026-12-29T00:00:00+05:30',
+          'min_temperature': 23.4,
+          'max_temperature': 29,
+          'average_temperature': 25.8,
+          'weather_condition': 'Rain',
+          'rain_probability': 68,
+          'rainfall_mm': 1.99,
+        },
+        {
+          'date': '2026-12-30T00:00:00+05:30',
+          'min_temperature': 23.5,
+          'max_temperature': 29.5,
+          'average_temperature': 26.2,
+          'weather_condition': 'Rain',
+          'rain_probability': 54,
+          'rainfall_mm': 0.82,
+        },
+      ],
+    });
+
+    expect(weather.latitude, 15.22704);
+    expect(weather.longitude, 79.87483);
+    expect(weather.providerLatitude, 15.23);
+    expect(weather.providerLongitude, 79.87);
+    expect(weather.providerRegion, 'Andhra Pradesh');
+    expect(weather.providerCountry, 'India');
+    expect(weather.windGust, 14.5);
+    expect(weather.windDegree, 99);
+    expect(weather.cloudCover, 2);
+    expect(weather.dewPoint, 22);
+    expect(weather.heatIndex, 26.5);
+    expect(weather.windChill, 24.2);
+    expect(weather.hourlyForecast.single.rainfallMm, 0);
+    expect(weather.hourlyForecast.single.windDegree, 99);
+    expect(weather.dailyForecast, hasLength(3));
+    expect(weather.dailyForecast.first.averageTemperature, 25.6);
+    expect(weather.dailyForecast.first.averageHumidity, 73);
+    expect(weather.dailyForecast.first.willItRain, false);
+    expect(weather.dailyForecast.last.rainfallMm, 0.82);
+    expect(weather.moonPhase, 'Waning Gibbous');
+    expect(weather.moonIllumination, 72);
+  });
 }

@@ -151,6 +151,15 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
   Future<void> _loadForContext(WeatherDetailContext ctx) async {
     if (_isLoading) return;
 
+    if (!ctx.hasValidCoordinates) {
+      setState(() {
+        _weather = null;
+        _isLoading = false;
+        _errorMessage = 'updateFarmLocationForWeather';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -162,8 +171,8 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
 
     try {
       final weather = await _detailRepository.getCurrentWeather(
-        latitude: ctx.latitude,
-        longitude: ctx.longitude,
+        latitude: ctx.latitude!,
+        longitude: ctx.longitude!,
         location: ctx.label,
       );
 
@@ -196,8 +205,8 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
 
     try {
       final (weather, wasStale) = await _detailRepository.refreshCurrentWeather(
-        latitude: ctx.latitude,
-        longitude: ctx.longitude,
+        latitude: ctx.latitude!,
+        longitude: ctx.longitude!,
         location: ctx.label,
         forceRefresh: true,
       );
@@ -221,6 +230,24 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
           ..value = 0;
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WeatherDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget.initialContext;
+    final current = widget.initialContext;
+    if (old?.latitude != current?.latitude ||
+        old?.longitude != current?.longitude ||
+        old?.source != current?.source ||
+        old?.label != current?.label) {
+      ++_requestId;
+      _weather = null;
+      _isLoading = false;
+      _errorMessage = null;
+      _refreshError = null;
+      if (current != null) _loadForContext(current);
     }
   }
 
@@ -435,7 +462,9 @@ class _WeatherDetailScreenState extends State<WeatherDetailScreen>
       return _buildEmpty(
         theme: theme,
         onRetry: () => _loadForContext(widget.initialContext!),
-        errorMessage: _errorMessage,
+        errorMessage: _errorMessage == 'updateFarmLocationForWeather'
+            ? context.l10n.t('farmNoLocationSaved')
+            : _errorMessage,
       );
     }
 
@@ -1453,7 +1482,9 @@ class _HourlyForecastSection extends StatelessWidget {
                     ),
                     WeatherConditionIcon(
                       kind: weatherKindFrom(
-                        weatherCode: hour.weatherCode,
+                        weatherCode:
+                            hour.weatherCode ??
+                            CurrentWeatherModel.weatherCodeMissing,
                         weatherCondition: hour.weatherCondition,
                       ),
                       isDay: local.hour >= 6 && local.hour < 18,

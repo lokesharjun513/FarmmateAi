@@ -8,19 +8,34 @@ class HourlyForecast(BaseModel):
 
     time: datetime
     temperature: float
-    weather_code: int
+    weather_code: int | None = None
     weather_condition: str
     rain_probability: int | None = None
+    rainfall_mm: float | None = None
+    humidity: int | None = None
+    wind_speed: float | None = None
+    wind_gust: float | None = None
+    wind_direction: str | None = None
+    wind_degree: int | None = None
 
 
 class ForecastDay(BaseModel):
     date: datetime
-    min_temperature: float
-    max_temperature: float
+    min_temperature: float | None
+    max_temperature: float | None
     weather_condition: str
     rain_probability: int | None = None
     weather_code: int | None = None
     rainfall_mm: float | None = None
+    average_temperature: float | None = None
+    average_humidity: int | None = None
+    will_it_rain: bool | None = None
+    sunrise: datetime | None = None
+    sunset: datetime | None = None
+    moonrise: datetime | None = None
+    moonset: datetime | None = None
+    moon_phase: str | None = None
+    moon_illumination: int | None = None
 
 
 class ForecastResponse(BaseModel):
@@ -41,6 +56,10 @@ class CurrentWeatherResponse(BaseModel):
     # (e.g. WeatherAPI.com's nearest settlement). This is the
     # actual location the provider served weather for.
     provider_location: str | None = None
+    provider_latitude: float | None = None
+    provider_longitude: float | None = None
+    provider_region: str | None = None
+    provider_country: str | None = None
 
     # IANA timezone of the weather observation point (e.g.
     # "Asia/Kolkata"). Clients use it to render sunrise/sunset and
@@ -62,15 +81,21 @@ class CurrentWeatherResponse(BaseModel):
     humidity: int | None = None
 
     wind_speed: float
+    wind_gust: float | None = None
 
     # Compass direction reported by the provider (e.g. "NE").
     wind_direction: str | None = None
+    wind_degree: int | None = None
 
     pressure: float | None = None
 
     visibility: float | None = None
 
     uv_index: float | None = None
+    cloud_cover: int | None = None
+    dew_point: float | None = None
+    heat_index: float | None = None
+    wind_chill: float | None = None
 
     precipitation: float | None = None
 
@@ -90,6 +115,10 @@ class CurrentWeatherResponse(BaseModel):
     sunrise: datetime | None = None
 
     sunset: datetime | None = None
+    moonrise: datetime | None = None
+    moonset: datetime | None = None
+    moon_phase: str | None = None
+    moon_illumination: int | None = None
 
     # Empty lists when the provider/plan does not return forecasts.
     hourly_forecast: list[HourlyForecast] = []
