@@ -1023,7 +1023,7 @@ class _CarouselContentCard extends StatelessWidget {
                   Expanded(
                     child: _WeatherMetricRow(
                       icon: DashboardIconRole.metricRainChance,
-                      label: l10n.t('rainChance'),
+                      label: l10n.t('rainChanceThisHour'),
                       value: display.rainProbability != null
                           ? FarmNumbers.of(
                               context,
@@ -1213,7 +1213,7 @@ class _DisplayWeather {
       humidity: weather.humidity,
       condition: weather.weatherCondition,
       weatherCode: weather.weatherCode,
-      rainProbability: weather.rainProbability,
+      rainProbability: weather.currentHourRainProbability,
       windSpeed: weather.windSpeed,
       feelsLike: weather.feelsLike,
       locationLabel: weather.location,

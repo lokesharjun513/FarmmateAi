@@ -106,4 +106,46 @@ void main() {
     expect(weather.hourlyForecast, isEmpty);
     expect(weather.dailyForecast, isEmpty);
   });
+
+  test(
+    'parses current-hour and daily probability separately, including zero',
+    () {
+      final weather = CurrentWeatherModel.fromJson({
+        'location': 'Kavali',
+        'latitude': 14.9,
+        'longitude': 79.9,
+        'temperature': 31,
+        'wind_speed': 8,
+        'weather_code': 0,
+        'weather_condition': 'Clear',
+        'rain_probability': 17,
+        'daily_rain_probability': 17,
+        'current_hour_rain_probability': 0,
+      });
+
+      expect(weather.currentHourRainProbability, 0);
+      expect(weather.dailyRainProbability, 17);
+      expect(weather.rainProbability, 17);
+    },
+  );
+
+  test(
+    'legacy rain_probability remains daily and missing hour stays unavailable',
+    () {
+      final weather = CurrentWeatherModel.fromJson({
+        'location': 'Kavali',
+        'latitude': 14.9,
+        'longitude': 79.9,
+        'temperature': 31,
+        'wind_speed': 8,
+        'weather_code': 0,
+        'weather_condition': 'Clear',
+        'rain_probability': 17,
+      });
+
+      expect(weather.currentHourRainProbability, isNull);
+      expect(weather.dailyRainProbability, 17);
+      expect(weather.rainProbability, 17);
+    },
+  );
 }

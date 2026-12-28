@@ -27,6 +27,8 @@ def test_current_weather_response_valid():
         "weather_code": 63,
         "weather_condition": "Moderate Rain",
         "rain_probability": 70,
+        "daily_rain_probability": 70,
+        "current_hour_rain_probability": 0,
         "sunrise": datetime(2026, 8, 15, 6, 0),
         "sunset": datetime(2026, 8, 15, 18, 30),
     }
@@ -43,6 +45,8 @@ def test_current_weather_response_valid():
     assert result.weather_code == 63
     assert result.weather_condition == "Moderate Rain"
     assert result.rain_probability == 70
+    assert result.daily_rain_probability == 70
+    assert result.current_hour_rain_probability == 0
 
 
 def test_current_weather_response_optional_fields_default_to_none():

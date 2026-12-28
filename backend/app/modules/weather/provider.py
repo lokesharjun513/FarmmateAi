@@ -152,7 +152,9 @@ class WeatherProvider:
         params = {
             "key": api_key,
             "q": f"{latitude},{longitude}",
-            "days": settings.WEATHER_FORECAST_DAYS,
+            # Tomorrow is required to keep the current-hour lookup valid
+            # when a cached response crosses midnight in the farm timezone.
+            "days": max(2, settings.WEATHER_FORECAST_DAYS),
             "aqi": "no",
             "alerts": "no",
         }

@@ -87,9 +87,10 @@ async def test_provider_success_builds_request(monkeypatch):
 
     assert data["current"]["temp_c"] == 32.5
 
-    # Forecast endpoint contract: days=1, aqi=no, alerts=no,
+    # Include tomorrow so current-hour selection stays valid across midnight.
+    # Forecast endpoint contract: days=2, aqi=no, alerts=no,
     # q=latitude,longitude, key passed as query parameter.
-    assert captured["params"]["days"] == "1"
+    assert captured["params"]["days"] == "2"
     assert captured["params"]["aqi"] == "no"
     assert captured["params"]["alerts"] == "no"
     assert captured["params"]["q"] == "14.4,79.9"

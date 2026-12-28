@@ -61,6 +61,33 @@ void main() {
     expect(l10n.t('__missing_key__'), '__missing_key__');
   });
 
+  test('current-hour rain chance is localized', () {
+    expect(
+      AppLocalizations(const Locale('en')).t('lwRainChanceThisHour'),
+      'Rain chance · This hour',
+    );
+    expect(
+      AppLocalizations(const Locale('en')).t('rainChanceThisHour'),
+      'Rain chance · This hour',
+    );
+    expect(
+      AppLocalizations(const Locale('te')).t('lwRainChanceThisHour'),
+      isNot('lwRainChanceThisHour'),
+    );
+    expect(
+      AppLocalizations(const Locale('te')).t('rainChanceThisHour'),
+      isNot('rainChanceThisHour'),
+    );
+    expect(
+      AppLocalizations(const Locale('hi')).t('lwRainChanceThisHour'),
+      isNot('lwRainChanceThisHour'),
+    );
+    expect(
+      AppLocalizations(const Locale('hi')).t('rainChanceThisHour'),
+      isNot('rainChanceThisHour'),
+    );
+  });
+
   test('dates are formatted per locale', () async {
     await initializeDateFormatting();
 

@@ -795,10 +795,19 @@ class _WeatherDetailContent extends StatelessWidget {
                 theme: theme,
                 icon: Icons.umbrella_rounded,
                 label: l10n.t('rainChance'),
-                value: weather.rainProbability == null
+                value:
+                    (weather.dailyRainProbability ?? weather.rainProbability) ==
+                        null
                     ? null
-                    : FarmNumbers.of(context).whole(weather.rainProbability!),
-                unit: weather.rainProbability != null ? '%' : '',
+                    : FarmNumbers.of(context).whole(
+                        weather.dailyRainProbability ??
+                            weather.rainProbability!,
+                      ),
+                unit:
+                    (weather.dailyRainProbability ?? weather.rainProbability) !=
+                        null
+                    ? '%'
+                    : '',
               ),
             ];
             if (constraints.maxWidth < 340 * scale) {

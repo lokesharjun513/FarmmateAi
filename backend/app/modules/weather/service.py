@@ -111,6 +111,15 @@ class WeatherService:
         # - a caller-supplied label always wins,
         # - a cached label is not reused for callers that supplied none.
         data = result.data
+        now = datetime.now(timezone.utc)
+        current_hour_rain_probability, daily_rain_probability = (
+            self._select_current_rain_probabilities(
+                data.hourly_forecast,
+                data.daily_forecast,
+                data.timezone,
+                now,
+            )
+        )
 
         caller_label = (
             location.strip()
@@ -132,6 +141,13 @@ class WeatherService:
                 "location": resolved_label,
                 "latitude": float(latitude),
                 "longitude": float(longitude),
+                "current_hour_rain_probability": current_hour_rain_probability,
+                "daily_rain_probability": daily_rain_probability,
+                "rain_probability": (
+                    daily_rain_probability
+                    if daily_rain_probability is not None
+                    else data.rain_probability
+                ),
             }
         )
 
@@ -304,6 +320,9 @@ class WeatherService:
             rain_probability=self._opt_int(
                 day.get("daily_chance_of_rain")
             ),
+            daily_rain_probability=self._opt_int(
+                day.get("daily_chance_of_rain")
+            ),
             daily_high=daily_high,
             daily_low=daily_low,
             sunrise=sunrise,
@@ -311,6 +330,62 @@ class WeatherService:
             hourly_forecast=hourly_forecast,
             daily_forecast=daily_forecast,
         )
+
+    @staticmethod
+    def _farm_local_now(
+        tz_id: str | None,
+        now: datetime | None = None,
+    ) -> datetime | None:
+        if not tz_id:
+            return None
+
+        try:
+            tz = ZoneInfo(str(tz_id))
+        except (TypeError, ValueError, ZoneInfoNotFoundError):
+            return None
+
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            current = current.replace(tzinfo=tz)
+        return current.astimezone(tz)
+
+    @classmethod
+    def _select_current_rain_probabilities(
+        cls,
+        hourly_forecast: list[HourlyForecast],
+        daily_forecast: list[ForecastDay],
+        tz_id: str | None,
+        now: datetime | None = None,
+    ) -> tuple[int | None, int | None]:
+        local_now = cls._farm_local_now(tz_id, now)
+        if local_now is None:
+            return None, None
+        tz = local_now.tzinfo
+
+        def to_farm_local(value: datetime) -> datetime:
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=tz)
+            return value.astimezone(tz)
+
+        current_hour_probability = next(
+            (
+                hour.rain_probability
+                for hour in hourly_forecast
+                if to_farm_local(hour.time).date() == local_now.date()
+                and to_farm_local(hour.time).hour == local_now.hour
+            ),
+            None,
+        )
+        daily_probability = next(
+            (
+                day.rain_probability
+                for day in daily_forecast
+                if to_farm_local(day.date).date() == local_now.date()
+            ),
+            None,
+        )
+
+        return current_hour_probability, daily_probability
 
     @classmethod
     def _parse_hourly_forecast(

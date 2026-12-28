@@ -145,6 +145,10 @@ Weather notes:
 * `CurrentWeatherResponse` carries the provider's IANA timezone, current
   measurements, sunrise/sunset, `hourly_forecast` and `daily_forecast`
   (empty lists when the provider/plan does not return them).
+* `current_hour_rain_probability` is the `chance_of_rain` for the current
+  hour in the response timezone. `daily_rain_probability` is today's
+  `daily_chance_of_rain`; legacy `rain_probability` remains an alias for
+  that daily value. Missing hourly probability stays null, and zero is valid.
 * `bypass_cache=true` forces a fresh upstream request subject to a
   30-second per-coordinate throttle.
 * Cached failures fall back to the last successful observation for up to

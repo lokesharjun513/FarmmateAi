@@ -78,7 +78,10 @@ class CurrentWeatherResponse(BaseModel):
 
     weather_condition: str
 
+    # Legacy clients read rain_probability as today's daily chance.
     rain_probability: int | None = None
+    daily_rain_probability: int | None = None
+    current_hour_rain_probability: int | None = None
 
     # Today's provider min/max, when reported.
     daily_high: float | None = None

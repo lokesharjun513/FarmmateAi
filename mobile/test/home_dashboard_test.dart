@@ -470,7 +470,7 @@ NotchedNavItem _navItem(
 
 /// Default farm-card weather used by the harness (matches the shape of
 /// the dashboard weather in [testDashboard]).
-CurrentWeatherModel testFarmWeather() {
+CurrentWeatherModel testFarmWeather({int? currentHourRainProbability = 20}) {
   return CurrentWeatherModel(
     location: 'Ramapuram, Kavali, Nellore, Andhra Pradesh',
     latitude: 14.6,
@@ -484,6 +484,8 @@ CurrentWeatherModel testFarmWeather() {
     weatherCode: 1000,
     weatherCondition: 'Sunny',
     rainProbability: 20,
+    dailyRainProbability: 20,
+    currentHourRainProbability: currentHourRainProbability,
     // UTC instants; Asia/Kolkata is UTC+5:30, so these render 06:36 and 18:15 IST.
     sunrise: DateTime.utc(2026, 12, 8, 1, 6),
     sunset: DateTime.utc(2026, 12, 8, 12, 45),
@@ -732,7 +734,13 @@ void main() {
     await cropProvider.loadCrops();
 
     await tester.pumpWidget(
-      buildHomeApp(provider: provider, cropProvider: cropProvider),
+      buildHomeApp(
+        provider: provider,
+        cropProvider: cropProvider,
+        weatherRepository: FakeWeatherRepository(
+          () async => testFarmWeather(currentHourRainProbability: 0),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -752,7 +760,8 @@ void main() {
     // dashboard payload); adjacent cards can duplicate texts.
     expect(find.text('Clear sky'), findsWidgets);
     expect(find.text('64%'), findsWidgets);
-    expect(find.text('20%'), findsWidgets);
+    expect(find.text('0%'), findsWidgets);
+    expect(find.text('Rain chance · This hour'), findsOneWidget);
     expect(find.text('13 km/h'), findsWidgets);
     expect(find.textContaining('Ramapuram'), findsWidgets);
 
@@ -1238,6 +1247,8 @@ void main() {
         weatherCode: 80,
         weatherCondition: 'Light rain shower',
         rainProbability: 57,
+        dailyRainProbability: 57,
+        currentHourRainProbability: 57,
       ),
     );
     await tester.pumpAndSettle();
@@ -1794,6 +1805,8 @@ void main() {
       weatherCode: 1000,
       weatherCondition: 'Sunny',
       rainProbability: 20,
+      dailyRainProbability: 20,
+      currentHourRainProbability: 20,
       sunrise: DateTime.utc(2026, 12, 8, 1, 6),
       sunset: DateTime.utc(2026, 12, 8, 12, 45),
       timezone: 'Asia/Kolkata',

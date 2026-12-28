@@ -969,7 +969,7 @@ class _MetricsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final humidity = weather.humidity;
-    final rainChance = weather.rainProbability;
+    final rainChance = weather.currentHourRainProbability;
     final windSpeed = weather.windSpeed;
 
     final windValue = windSpeed < 1
@@ -995,7 +995,7 @@ class _MetricsRow extends StatelessWidget {
         Expanded(
           child: _MetricChip(
             iconSlug: meteoconsRaindropSlug,
-            label: l10n.t('lwRainChance'),
+            label: l10n.t('lwRainChanceThisHour'),
             value: rainChance == null
                 ? null
                 : FarmNumbers.of(context).percent(rainChance),
@@ -1068,7 +1068,7 @@ class _MetricChip extends StatelessWidget {
                 Expanded(
                   child: Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: palette.metricLabel,

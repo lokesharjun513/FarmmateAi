@@ -44,7 +44,11 @@ class CurrentWeatherModel {
   /// clear sky (code 0).
   static const int weatherCodeMissing = -1;
   final String weatherCondition;
+
+  /// Backward-compatible alias for today's daily rain probability.
   final int? rainProbability;
+  final int? dailyRainProbability;
+  final int? currentHourRainProbability;
 
   final DateTime? sunrise;
   final DateTime? sunset;
@@ -74,6 +78,8 @@ class CurrentWeatherModel {
     required this.weatherCode,
     required this.weatherCondition,
     this.rainProbability,
+    this.dailyRainProbability,
+    this.currentHourRainProbability,
     this.sunrise,
     this.sunset,
   });
@@ -105,7 +111,15 @@ class CurrentWeatherModel {
       dailyForecast: _parseDaily(json['daily_forecast']),
       weatherCode: _toNullableInt(json['weather_code']) ?? weatherCodeMissing,
       weatherCondition: json['weather_condition']?.toString() ?? 'Unknown',
-      rainProbability: _toNullableInt(json['rain_probability']),
+      rainProbability: _toNullableInt(
+        json['rain_probability'] ?? json['daily_rain_probability'],
+      ),
+      dailyRainProbability: _toNullableInt(
+        json['daily_rain_probability'] ?? json['rain_probability'],
+      ),
+      currentHourRainProbability: _toNullableInt(
+        json['current_hour_rain_probability'],
+      ),
       sunrise: _toDateTime(json['sunrise']),
       sunset: _toDateTime(json['sunset']),
     );
