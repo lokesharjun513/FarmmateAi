@@ -9,18 +9,18 @@ class WeatherCardTheme {
   const WeatherCardTheme._();
 
   static const _sunny = WeatherCardThemeEntry(
-    gradient: [Color(0xFFBD813B), Color(0xFFF3CD83)],
-    primaryText: Color(0xFF17271F),
-    secondaryText: Color(0xFF14271E),
+    gradient: [Color(0xFFA96E32), Color(0xFFD4A254), Color(0xFFEAC47C)],
+    primaryText: Color(0xFF050C07),
+    secondaryText: Color(0xFF050C07),
     metricSurface: Color(0x33FFFFFF),
-    metricLabel: Color(0xFF263A31),
-    metricValue: Color(0xFF14271E),
+    metricLabel: Color(0xFF050C07),
+    metricValue: Color(0xFF050C07),
     divider: Color(0x5535463C),
-    refresh: Color(0xFF20372D),
-    icon: Color(0xFF14271E),
+    refresh: Color(0xFF050C07),
+    icon: Color(0xFF050C07),
     border: Color(0x665B492D),
     badgeSurface: Color(0x33FFFFFF),
-    badgeText: Color(0xFF17271F),
+    badgeText: Color(0xFF050C07),
     condition: MeteoconsCondition.clear,
   );
   static const _blue = WeatherCardThemeEntry(
@@ -160,17 +160,17 @@ class WeatherCardTheme {
   );
   static const _sunrise = WeatherCardThemeEntry(
     gradient: [Color(0xFFA96B58), Color(0xFFE8B67D)],
-    primaryText: Color(0xFF2C211D),
-    secondaryText: Color(0xFF2C211D),
+    primaryText: Color(0xFF100804),
+    secondaryText: Color(0xFF100804),
     metricSurface: Color(0x33FFFFFF),
-    metricLabel: Color(0xFF2C211D),
-    metricValue: Color(0xFF2C211D),
+    metricLabel: Color(0xFF100804),
+    metricValue: Color(0xFF100804),
     divider: Color(0x5548362F),
-    refresh: Color(0xFF2C211D),
-    icon: Color(0xFF2C211D),
+    refresh: Color(0xFF100804),
+    icon: Color(0xFF100804),
     border: Color(0x6648362F),
     badgeSurface: Color(0x33FFFFFF),
-    badgeText: Color(0xFF2C211D),
+    badgeText: Color(0xFF100804),
     condition: MeteoconsCondition.clear,
   );
   static const _sunset = WeatherCardThemeEntry(

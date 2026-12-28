@@ -488,6 +488,7 @@ CurrentWeatherModel testFarmWeather() {
     sunrise: DateTime.utc(2026, 12, 8, 1, 6),
     sunset: DateTime.utc(2026, 12, 8, 12, 45),
     lastUpdated: DateTime.utc(2026, 12, 28, 3),
+    fetchedAt: DateTime.utc(2026, 12, 28, 9, 30),
     timezone: 'Asia/Kolkata',
   );
 }
@@ -554,17 +555,13 @@ Future<void> scrollTo(WidgetTester tester, Finder finder) async {
 
     if (rect.top >= 0 && rect.bottom <= viewportHeight) break;
 
-    final max = tester.state<ScrollableState>(outer).position.maxScrollExtent;
-
-    tester
-        .state<ScrollableState>(outer)
-        .position
-        .jumpTo(
-          (tester.state<ScrollableState>(outer).position.pixels + 300).clamp(
-            0,
-            max,
-          ),
-        );
+    final position = tester.state<ScrollableState>(outer).position;
+    final delta = rect.top < 0
+        ? rect.top - 16
+        : rect.bottom - viewportHeight + 16;
+    position.jumpTo(
+      (position.pixels + delta).clamp(0, position.maxScrollExtent),
+    );
 
     await tester.pumpAndSettle();
   }
@@ -649,12 +646,45 @@ void main() {
         '../../docs/screenshots/Premium_Dashboard_Redesign/dashboard_390x844.png',
       ),
     );
+    await expectLater(
+      find.byKey(const Key('home_weather_card')),
+      matchesGoldenFile(
+        '../../docs/screenshots/Premium_Dashboard_Redesign/weather_card_refinement_390x844.png',
+      ),
+    );
     expect(find.textContaining('Updated '), findsOneWidget);
     await expectLater(
       find.byKey(const Key('home_notification_button')),
       matchesGoldenFile(
         '../../docs/screenshots/Premium_Dashboard_Redesign/notification_bell_closeup.png',
       ),
+    );
+  });
+
+  testWidgets('weather card age uses observation time, not fetch time', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+    final provider = providerFor(testDashboard());
+    await provider.refreshDashboard();
+
+    await tester.pumpWidget(
+      buildHomeApp(
+        provider: provider,
+        clock: () => DateTime.utc(2026, 12, 28, 3, 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Updated 10 min ago'), findsOneWidget);
+    expect(find.text('Updated just now'), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('home_weather_page_view'))).height,
+      lessThan(360),
+    );
+    expect(
+      find.byTooltip('Ramapuram, Kavali, Nellore, Andhra Pradesh'),
+      findsOneWidget,
     );
   });
 
@@ -1012,6 +1042,7 @@ void main() {
     expect(find.text('Ready to grow?'), findsOneWidget);
     expect(find.text('No crop advice yet'), findsNothing);
 
+    await scrollTo(tester, find.byKey(const Key('home_plan_crop_button')));
     await tester.tap(find.byKey(const Key('home_plan_crop_button')));
     await tester.pumpAndSettle();
 
@@ -1242,6 +1273,7 @@ void main() {
     expect(find.text('Advice unavailable'), findsOneWidget);
     expect(find.text('High'), findsNothing);
 
+    await scrollTo(tester, find.byKey(const Key('home_advisor_retry_button')));
     await tester.tap(find.byKey(const Key('home_advisor_retry_button')));
     await tester.pumpAndSettle();
 
@@ -1336,6 +1368,41 @@ void main() {
     await scrollTo(tester, find.text('Ask FarmMate AI'));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'localized land and weather cards fit narrow large-text layouts',
+    (tester) async {
+      setPhoneSize(tester, size: const Size(320, 720));
+
+      for (final (locale, expectedArea) in const [
+        (Locale('en'), '1 Acre'),
+        (Locale('te'), '1 ఎకరం'),
+        (Locale('hi'), '1 एकड़'),
+      ]) {
+        final provider = providerFor(testDashboard(landArea: 1));
+        await provider.refreshDashboard();
+        await tester.pumpWidget(
+          buildHomeApp(
+            provider: provider,
+            farms: [testFarmModel(landArea: 1)],
+            locale: locale,
+            textScale: 1.7,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull, reason: locale.languageCode);
+        await scrollTo(
+          tester,
+          find.byKey(const Key('dashboard_section_farms')),
+        );
+        expect(find.text(expectedArea), findsWidgets);
+        expect(find.textContaining('1 Acres'), findsNothing);
+        expect(tester.takeException(), isNull, reason: locale.languageCode);
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   // ------------------------------------------------------------
   // Phase 5: premium farm cards

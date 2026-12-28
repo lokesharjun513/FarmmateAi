@@ -754,7 +754,11 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
 
     // With extendBody this is the measured dock, including the raised button
     // and the system navigation inset. Outside the shell it is just the inset.
-    final bottomPadding = MediaQuery.paddingOf(context).bottom + 16;
+    final media = MediaQuery.of(context);
+    final bottomPadding = DashboardMetrics.dashboardBottomClearance(
+      safeAreaBottom: media.padding.bottom,
+      textScale: media.textScaler.scale(1),
+    );
 
     if (dashboardProvider.isInitialLoading) {
       return _sliverList(bottomPadding, [

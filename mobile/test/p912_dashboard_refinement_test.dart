@@ -256,11 +256,11 @@ void main() {
     );
     final card = tester.getRect(find.byKey(const Key('home_weather_card')));
     final retry = find.byKey(const Key('carousel_retry_button'));
-    // Compact premium card fits its content rather than filling the page.
-    expect(card.height, lessThan(page.height));
+    // Unavailable state sizes the page to the card's measured content.
+    expect(card.height, closeTo(page.height, 1));
     expect(card.height, greaterThan(100));
-    // Retry button sits near card bottom; compact layout shifts by a few px.
-    expect(card.bottom - tester.getBottomLeft(retry).dy, closeTo(30, 2));
+    // Retry button stays close to the card bottom after natural sizing.
+    expect(card.bottom - tester.getBottomLeft(retry).dy, closeTo(27, 2));
     expect(retry.hitTestable(), findsOneWidget);
     expect(find.byKey(const Key('home_weather_refresh')), findsNothing);
   });

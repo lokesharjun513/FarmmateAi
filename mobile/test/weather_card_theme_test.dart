@@ -27,7 +27,7 @@ void main() {
     );
 
     expect(day.gradient, isNot(night.gradient));
-    expect(day.gradient.first, const Color(0xFFBD813B));
+    expect(day.gradient.first, const Color(0xFFA96E32));
     expect(night.gradient.first, const Color(0xFF101C30));
   });
 
@@ -89,6 +89,16 @@ void main() {
               Color.alphaBlend(palette.badgeSurface, background),
               'badge',
             ),
+            (
+              palette.refresh,
+              Color.alphaBlend(
+                Colors.white.withValues(
+                  alpha: palette.refresh.computeLuminance() < 0.2 ? 0.22 : 0.04,
+                ),
+                background,
+              ),
+              'refresh glass',
+            ),
           ];
           for (final (foreground, surface, role) in surfaces) {
             final foregroundLuminance = foreground.computeLuminance();
@@ -105,6 +115,98 @@ void main() {
               reason: '$condition / $phase $role on $surface',
             );
           }
+        }
+      }
+    }
+  });
+
+  test('sunny palette uses the approved gradient and readable foreground', () {
+    final palette = WeatherCardTheme.resolve(
+      facts: clear,
+      phase: WeatherDayPhase.day,
+    );
+    expect(palette.gradient, const [
+      Color(0xFFA96E32),
+      Color(0xFFD4A254),
+      Color(0xFFEAC47C),
+    ]);
+
+    for (final background in palette.gradient) {
+      final surface = Color.alphaBlend(const Color(0x3DFFFFFF), background);
+      final foregroundLuminance = palette.primaryText.computeLuminance();
+      final backgroundLuminance = surface.computeLuminance();
+      final lighter = foregroundLuminance > backgroundLuminance
+          ? foregroundLuminance
+          : backgroundLuminance;
+      final darker = foregroundLuminance > backgroundLuminance
+          ? backgroundLuminance
+          : foregroundLuminance;
+      expect((lighter + 0.05) / (darker + 0.05), greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  test('sunrise and sunset palettes keep readable foreground contrast', () {
+    final sunrise = DateTime.utc(2026, 12, 28, 6);
+    final sunset = DateTime.utc(2026, 12, 28, 18);
+    final palettes = [
+      (
+        'sunrise',
+        WeatherCardTheme.resolve(
+          facts: clear,
+          phase: WeatherDayPhase.day,
+          now: sunrise.add(const Duration(minutes: 20)),
+          sunrise: sunrise,
+          sunset: sunset,
+        ),
+      ),
+      (
+        'sunset',
+        WeatherCardTheme.resolve(
+          facts: clear,
+          phase: WeatherDayPhase.day,
+          now: sunset.subtract(const Duration(minutes: 20)),
+          sunrise: sunrise,
+          sunset: sunset,
+        ),
+      ),
+    ];
+
+    for (final (name, palette) in palettes) {
+      for (final background in palette.gradient) {
+        final surfaces = [
+          (palette.primaryText, background),
+          (
+            palette.metricLabel,
+            Color.alphaBlend(palette.metricSurface, background),
+          ),
+          (
+            palette.badgeText,
+            Color.alphaBlend(palette.badgeSurface, background),
+          ),
+          (
+            palette.refresh,
+            Color.alphaBlend(
+              Colors.white.withValues(
+                alpha: palette.refresh.computeLuminance() < 0.2 ? 0.22 : 0.04,
+              ),
+              background,
+            ),
+          ),
+        ];
+        for (final (foreground, surface) in surfaces) {
+          final foregroundLuminance = foreground.computeLuminance();
+          final backgroundLuminance = surface.computeLuminance();
+          final lighter = foregroundLuminance > backgroundLuminance
+              ? foregroundLuminance
+              : backgroundLuminance;
+          final darker = foregroundLuminance > backgroundLuminance
+              ? backgroundLuminance
+              : foregroundLuminance;
+          expect(
+            (lighter + 0.05) / (darker + 0.05),
+            greaterThanOrEqualTo(4.5),
+            reason: '$name foreground $foreground on $surface',
+          );
         }
       }
     }

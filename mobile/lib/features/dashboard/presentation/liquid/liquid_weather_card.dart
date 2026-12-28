@@ -45,14 +45,15 @@ class LiquidWeatherCarousel extends StatefulWidget {
 
 class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
   static const double _viewportFraction = 1.0;
+  static const double _loadingCardHeight = 300;
 
   late PageController _pageController;
   int _currentIndex = 0;
   String? _selectedKey;
   int _locationsRevision = -1;
   bool _pageSyncScheduled = false;
-  final _activeUnavailableCard = GlobalKey();
-  double? _unavailableHeight;
+  final _activeCardSize = GlobalKey();
+  double _cardHeight = _loadingCardHeight;
   bool _heightReadScheduled = false;
 
   @override
@@ -187,15 +188,15 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     _loadCard(index);
   }
 
-  void _readUnavailableHeight() {
+  void _readActiveCardHeight() {
     if (_heightReadScheduled) return;
     _heightReadScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _heightReadScheduled = false;
       if (!mounted) return;
-      final height = _activeUnavailableCard.currentContext?.size?.height;
-      if (height != null && height != _unavailableHeight) {
-        setState(() => _unavailableHeight = height);
+      final height = _activeCardSize.currentContext?.size?.height;
+      if (height != null && (height - _cardHeight).abs() > 0.5) {
+        setState(() => _cardHeight = height);
       }
     });
   }
@@ -211,13 +212,8 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     final l10n = context.l10n;
     final locations = widget.provider.locations;
 
-    // Add room for accessibility text scaling without forcing a fixed-height
-    // card to clip its content.
-    final liveHeight =
-        360.0 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80;
-
     if (locations.isEmpty) {
-      return _WeatherSkeletonCard(height: liveHeight);
+      return _WeatherSkeletonCard(height: _cardHeight);
     }
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -227,66 +223,69 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: liveHeight),
-          child: PageView.builder(
-            key: const Key('home_weather_page_view'),
-            controller: _pageController,
-            physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
-            itemCount: locations.length,
-            onPageChanged: _onPageChanged,
-            itemBuilder: (context, index) {
-              final data = widget.provider.cardData(index);
-              final isActive = index == activeIndex;
-              final loading = _isLoading(data);
-              final compact = data.weather == null && !loading;
-              final pageHeight = liveHeight;
-              Widget card = KeyedSubtree(
-                key: ValueKey('weather_card_${data.location.key}'),
-                child: loading
-                    ? _WeatherSkeletonCard(
-                        key: Key(
-                          isActive
-                              ? 'carousel_card_skeleton'
-                              : 'carousel_card_skeleton_${data.location.key}',
+        AnimatedSize(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            height: _cardHeight,
+            child: PageView.builder(
+              key: const Key('home_weather_page_view'),
+              controller: _pageController,
+              physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
+              itemCount: locations.length,
+              onPageChanged: _onPageChanged,
+              itemBuilder: (context, index) {
+                final data = widget.provider.cardData(index);
+                final isActive = index == activeIndex;
+                final loading = _isLoading(data);
+                Widget card = KeyedSubtree(
+                  key: ValueKey('weather_card_${data.location.key}'),
+                  child: loading
+                      ? _WeatherSkeletonCard(
+                          key: Key(
+                            isActive
+                                ? 'carousel_card_skeleton'
+                                : 'carousel_card_skeleton_${data.location.key}',
+                          ),
+                          height: _cardHeight,
+                        )
+                      : _WeatherCardSurface(
+                          data: data,
+                          index: index,
+                          isActive: isActive,
+                          animationsActive:
+                              isActive && tickerEnabled && !reduceMotion,
+                          clock: widget.clock,
+                          onRefresh: () => widget.onRefreshCard(index),
+                          onRetry: () => widget.onRetryCard(index),
+                          onOpenDetails: () => widget.onOpenDetails(index),
+                          onOpenLocationSettings: widget.onOpenLocationSettings,
                         ),
-                        height: null,
-                      )
-                    : _WeatherCardSurface(
-                        data: data,
-                        index: index,
-                        isActive: isActive,
-                        animationsActive:
-                            isActive && tickerEnabled && !reduceMotion,
-                        clock: widget.clock,
-                        onRefresh: () => widget.onRefreshCard(index),
-                        onRetry: () => widget.onRetryCard(index),
-                        onOpenDetails: () => widget.onOpenDetails(index),
-                        onOpenLocationSettings: widget.onOpenLocationSettings,
-                      ),
-              );
-              if (isActive && compact) {
-                _readUnavailableHeight();
-                card = NotificationListener<SizeChangedLayoutNotification>(
-                  onNotification: (_) {
-                    _readUnavailableHeight();
-                    return true;
-                  },
-                  child: SizeChangedLayoutNotifier(
-                    key: _activeUnavailableCard,
-                    child: card,
-                  ),
                 );
-              }
-              // PageView fixes its cross-axis size. Let error pages lay out
-              // naturally and use the active page's measured height above.
-              return OverflowBox(
-                alignment: Alignment.topCenter,
-                minHeight: compact ? 0 : pageHeight,
-                maxHeight: compact ? double.infinity : pageHeight,
-                child: card,
-              );
-            },
+                if (isActive) {
+                  _readActiveCardHeight();
+                  card = NotificationListener<SizeChangedLayoutNotification>(
+                    onNotification: (_) {
+                      _readActiveCardHeight();
+                      return true;
+                    },
+                    child: SizeChangedLayoutNotifier(
+                      key: _activeCardSize,
+                      child: card,
+                    ),
+                  );
+                }
+                return OverflowBox(
+                  alignment: Alignment.topCenter,
+                  minHeight: 0,
+                  maxHeight: double.infinity,
+                  child: card,
+                );
+              },
+            ),
           ),
         ),
         if (locations.length > 1) ...[
@@ -399,8 +398,9 @@ class _WeatherCardSurface extends StatelessWidget {
                           onRefresh: onRefresh,
                           showRefresh: weather != null,
                           tint: palette.primaryText,
+                          palette: palette,
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         // Section B — current weather.
                         if (weather == null)
                           _UnavailableContent(
@@ -417,15 +417,15 @@ class _WeatherCardSurface extends StatelessWidget {
                             index: index,
                             palette: palette,
                           ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         // Section C — weather metrics.
                         if (weather != null)
                           _MetricsRow(weather: weather, palette: palette),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         // Section D — sunrise / sunset.
                         if (weather != null)
                           _SunRow(weather: weather, palette: palette),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         // Section E — weather footer.
                         if (weather != null)
                           _WeatherFooter(
@@ -455,12 +455,14 @@ class _CardHeader extends StatelessWidget {
     required this.onRefresh,
     required this.showRefresh,
     required this.tint,
+    required this.palette,
   });
 
   final WeatherCardData data;
   final Key Function(String base) activeKey;
   final VoidCallback onRefresh;
   final Color tint;
+  final WeatherCardThemeEntry palette;
   final bool showRefresh;
 
   @override
@@ -522,7 +524,10 @@ class _CardHeader extends StatelessWidget {
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: _PrimaryPill(label: l10n.t('lwPrimary')),
+                        child: _PrimaryPill(
+                          label: l10n.t('lwPrimary'),
+                          palette: palette,
+                        ),
                       ),
                     ),
                   ],
@@ -530,15 +535,18 @@ class _CardHeader extends StatelessWidget {
               ),
               if (location.isNotEmpty) ...[
                 const SizedBox(height: 2),
-                Text(
-                  location,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tint.withValues(alpha: 0.82),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w400,
-                    height: 1.25,
+                Tooltip(
+                  message: location,
+                  child: Text(
+                    location,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tint.withValues(alpha: 0.82),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      height: 1.25,
+                    ),
                   ),
                 ),
               ],
@@ -687,20 +695,18 @@ class _RefreshControlState extends State<_RefreshControl>
                     height: 44,
                     child: Center(
                       child: widget.busy && !reduceMotion
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 18,
                               height: 18,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation(
-                                  Colors.white,
-                                ),
+                                valueColor: AlwaysStoppedAnimation(widget.tint),
                               ),
                             )
                           : Icon(
                               Icons.refresh_rounded,
                               size: 22,
-                              color: Colors.white.withValues(
+                              color: widget.tint.withValues(
                                 alpha: enabled ? 1 : 0.55,
                               ),
                             ),
@@ -737,21 +743,16 @@ class _NeumorphicCirclePainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(circle);
 
-    // Tinted base that sits naturally on the weather gradient.
-    final base = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.35, -0.35),
-        radius: 0.95,
-        colors: [
-          Color.lerp(tint, Colors.white, pressed ? 0.12 : 0.24)!,
-          Color.lerp(tint, Colors.black, pressed ? 0.30 : 0.20)!,
-        ],
-      ).createShader(Rect.fromCircle(center: center, radius: radius));
+    // Frosted glass remains translucent across all weather palettes.
+    final glassAlpha = tint.computeLuminance() < 0.2
+        ? (pressed ? 0.34 : 0.22)
+        : (pressed ? 0.16 : 0.04);
+    final base = Paint()..color = Colors.white.withValues(alpha: glassAlpha);
     canvas.drawCircle(center, radius, base);
 
     // Dark inner shadow along the upper-left edge.
     final dark = Paint()
-      ..color = Colors.black.withValues(alpha: pressed ? 0.24 : 0.14)
+      ..color = tint.withValues(alpha: pressed ? 0.18 : 0.10)
       ..style = PaintingStyle.stroke
       ..strokeWidth = pressed ? 7 : 5
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
@@ -765,7 +766,7 @@ class _NeumorphicCirclePainter extends CustomPainter {
 
     // Soft inner highlight along the lower-right edge.
     final light = Paint()
-      ..color = Colors.white.withValues(alpha: pressed ? 0.20 : 0.42)
+      ..color = Colors.white.withValues(alpha: pressed ? 0.30 : 0.52)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 4
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5);
@@ -784,7 +785,7 @@ class _NeumorphicCirclePainter extends CustomPainter {
       center,
       radius - 0.5,
       Paint()
-        ..color = Colors.white.withValues(alpha: enabled ? 0.30 : 0.16)
+        ..color = Colors.white.withValues(alpha: enabled ? 0.54 : 0.28)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1,
     );
@@ -834,17 +835,14 @@ class _AvailableContent extends StatelessWidget {
     final feelsLike = weather.feelsLike;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Scale the weather illustration down on narrow screens so the
-        // temperature + condition text on the left always has room.
-        final iconSize =
-            constraints.maxWidth.isFinite && constraints.maxWidth < 340
-            ? 64.0
-            : 96.0;
+        final iconSize = (constraints.maxWidth * 0.36)
+            .clamp(78.0, 122.0)
+            .toDouble();
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Left: temperature, condition and feels-like.
-            Flexible(
+            Expanded(
+              flex: 3,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -906,16 +904,19 @@ class _AvailableContent extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            // Right: weather illustration.
             Expanded(
+              flex: 2,
               child: Center(
-                child: MeteoconsWeatherIcon(
-                  key: ValueKey('weather_main_icon_${data.location.key}'),
-                  slug: facts.iconSlug,
-                  size: iconSize,
-                  animate: animationsActive,
-                  active: animationsActive,
-                  semanticLabel: conditionLabel,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: MeteoconsWeatherIcon(
+                    key: ValueKey('weather_main_icon_${data.location.key}'),
+                    slug: facts.iconSlug,
+                    size: iconSize,
+                    animate: animationsActive,
+                    active: animationsActive,
+                    semanticLabel: conditionLabel,
+                  ),
                 ),
               ),
             ),
@@ -1041,8 +1042,18 @@ class _MetricChip extends StatelessWidget {
           children: [
             Row(
               children: [
-                MeteoconsWeatherIcon(slug: iconSlug, size: 16, animate: false),
-                const SizedBox(width: 6),
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: Center(
+                    child: MeteoconsWeatherIcon(
+                      slug: iconSlug,
+                      size: 18,
+                      animate: false,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 5),
                 Expanded(
                   child: Text(
                     label,
@@ -1212,51 +1223,55 @@ class _WeatherFooter extends StatelessWidget {
     if (updated == null) return const SizedBox.shrink();
     final updatedTime = updated!;
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    return Column(
       children: [
-        _UpdatedLabel(
-          builder: (now) => Text(
-            _relativeUpdated(updatedTime, now, l10n),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: palette.primaryText.withValues(alpha: 0.72),
-              fontSize: 11.5,
-              height: 1.2,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        TextButton(
-          onPressed: onViewForecast,
-          style: TextButton.styleFrom(
-            foregroundColor: palette.primaryText,
-            padding: EdgeInsets.zero,
-            minimumSize: const Size(44, 40),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: 85),
-                child: Text(
-                  l10n.t('lwViewForecast'),
+        Container(height: 1, color: palette.divider),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            Expanded(
+              child: _UpdatedLabel(
+                builder: (now) => Text(
+                  _relativeUpdated(updatedTime, now, l10n),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                  style: TextStyle(
+                    color: palette.primaryText.withValues(alpha: 0.82),
+                    fontSize: 11.5,
+                    height: 1.2,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              const Icon(Icons.chevron_right_rounded, size: 18),
-            ],
-          ),
+            ),
+            TextButton(
+              onPressed: onViewForecast,
+              style: TextButton.styleFrom(
+                foregroundColor: palette.primaryText,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(44, 40),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 85),
+                    child: Text(
+                      l10n.t('lwViewForecast'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.chevron_right_rounded, size: 18),
+                ],
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1453,24 +1468,26 @@ class _UnavailableContent extends StatelessWidget {
 }
 
 class _PrimaryPill extends StatelessWidget {
-  const _PrimaryPill({required this.label});
+  const _PrimaryPill({required this.label, required this.palette});
 
   final String label;
+  final WeatherCardThemeEntry palette;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: palette.badgeSurface,
         borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
+        border: Border.all(color: palette.border.withValues(alpha: 0.8)),
       ),
       child: Text(
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: palette.badgeText,
           fontSize: 10.5,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.2,

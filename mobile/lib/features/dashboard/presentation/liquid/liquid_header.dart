@@ -216,7 +216,7 @@ class _LiquidGreetingState extends State<LiquidGreeting>
                       height: 1.25,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     displayName,
                     maxLines: 2,
@@ -478,7 +478,7 @@ class _ProfileButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
           fill: const Color(0xD9F2F6F3),
           borderColor: const Color(0x66809188),
-          shadows: false,
+          shadows: true,
           onTap: handleTap,
           child: Center(
             child: trimmed.isEmpty

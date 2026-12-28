@@ -23,11 +23,11 @@ screen, API, package, backend, database, or release configuration was added.
 | 4 | Device-based date/time aligned right | PARTIALLY IMPLEMENTED | Device-local clock and right alignment are implemented and testable. Date/time intentionally collapse on narrow layouts (`<=340 dp`) to preserve readability. |
 | 5 | Weather-condition palettes | IMPLEMENTED AND VERIFIED | Resolver covers condition families and day/night phases; contrast tests cover text roles and translucent metric/badge surfaces. Unknown conditions remain neutral. |
 | 6 | Weather illustration alignment | IMPLEMENTED AND VERIFIED | Illustration is centered in the right-hand hero column and scales down on narrow cards. |
-| 7 | Compact weather carousel | IMPLEMENTED AND VERIFIED | Base card viewport reduced from 400 to 360 dp; text scaling adds responsive height. Dashboard width/text-scale tests pass. |
+| 7 | Compact weather carousel | IMPLEMENTED AND VERIFIED | Loaded and unavailable cards size to measured content and animate height changes; only the loading skeleton keeps a temporary placeholder height. Narrow-screen and large-text tests pass. |
 | 8 | Duplicate update timestamps removed | IMPLEMENTED AND VERIFIED | Timestamp now appears once in the weather footer; dashboard test asserts one update label. |
-| 9 | Weather metric readability | IMPLEMENTED AND VERIFIED | Palette contrast test evaluates foregrounds against gradient ends and composited metric/badge surfaces at WCAG AA 4.5:1. |
+| 9 | Weather metric readability | IMPLEMENTED AND VERIFIED | Contrast tests evaluate text, metric, badge and refresh-glass foregrounds against every weather gradient stop at WCAG AA 4.5:1. |
 | 10 | Sunrise/sunset alignment | IMPLEMENTED AND VERIFIED | Balanced equal-width sunrise/sunset items and location-timezone formatting; existing timezone widget tests pass. |
-| 11 | Refresh behavior | IMPLEMENTED AND VERIFIED | Pull-to-refresh refreshes dashboard and weather providers independently; card refresh preserves visible weather on failure. The footer age intentionally uses the provider observation timestamp (`lastUpdated`), not fetch time; an unchanged observation therefore remains the same age after a successful fetch. |
+| 11 | Refresh behavior | IMPLEMENTED AND VERIFIED | Refresh behavior is unchanged. The footer age uses the provider observation timestamp (`lastUpdated`), not fetch time; a regression test verifies a newer `fetchedAt` does not replace the observation age. |
 | 12 | Weather animations | IMPLEMENTED AND VERIFIED | Meteocons animation is active only for the visible card and is disabled for reduced-motion or inactive ticker states. |
 | 13 | Hourly forecast | IMPLEMENTED AND VERIFIED | Weather-details screen renders supplied hourly data; widget test and forecast screenshot cover it. |
 | 14 | Seven-day forecast | BLOCKED BY MISSING DATA | UI renders every supplied daily row, but current backend config defaults to one forecast day and permits at most three. No backend/config change was authorized; the UI does not invent four more days. |
@@ -58,16 +58,26 @@ The forecast screenshot's seven rows are deterministic test fixture data, not a
 claim that production currently returns seven days. Production forecast length
 remains limited by the existing backend configuration noted above.
 
+The dashboard and weather-card refinement captures are deterministic Flutter
+widget-test renders: `dashboard_390x844.png` and
+`weather_card_refinement_390x844.png`. The close-up weather card was visually
+inspected for spacing, illustration placement, gradient, footer alignment and
+the glass refresh control. The exact notification-bell treatment remains
+asserted by its existing widget test.
+
 ## Validation
 
 - `dart format` — changed Dart files formatted.
 - Focused widget tests — dashboard, weather details/forecast, visual-evidence
   captures, weather palettes/contrast, and existing dashboard refinements passed.
 - Focused rerun: `dashboard_model_test.dart`, `home_dashboard_test.dart`, and
-  `weather_carousel_provider_test.dart` passed (14, 39, and 5 tests).
+  `weather_carousel_provider_test.dart` passed (14, 36, and 5 tests).
+- `weather_card_theme_test.dart` and `p912_dashboard_refinement_test.dart` —
+  all 6 palette/contrast and 10 dashboard refinement tests passed.
 - `flutter analyze` — clean.
-- `flutter test` — 1,135 passed; only the two documented crop-overview golden
-  tests failed. Their baselines remain unchanged.
+- Recorded pre-refinement full-suite baseline: 1,135 passed; the two documented
+  crop-overview golden tests failed. The full suite was not rerun after this
+  visual refinement; those goldens were not changed.
 
 ## Release and remaining limitations
 
