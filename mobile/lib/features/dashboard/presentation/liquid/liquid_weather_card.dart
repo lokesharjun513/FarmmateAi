@@ -214,7 +214,7 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     // Add room for accessibility text scaling without forcing a fixed-height
     // card to clip its content.
     final liveHeight =
-        400.0 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 28;
+        360.0 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 80;
 
     if (locations.isEmpty) {
       return _WeatherSkeletonCard(height: liveHeight);
@@ -416,7 +416,6 @@ class _WeatherCardSurface extends StatelessWidget {
                             animationsActive: animationsActive,
                             index: index,
                             palette: palette,
-                            clock: clock,
                           ),
                         const SizedBox(height: 4),
                         // Section C — weather metrics.
@@ -807,7 +806,6 @@ class _AvailableContent extends StatelessWidget {
     required this.animationsActive,
     required this.index,
     required this.palette,
-    required this.clock,
   });
 
   final WeatherCardData data;
@@ -815,7 +813,6 @@ class _AvailableContent extends StatelessWidget {
   final bool animationsActive;
   final int index;
   final WeatherCardThemeEntry palette;
-  final ValueListenable<DateTime>? clock;
 
   @override
   Widget build(BuildContext context) {
@@ -835,8 +832,6 @@ class _AvailableContent extends StatelessWidget {
         ? l10n.t(conditionKey)
         : (condition.isNotEmpty ? condition : l10n.t('lwUnavailable'));
     final feelsLike = weather.feelsLike;
-    final updated = weather.lastUpdated ?? data.fetchedAt;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         // Scale the weather illustration down on narrow screens so the
@@ -848,7 +843,7 @@ class _AvailableContent extends StatelessWidget {
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // Left: temperature, condition, feels-like, updated.
+            // Left: temperature, condition and feels-like.
             Flexible(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -907,21 +902,6 @@ class _AvailableContent extends StatelessWidget {
                       ),
                     ),
                   ],
-                  if (updated != null) ...[
-                    const SizedBox(height: 2),
-                    _UpdatedLabel(
-                      builder: (now) => Text(
-                        _relativeUpdated(updated, now, l10n),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.primaryText.withValues(alpha: 0.76),
-                          fontSize: 11.5,
-                          height: 1.2,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -943,24 +923,6 @@ class _AvailableContent extends StatelessWidget {
         );
       },
     );
-  }
-
-  String _relativeUpdated(
-    DateTime timestamp,
-    DateTime now,
-    AppLocalizations l10n,
-  ) {
-    final diff = now.difference(timestamp);
-    if (diff.isNegative || diff.inMinutes < 1) {
-      return l10n.t('lwUpdatedJustNow');
-    }
-    if (diff.inMinutes < 60) {
-      return l10n.t('lwUpdatedMinutes', {'count': diff.inMinutes});
-    }
-    if (diff.inHours < 24) {
-      return l10n.t('lwUpdatedHours', {'count': diff.inHours});
-    }
-    return l10n.t('lwUpdatedDays', {'count': diff.inDays});
   }
 }
 

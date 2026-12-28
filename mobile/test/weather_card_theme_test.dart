@@ -71,19 +71,40 @@ void main() {
           phase: phase,
         );
         for (final background in palette.gradient) {
-          final foregroundLuminance = palette.primaryText.computeLuminance();
-          final backgroundLuminance = background.computeLuminance();
-          final lighter = foregroundLuminance > backgroundLuminance
-              ? foregroundLuminance
-              : backgroundLuminance;
-          final darker = foregroundLuminance > backgroundLuminance
-              ? backgroundLuminance
-              : foregroundLuminance;
-          expect(
-            (lighter + 0.05) / (darker + 0.05),
-            greaterThanOrEqualTo(4.5),
-            reason: '$condition / $phase on $background',
-          );
+          final surfaces = [
+            (palette.primaryText, background, 'primary'),
+            (palette.secondaryText, background, 'secondary'),
+            (
+              palette.metricLabel,
+              Color.alphaBlend(palette.metricSurface, background),
+              'metric label',
+            ),
+            (
+              palette.metricValue,
+              Color.alphaBlend(palette.metricSurface, background),
+              'metric value',
+            ),
+            (
+              palette.badgeText,
+              Color.alphaBlend(palette.badgeSurface, background),
+              'badge',
+            ),
+          ];
+          for (final (foreground, surface, role) in surfaces) {
+            final foregroundLuminance = foreground.computeLuminance();
+            final backgroundLuminance = surface.computeLuminance();
+            final lighter = foregroundLuminance > backgroundLuminance
+                ? foregroundLuminance
+                : backgroundLuminance;
+            final darker = foregroundLuminance > backgroundLuminance
+                ? backgroundLuminance
+                : foregroundLuminance;
+            expect(
+              (lighter + 0.05) / (darker + 0.05),
+              greaterThanOrEqualTo(4.5),
+              reason: '$condition / $phase $role on $surface',
+            );
+          }
         }
       }
     }

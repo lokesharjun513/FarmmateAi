@@ -48,6 +48,7 @@ import 'liquid_weather_card.dart';
 class LiquidDashboardScreen extends StatefulWidget {
   const LiquidDashboardScreen({
     super.key,
+    this.clock,
     this.onOpenProfile,
     this.onOpenNotifications,
     this.onFarmCreated,
@@ -55,6 +56,7 @@ class LiquidDashboardScreen extends StatefulWidget {
     this.onOpenTasks,
   });
 
+  final DateTime Function()? clock;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onFarmCreated;
@@ -72,7 +74,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
 
   Timer? _pollTimer;
   Timer? _weatherTimer;
-  final _minute = ValueNotifier<DateTime>(DateTime.now());
+  late final ValueNotifier<DateTime> _minute;
 
   bool _foreground = true;
   final _weatherKey = GlobalKey();
@@ -82,6 +84,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   @override
   void initState() {
     super.initState();
+    _minute = ValueNotifier(widget.clock?.call() ?? DateTime.now());
     final state = WidgetsBinding.instance.lifecycleState;
     _foreground = state == null || state == AppLifecycleState.resumed;
 
@@ -151,7 +154,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
   void _onVisible() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_foreground || !_tickerEnabled) return;
-      _minute.value = DateTime.now();
+      _minute.value = widget.clock?.call() ?? DateTime.now();
       _refreshChangedSchedule();
       unawaited(_refreshWeather());
     });
@@ -182,7 +185,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
     }
 
     _pollTimer ??= Timer.periodic(_pollInterval, (_) {
-      _minute.value = DateTime.now();
+      _minute.value = widget.clock?.call() ?? DateTime.now();
       unawaited(_pollFreshness());
     });
     _weatherTimer ??= Timer.periodic(
@@ -855,7 +858,7 @@ class _LiquidDashboardScreenState extends State<LiquidDashboardScreen>
           _StaleBanner(onRetry: _refreshAll),
         ],
         const SizedBox(height: 18),
-        LiquidGreeting(name: name),
+        LiquidGreeting(name: name, clock: widget.clock),
         const SizedBox(height: 22),
         KeyedSubtree(
           key: const Key('home_weather_carousel'),

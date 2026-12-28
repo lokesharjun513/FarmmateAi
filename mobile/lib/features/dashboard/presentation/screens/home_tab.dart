@@ -10,6 +10,7 @@ import '../liquid/liquid_dashboard_screen.dart';
 class HomeTab extends StatelessWidget {
   const HomeTab({
     super.key,
+    this.clock,
     this.onOpenProfile,
     this.onOpenNotifications,
     this.onFarmCreated,
@@ -17,6 +18,7 @@ class HomeTab extends StatelessWidget {
     this.onOpenTasks,
   });
 
+  final DateTime Function()? clock;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenNotifications;
   final VoidCallback? onFarmCreated;
@@ -26,6 +28,7 @@ class HomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LiquidDashboardScreen(
+      clock: clock,
       onOpenProfile: onOpenProfile,
       onOpenNotifications: onOpenNotifications,
       onFarmCreated: onFarmCreated,

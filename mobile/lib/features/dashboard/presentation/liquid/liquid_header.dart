@@ -320,6 +320,7 @@ class _NotificationButton extends StatelessWidget {
               children: [
                 // Outer soft neumorphic shadow (drawn outside the circle clip).
                 Container(
+                  key: const Key('home_notification_surface'),
                   width: 46,
                   height: 46,
                   decoration: BoxDecoration(

@@ -1,6 +1,7 @@
 import 'package:mobile/app/theme/farm_motion.dart';
 import 'package:mobile/shared/farm_numbers.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -935,12 +936,10 @@ class _WeatherDetailContent extends StatelessWidget {
           unit: '',
         ),
       if (windDirection != null)
-        _ConditionCard(
+        _WindDirectionCard(
           theme: theme,
-          icon: Icons.explore_outlined,
           label: l10n.t('windDirection'),
-          value: windDirection,
-          unit: '',
+          direction: windDirection,
         ),
       if (rainfall != null)
         _ConditionCard(
@@ -1698,6 +1697,135 @@ class _ConditionCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WindDirectionCard extends StatelessWidget {
+  const _WindDirectionCard({
+    required this.theme,
+    required this.label,
+    required this.direction,
+  });
+
+  final WeatherVisualTheme theme;
+  final String label;
+  final String direction;
+
+  static const _bearings = <String, double>{
+    'N': 0,
+    'NNE': 22.5,
+    'NE': 45,
+    'ENE': 67.5,
+    'E': 90,
+    'ESE': 112.5,
+    'SE': 135,
+    'SSE': 157.5,
+    'S': 180,
+    'SSW': 202.5,
+    'SW': 225,
+    'WSW': 247.5,
+    'W': 270,
+    'WNW': 292.5,
+    'NW': 315,
+    'NNW': 337.5,
+  };
+  static const _aliases = <String, String>{
+    'NORTH': 'N',
+    'NORTHEAST': 'NE',
+    'EAST': 'E',
+    'SOUTHEAST': 'SE',
+    'SOUTH': 'S',
+    'SOUTHWEST': 'SW',
+    'WEST': 'W',
+    'NORTHWEST': 'NW',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final displayDirection = direction.trim();
+    final normalized = displayDirection.toUpperCase();
+    final bearing = _bearings[normalized] ?? _bearings[_aliases[normalized]];
+    return Semantics(
+      key: const Key('weather_wind_compass'),
+      label: '$label: $displayDirection',
+      child: ExcludeSemantics(
+        child: WeatherGlassCard(
+          theme: theme,
+          padding: const EdgeInsets.all(12),
+          borderRadius: const BorderRadius.all(Radius.circular(18)),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 38,
+                height: 38,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.secondaryForeground.withValues(
+                            alpha: 0.45,
+                          ),
+                        ),
+                      ),
+                      child: const SizedBox.expand(),
+                    ),
+                    Positioned(
+                      top: 1,
+                      child: Text(
+                        'N',
+                        style: TextStyle(
+                          color: theme.secondaryForeground,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (bearing != null)
+                      Transform.rotate(
+                        angle: bearing * math.pi / 180,
+                        child: Icon(
+                          Icons.navigation_rounded,
+                          size: 17,
+                          color: theme.accent,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      displayDirection,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: theme.primaryForeground,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      maxLines: 2,
+                      style: TextStyle(
+                        color: theme.secondaryForeground,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

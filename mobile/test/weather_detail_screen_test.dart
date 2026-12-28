@@ -116,6 +116,14 @@ void main() {
   testWidgets('renders hourly and daily forecasts when provided', (
     tester,
   ) async {
+    tester.view
+      ..physicalSize = const Size(390, 1200)
+      ..devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view
+        ..resetPhysicalSize()
+        ..resetDevicePixelRatio();
+    });
     final provider = WeatherProvider(
       weatherRepository: _FakeWeatherRepository(
         () => CurrentWeatherModel(
@@ -155,17 +163,18 @@ void main() {
               rainProbability: 10,
             ),
           ],
-          dailyForecast: [
-            DailyForecastModel(
-              date: DateTime.parse('2026-12-03'),
-              minTemperature: 21,
-              maxTemperature: 31,
-              weatherCondition: 'Sunny',
-              rainProbability: 5,
-              weatherCode: 0,
-              rainfallMm: 0,
+          dailyForecast: List.generate(
+            7,
+            (index) => DailyForecastModel(
+              date: DateTime(2026, 12, 3 + index),
+              minTemperature: 21 + index % 2,
+              maxTemperature: 31 + index % 3,
+              weatherCondition: index == 1 ? 'Partly cloudy' : 'Sunny',
+              rainProbability: 5 + index,
+              weatherCode: index == 1 ? 2 : 0,
+              rainfallMm: index == 1 ? 0.4 : 0,
             ),
-          ],
+          ),
         ),
       ),
       locationService: _FakeLocationService(),
@@ -199,6 +208,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('weather_wind_compass')), findsOneWidget);
     expect(find.byKey(const Key('weather_hourly_forecast')), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -209,7 +219,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Today'), findsOneWidget);
-    expect(find.text('21° / 31°'), findsOneWidget);
+    expect(find.text('21° / 31°'), findsWidgets);
+    expect(find.text('Fri'), findsOneWidget);
+    await expectLater(
+      find.byType(Scaffold).first,
+      matchesGoldenFile(
+        '../../docs/screenshots/Premium_Dashboard_Redesign/forecast_390x1200.png',
+      ),
+    );
 
     expect(tester.takeException(), isNull);
   });

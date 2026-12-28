@@ -13,6 +13,8 @@ import 'package:mobile/features/crops/data/crop_repository.dart';
 import 'package:mobile/features/crops/data/models/crop_season_model.dart';
 import 'package:mobile/features/crops/providers/crop_provider.dart';
 import 'package:mobile/features/dashboard/presentation/screens/home_tab.dart';
+import 'package:mobile/features/dashboard/presentation/liquid/notched_nav_bar.dart';
+import 'package:mobile/features/dashboard/presentation/widgets/dashboard_icons.dart';
 import 'package:mobile/features/dashboard/providers/dashboard_provider.dart';
 import 'package:mobile/features/farm/data/models/farm_model.dart';
 import 'package:mobile/features/farm/providers/farm_provider.dart';
@@ -274,6 +276,8 @@ Widget buildHomeApp({
   ThemeData? theme,
   ThemeData? darkTheme,
   Locale locale = const Locale('en'),
+  bool includeFloatingNav = false,
+  DateTime Function()? clock,
 }) {
   // The dashboard weather context consumes these from context. Default to
   // controlled fakes so tests never hit the real HTTP API, and build the
@@ -314,8 +318,51 @@ Widget buildHomeApp({
     routes: [
       GoRoute(
         path: '/',
-        builder: (_, _) => Scaffold(
-          body: HomeTab(onOpenProfile: onOpenProfile, onOpenFarms: onOpenFarms),
+        builder: (context, _) => Scaffold(
+          extendBody: includeFloatingNav,
+          body: HomeTab(
+            clock: clock,
+            onOpenProfile: onOpenProfile,
+            onOpenFarms: onOpenFarms,
+          ),
+          bottomNavigationBar: includeFloatingNav
+              ? NotchedNavBar(
+                  selectedIndex: 0,
+                  onSelected: (_) {},
+                  items: [
+                    _navItem(
+                      'home',
+                      'Home',
+                      DashboardIconRole.navHomeOutlined,
+                      DashboardIconRole.navHomeFilled,
+                    ),
+                    _navItem(
+                      'farms',
+                      'Farms',
+                      DashboardIconRole.navFarmsOutlined,
+                      DashboardIconRole.navFarmsFilled,
+                    ),
+                    _navItem(
+                      'ask_ai',
+                      'Ask AI',
+                      DashboardIconRole.navAskAiOutlined,
+                      DashboardIconRole.navAskAiFilled,
+                    ),
+                    _navItem(
+                      'crops',
+                      'Crops',
+                      DashboardIconRole.navCropsOutlined,
+                      DashboardIconRole.navCropsFilled,
+                    ),
+                    _navItem(
+                      'tasks',
+                      'Tasks',
+                      DashboardIconRole.navTasksOutlined,
+                      DashboardIconRole.navTasksFilled,
+                    ),
+                  ],
+                )
+              : null,
         ),
       ),
       GoRoute(
@@ -414,6 +461,13 @@ Widget buildHomeApp({
   );
 }
 
+NotchedNavItem _navItem(
+  String id,
+  String label,
+  DashboardIconRole icon,
+  DashboardIconRole activeIcon,
+) => NotchedNavItem(id: id, label: label, icon: icon, activeIcon: activeIcon);
+
 /// Default farm-card weather used by the harness (matches the shape of
 /// the dashboard weather in [testDashboard]).
 CurrentWeatherModel testFarmWeather() {
@@ -433,6 +487,7 @@ CurrentWeatherModel testFarmWeather() {
     // UTC instants; Asia/Kolkata is UTC+5:30, so these render 06:36 and 18:15 IST.
     sunrise: DateTime.utc(2026, 12, 8, 1, 6),
     sunset: DateTime.utc(2026, 12, 8, 12, 45),
+    lastUpdated: DateTime.utc(2026, 12, 28, 3),
     timezone: 'Asia/Kolkata',
   );
 }
@@ -579,15 +634,59 @@ void main() {
     await cropProvider.loadCrops();
 
     await tester.pumpWidget(
-      buildHomeApp(provider: provider, cropProvider: cropProvider),
+      buildHomeApp(
+        provider: provider,
+        cropProvider: cropProvider,
+        includeFloatingNav: true,
+        clock: () => DateTime(2026, 12, 28, 9, 41),
+      ),
     );
     await tester.pumpAndSettle();
 
     await expectLater(
-      find.byKey(const Key('home_dashboard_scroll')),
+      find.byType(Scaffold).first,
       matchesGoldenFile(
         '../../docs/screenshots/Premium_Dashboard_Redesign/dashboard_390x844.png',
       ),
+    );
+    expect(find.textContaining('Updated '), findsOneWidget);
+    await expectLater(
+      find.byKey(const Key('home_notification_button')),
+      matchesGoldenFile(
+        '../../docs/screenshots/Premium_Dashboard_Redesign/notification_bell_closeup.png',
+      ),
+    );
+  });
+
+  testWidgets('notification bell uses the approved golden treatment', (
+    tester,
+  ) async {
+    setPhoneSize(tester);
+    final provider = providerFor(testDashboard());
+    await provider.refreshDashboard();
+    await tester.pumpWidget(buildHomeApp(provider: provider));
+    await tester.pumpAndSettle();
+
+    final surface = tester.widget<Container>(
+      find.byKey(const Key('home_notification_surface')),
+    );
+    final decoration = surface.decoration! as BoxDecoration;
+    final shadows = decoration.boxShadow!;
+    expect((decoration.gradient! as LinearGradient).colors, const [
+      Color(0xFFEAC66F),
+      Color(0xFFC79231),
+    ]);
+    expect(shadows.first.color, const Color(0xCCB88724));
+    expect(shadows.first.blurRadius, 4);
+    expect(shadows.last.color, const Color(0xFF80601F).withValues(alpha: 0.22));
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is DashboardGlyph &&
+            widget.role == DashboardIconRole.notification &&
+            widget.color == const Color(0xFF684610),
+      ),
+      findsOneWidget,
     );
   });
 
