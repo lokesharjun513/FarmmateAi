@@ -211,10 +211,8 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     final l10n = context.l10n;
     final locations = widget.provider.locations;
 
-
     // Compact live card height scales gently with text scale.
     final liveHeight = 400.0;
-
 
     if (locations.isEmpty) {
       return _WeatherSkeletonCard(height: liveHeight);
@@ -224,14 +222,11 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     final tickerEnabled = TickerMode.valuesOf(context).enabled;
     final activeIndex = _currentIndex.clamp(0, locations.length - 1);
 
-
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: 400.0,
-          ),
+          constraints: BoxConstraints(maxHeight: 400.0),
           child: PageView.builder(
             key: const Key('home_weather_page_view'),
             controller: _pageController,
@@ -827,100 +822,111 @@ class _AvailableContent extends StatelessWidget {
     final feelsLike = weather.feelsLike;
     final updated = weather.lastUpdated ?? data.fetchedAt;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        // Left: temperature, condition, feels-like, updated.
-        Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Scale the weather illustration down on narrow screens so the
+        // temperature + condition text on the left always has room.
+        final iconSize =
+            constraints.maxWidth.isFinite && constraints.maxWidth < 340
+            ? 64.0
+            : 96.0;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (temperature != null)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '${FarmNumbers.of(context).whole(temperature)}°C',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: palette.primaryText,
-                    fontSize: 48,
-                    letterSpacing: -1.5,
-                    fontWeight: FontWeight.w300,
+            // Left: temperature, condition, feels-like, updated.
+            Flexible(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  temperature != null
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${FarmNumbers.of(context).whole(temperature)}°C',
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: palette.primaryText,
+                              fontSize: 48,
+                              letterSpacing: -1.5,
+                              fontWeight: FontWeight.w300,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          l10n.t('lwUnavailable'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: palette.primaryText.withValues(alpha: 0.8),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                  const SizedBox(height: 2),
+                  Text(
+                    conditionLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.primaryText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      height: 1.2,
+                    ),
                   ),
-                ),
-              )
-            else
-              Text(
-                l10n.t('lwUnavailable'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: palette.primaryText.withValues(alpha: 0.8),
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            const SizedBox(height: 2),
-            Text(
-              conditionLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: palette.primaryText,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                height: 1.2,
+                  if (feelsLike != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.t('lwFeelsLike', {
+                        'temp': FarmNumbers.of(context).whole(feelsLike),
+                      }),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.primaryText.withValues(alpha: 0.82),
+                        fontSize: 13,
+                        height: 1.2,
+                      ),
+                    ),
+                  ],
+                  if (updated != null) ...[
+                    const SizedBox(height: 2),
+                    _UpdatedLabel(
+                      builder: (now) => Text(
+                        _relativeUpdated(updated, now, l10n),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.primaryText.withValues(alpha: 0.76),
+                          fontSize: 11.5,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (feelsLike != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                l10n.t('lwFeelsLike', {
-                  'temp': FarmNumbers.of(context).whole(feelsLike),
-                }),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: palette.primaryText.withValues(alpha: 0.82),
-                  fontSize: 13,
-                  height: 1.2,
+            const SizedBox(width: 12),
+            // Right: weather illustration.
+            Expanded(
+              child: Center(
+                child: MeteoconsWeatherIcon(
+                  key: ValueKey('weather_main_icon_${data.location.key}'),
+                  slug: facts.iconSlug,
+                  size: iconSize,
+                  animate: animationsActive,
+                  active: animationsActive,
+                  semanticLabel: conditionLabel,
                 ),
               ),
-            ],
-            if (updated != null) ...[
-              const SizedBox(height: 2),
-              _UpdatedLabel(
-                builder: (now) => Text(
-                  _relativeUpdated(updated, now, l10n),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.primaryText.withValues(alpha: 0.76),
-                    fontSize: 11.5,
-                    height: 1.2,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ],
-        ),
-        const SizedBox(width: 12),
-        // Right: weather illustration.
-        Expanded(
-          child: Center(
-            child: MeteoconsWeatherIcon(
-              key: ValueKey('weather_main_icon_${data.location.key}'),
-              slug: facts.iconSlug,
-              size: 96,
-              animate: animationsActive,
-              active: animationsActive,
-              semanticLabel: conditionLabel,
-            ),
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -1225,19 +1231,20 @@ class _WeatherFooter extends StatelessWidget {
     if (updated == null) return const SizedBox.shrink();
     final updatedTime = updated!;
 
-    return Row(
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Expanded(
-          child: _UpdatedLabel(
-            builder: (now) => Text(
-              _relativeUpdated(updatedTime, now, l10n),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: palette.primaryText.withValues(alpha: 0.72),
-                fontSize: 11.5,
-                height: 1.2,
-              ),
+        _UpdatedLabel(
+          builder: (now) => Text(
+            _relativeUpdated(updatedTime, now, l10n),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: palette.primaryText.withValues(alpha: 0.72),
+              fontSize: 11.5,
+              height: 1.2,
             ),
           ),
         ),
@@ -1253,13 +1260,16 @@ class _WeatherFooter extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                l10n.t('lwViewForecast'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 85),
+                child: Text(
+                  l10n.t('lwViewForecast'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
