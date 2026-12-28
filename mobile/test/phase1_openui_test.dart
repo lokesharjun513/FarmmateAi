@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -18,7 +19,6 @@ import 'package:mobile/features/weather/data/models/weather_repository.dart';
 import 'package:mobile/features/weather/presentation/screens/weather_detail_screen.dart';
 import 'package:mobile/features/weather/providers/weather_provider.dart';
 import 'package:mobile/features/weather/weather_detail_context.dart';
-import 'package:mobile/features/weather/widgets/weather_glass_card.dart';
 
 class _Repo extends WeatherRepository {
   @override
@@ -48,7 +48,7 @@ final _sample = CurrentWeatherModel(
   feelsLike: 29,
   humidity: 53,
   windSpeed: 17,
-  windDirection: 'Northeast',
+  windDirection: 'NE',
   pressure: 1013,
   visibility: 10,
   uvIndex: 4,
@@ -214,22 +214,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('wide weather detail puts all three range cards on one row', (
+  testWidgets('wide weather detail lays out wind metrics in two columns', (
     tester,
   ) async {
     await _pumpWeather(tester);
     tester.view.physicalSize = const Size(2100, 3000);
     await tester.pumpAndSettle();
-    Offset cardCenter(String label) => tester.getCenter(
-      find.ancestor(
-        of: find.text(label),
-        matching: find.byType(WeatherGlassCard),
-      ),
-    );
-    final direction = cardCenter('Wind direction');
-    final rain = cardCenter('Rainfall');
-    expect(rain.dx, greaterThan(direction.dx));
-    expect(rain.dy, closeTo(direction.dy, 1));
+    final speed = tester.getCenter(find.text('Wind speed'));
+    final gust = tester.getCenter(find.text('Wind gust'));
+    final direction = tester.getCenter(find.text('Wind direction'));
+    final degrees = tester.getCenter(find.text('Direction degrees'));
+    expect(gust.dx, greaterThan(speed.dx));
+    expect(gust.dy, closeTo(speed.dy, 1));
+    expect(degrees.dx, greaterThan(direction.dx));
+    expect(degrees.dy, closeTo(direction.dy, 1));
+    expect(direction.dy, greaterThan(speed.dy));
   });
 
   for (final scale in [1.0, 1.4, 2.0]) {
@@ -239,11 +238,10 @@ void main() {
       await _pumpWeather(tester, scale: scale);
       expect(find.text('Northeast'), findsOneWidget);
       expect(find.text('Wind direction'), findsOneWidget);
-      for (final element in find.text('Wind direction').evaluate()) {
-        final text = element.widget as Text;
-        expect(text.overflow, isNot(TextOverflow.ellipsis));
-        expect(text.maxLines, greaterThan(1));
-      }
+      final label = tester.renderObject<RenderParagraph>(
+        find.text('Wind direction'),
+      );
+      expect(label.didExceedMaxLines, isFalse);
       expect(tester.takeException(), isNull);
     });
   }

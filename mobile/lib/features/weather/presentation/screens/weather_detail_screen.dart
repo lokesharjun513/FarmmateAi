@@ -939,37 +939,50 @@ class _WeatherDetailContent extends StatelessWidget {
     return _sectionCard(
       context,
       title: l10n.t('windAnalysis'),
-      child: Row(
-        children: [
-          Expanded(
-            child: _metricGrid(context, [
-              _MetricData(
-                l10n.t('windSpeed'),
-                _millimetres(context, weather.windSpeed, unit: 'km/h'),
-              ),
-              _MetricData(
-                l10n.t('windGust'),
-                _millimetres(context, weather.windGust, unit: 'km/h'),
-              ),
-              _MetricData(
-                l10n.t('windDirection'),
-                _localizedWindDirection(context, weather.windDirection),
-              ),
-              _MetricData(
-                l10n.t('windDegrees'),
-                weather.windDegree == null
-                    ? l10n.t('unavailable')
-                    : '${weather.windDegree}°',
-              ),
-            ]),
-          ),
-          const SizedBox(width: 14),
-          _WindCompass(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final metrics = _metricGrid(context, [
+            _MetricData(
+              l10n.t('windSpeed'),
+              _millimetres(context, weather.windSpeed, unit: 'km/h'),
+            ),
+            _MetricData(
+              l10n.t('windGust'),
+              _millimetres(context, weather.windGust, unit: 'km/h'),
+            ),
+            _MetricData(
+              l10n.t('windDirection'),
+              _localizedWindDirection(context, weather.windDirection),
+            ),
+            _MetricData(
+              l10n.t('windDegrees'),
+              weather.windDegree == null
+                  ? l10n.t('unavailable')
+                  : '${weather.windDegree}°',
+            ),
+          ]);
+          final compass = _WindCompass(
             theme: theme,
             degrees: weather.windDegree,
             label: l10n.t('windDirection'),
-          ),
-        ],
+          );
+          if (constraints.maxWidth < 360) {
+            return Column(
+              children: [
+                metrics,
+                const SizedBox(height: 14),
+                Center(child: compass),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: metrics),
+              const SizedBox(width: 14),
+              compass,
+            ],
+          );
+        },
       ),
     );
   }
@@ -1079,7 +1092,10 @@ class _WeatherDetailContent extends StatelessWidget {
   Widget _metricGrid(BuildContext context, List<_MetricData> metrics) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final tileWidth = (constraints.maxWidth - 10) / 2;
+        final scale = MediaQuery.textScalerOf(context).scale(1);
+        final twoColumnWidth = (constraints.maxWidth - 10) / 2;
+        final columns = twoColumnWidth / scale < 85 ? 1 : 2;
+        final tileWidth = columns == 1 ? constraints.maxWidth : twoColumnWidth;
         return Wrap(
           spacing: 10,
           runSpacing: 12,
