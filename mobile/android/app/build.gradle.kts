@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -5,6 +6,53 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services") apply false
+}
+
+// Release builds must explicitly select the production environment. Flutter
+// passes --dart-define values to Gradle as comma-separated Base64 strings.
+val dartDefines: Map<String, String> =
+    (project.findProperty("dart-defines") as String?)
+        ?.split(",")
+        ?.filter { it.isNotBlank() }
+        ?.associate { encoded ->
+            val decoded = String(Base64.getDecoder().decode(encoded.trim()), Charsets.UTF_8)
+            val separator = decoded.indexOf('=')
+            if (separator < 0) {
+                decoded to ""
+            } else {
+                decoded.substring(0, separator) to decoded.substring(separator + 1)
+            }
+        } ?: emptyMap()
+
+val isReleaseBuild =
+    gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+val allowNonProductionRelease =
+    (project.findProperty("allowNonProductionRelease") as String? ?: "false")
+        .equals("true", ignoreCase = true)
+
+if (isReleaseBuild && !allowNonProductionRelease) {
+    val appEnv = dartDefines["APP_ENV"]
+    if (appEnv != "production") {
+        val found = if (appEnv == null) "APP_ENV was not supplied" else "APP_ENV=$appEnv"
+        throw GradleException(
+            "Release builds require --dart-define=APP_ENV=production ($found). " +
+                "For an intentional non-production release, pass " +
+                "-PallowNonProductionRelease=true."
+        )
+    }
+    val apiBaseUrl = dartDefines["API_BASE_URL"]
+    if (apiBaseUrl != null) {
+        val normalized = apiBaseUrl.trim().trimEnd('/').lowercase()
+        val isLocal =
+            normalized.contains("localhost") ||
+                normalized.contains("127.0.0.1") ||
+                normalized.contains("10.0.2.2")
+        if (!normalized.startsWith("https://") || isLocal) {
+            throw GradleException(
+                "Production API_BASE_URL must be HTTPS and non-local (found: $apiBaseUrl)."
+            )
+        }
+    }
 }
 
 // Release signing is opt-in: when mobile/android/key.properties exists (it is

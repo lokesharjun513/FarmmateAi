@@ -14,25 +14,63 @@ class ApiConfig {
 
   /// Resolves the API base URL for the compile-time environment.
   ///
-  /// - APP_ENV=production → the production Render backend
+  /// - APP_ENV=production -> the production Render backend
   ///   (API_BASE_URL is deliberately ignored).
-  /// - Any other/missing APP_ENV → the API_BASE_URL override when
-  ///   provided (e.g. `http://192.168.1.10:8000`), otherwise the
-  ///   platform default. Pass the host WITHOUT a path — /api/v1 is
-  ///   appended automatically by [normalizeBaseUrl].
+  /// - Any other/missing APP_ENV in a release build -> fails validation
+  ///   instead of silently falling back to a development URL.
+  /// - Any other/missing APP_ENV in debug/profile -> the API_BASE_URL
+  ///   override when provided (e.g. `http://192.168.1.10:8000`),
+  ///   otherwise the platform default. Pass the host WITHOUT a path —
+  ///   /api/v1 is appended automatically by [normalizeBaseUrl].
   ///
   /// Defaults: web/desktop/iOS simulator use 127.0.0.1; the Android
   /// emulator reaches the host machine's localhost via 10.0.2.2.
-  static String get baseUrl =>
-      resolveBaseUrl(_appEnv, const String.fromEnvironment('API_BASE_URL'));
+  static String get baseUrl => resolveBaseUrl(
+    _appEnv,
+    const String.fromEnvironment('API_BASE_URL'),
+    isReleaseBuild: kReleaseMode,
+  );
 
   @visibleForTesting
-  static String resolveBaseUrl(String appEnv, String override) {
+  static String resolveBaseUrl(
+    String appEnv,
+    String override, {
+    bool isReleaseBuild = false,
+  }) {
     if (appEnv == 'production') {
-      return normalizeBaseUrl(_productionBaseUrl);
+      final productionUrl = normalizeBaseUrl(_productionBaseUrl);
+      validateProductionBaseUrl(productionUrl);
+      return productionUrl;
+    }
+    if (isReleaseBuild) {
+      throw StateError(
+        'Release builds require --dart-define=APP_ENV=production; '
+        'refusing to fall back to a development API URL.',
+      );
     }
     final raw = override.isNotEmpty ? override : _localDefault();
     return normalizeBaseUrl(raw);
+  }
+
+  /// Production API URLs must be HTTPS and must never target a local host.
+  @visibleForTesting
+  static void validateProductionBaseUrl(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host.toLowerCase() ?? '';
+    final isLocalHost =
+        host == 'localhost' ||
+        host == '0.0.0.0' ||
+        host == '::1' ||
+        host == '10.0.2.2' ||
+        host.startsWith('127.');
+    if (uri == null ||
+        uri.scheme.toLowerCase() != 'https' ||
+        host.isEmpty ||
+        isLocalHost) {
+      throw StateError(
+        'Production API URL must use HTTPS and a non-local host: $url',
+      );
+    }
   }
 
   static String _localDefault() {

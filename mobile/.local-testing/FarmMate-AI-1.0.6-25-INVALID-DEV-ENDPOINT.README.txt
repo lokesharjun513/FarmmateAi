@@ -1,0 +1,12 @@
+INVALID PRODUCTION BUILD - DO NOT DISTRIBUTE OR INSTALL
+
+File: FarmMate-AI-1.0.6-25-INVALID-DEV-ENDPOINT.apk
+SHA-256: B11D6711C62D6685A95C55964FA66088231121D51A00EEAC4E977361CEBFEDA9
+Size: 25,896,560 bytes
+
+Reason: built without APP_ENV=production. The compiled AOT binary targets the
+Android emulator loopback URL http://10.0.2.2:8000 instead of the production
+backend https://farmate-ai-api.onrender.com. It failed the RMX3031 production
+smoke test at the startup connection screen and never reached authentication.
+
+This file is preserved only as release-failure evidence.

@@ -20,14 +20,18 @@ void main() {
 
     test('leaves an already-prefixed URL unchanged', () {
       expect(
-        ApiConfig.normalizeBaseUrl('https://farmate-ai-api.onrender.com/api/v1'),
+        ApiConfig.normalizeBaseUrl(
+          'https://farmate-ai-api.onrender.com/api/v1',
+        ),
         'https://farmate-ai-api.onrender.com/api/v1',
       );
     });
 
     test('strips trailing slash from an already-prefixed URL', () {
       expect(
-        ApiConfig.normalizeBaseUrl('https://farmate-ai-api.onrender.com/api/v1/'),
+        ApiConfig.normalizeBaseUrl(
+          'https://farmate-ai-api.onrender.com/api/v1/',
+        ),
         'https://farmate-ai-api.onrender.com/api/v1',
       );
     });
@@ -120,6 +124,81 @@ void main() {
       final url = ApiConfig.resolveBaseUrl('test', '');
       expect(url.startsWith('http://'), isTrue);
       expect(url.endsWith('/api/v1'), isTrue);
+    });
+
+    test('development environment keeps supporting a local backend', () {
+      expect(
+        ApiConfig.resolveBaseUrl(
+          'development',
+          'http://10.0.2.2:8000',
+          isReleaseBuild: false,
+        ),
+        'http://10.0.2.2:8000/api/v1',
+      );
+    });
+  });
+
+  group('Production release safeguard', () {
+    const productionUrl = 'https://farmate-ai-api.onrender.com/api/v1';
+
+    test('release build requires APP_ENV=production', () {
+      expect(
+        () => ApiConfig.resolveBaseUrl('', '', isReleaseBuild: true),
+        throwsStateError,
+      );
+    });
+
+    test('release build rejects a development APP_ENV', () {
+      expect(
+        () => ApiConfig.resolveBaseUrl(
+          'development',
+          'http://10.0.2.2:8000',
+          isReleaseBuild: true,
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('release build with APP_ENV=production pins HTTPS production', () {
+      expect(
+        ApiConfig.resolveBaseUrl(
+          'production',
+          'http://localhost:8000',
+          isReleaseBuild: true,
+        ),
+        productionUrl,
+      );
+    });
+
+    test('production URL validator accepts the canonical HTTPS URL', () {
+      expect(
+        () => ApiConfig.validateProductionBaseUrl(productionUrl),
+        returnsNormally,
+      );
+    });
+
+    test('production URL validator rejects non-HTTPS URLs', () {
+      expect(
+        () => ApiConfig.validateProductionBaseUrl(
+          'http://farmate-ai-api.onrender.com/api/v1',
+        ),
+        throwsStateError,
+      );
+    });
+
+    test('production URL validator rejects local hosts', () {
+      for (final url in <String>[
+        'https://localhost:8000/api/v1',
+        'https://127.0.0.1:8000/api/v1',
+        'https://10.0.2.2:8000/api/v1',
+        'https://[::1]:8000/api/v1',
+      ]) {
+        expect(
+          () => ApiConfig.validateProductionBaseUrl(url),
+          throwsStateError,
+          reason: url,
+        );
+      }
     });
   });
 }
