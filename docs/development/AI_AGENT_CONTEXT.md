@@ -185,7 +185,7 @@ SECRET_KEY=your-32-plus-char-key
 DATABASE_URL=postgresql://user:pass@host:port/db
 APP_ENV=development|production
 ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-WEATHER_API_KEY=your-weather-key
+WEATHERAPI_API_KEY=REPLACE_WITH_WEATHERAPI_API_KEY
 FIREBASE_PROJECT_ID=farmmate-ai
 ACCESS_TOKEN_EXPIRE_MINUTES=15
 ```

@@ -25,7 +25,7 @@ backend/.env
 | `APP_VERSION` | string | Application version | `0.1.0` |
 | `APP_ENV` | string | Environment name | `development`/`production` |
 | `ALLOWED_ORIGINS` | string (comma-separated) | CORS allowed origins | `http://localhost:3000,http://127.0.0.1:3000` |
-| `WEATHER_API_KEY` | string | Weather provider API key | `your_weather_api_key` |
+| `WEATHERAPI_API_KEY` | string | Weather provider API key | `REPLACE_WITH_WEATHERAPI_API_KEY` |
 | `EMAIL_PROVIDER` | string | Email delivery provider: `brevo` / `smtp` / `disabled` | `brevo` |
 | `BREVO_API_KEY` | string (secret) | Brevo API key (required for `brevo`) | `your_brevo_api_key` |
 | `EMAIL_FROM` | string | Verified sender email address (required for `brevo`) | `no-reply@example.com` |
@@ -88,7 +88,7 @@ APP_NAME=FarmMate AI
 APP_VERSION=0.1.0
 APP_ENV=development
 ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-WEATHER_API_KEY=dev_key
+WEATHERAPI_API_KEY=REPLACE_WITH_WEATHERAPI_API_KEY
 FIREBASE_PROJECT_ID=farmmate-dev
 ```
 
@@ -104,7 +104,7 @@ APP_NAME=FarmMate AI
 APP_VERSION=0.1.0
 APP_ENV=production
 ALLOWED_ORIGINS=https://your-domain.com,https://app.your-domain.com
-WEATHER_API_KEY=prod_weather_key
+WEATHERAPI_API_KEY=REPLACE_WITH_WEATHERAPI_API_KEY
 FIREBASE_PROJECT_ID=farmmate-ai
 ```
 
@@ -150,7 +150,7 @@ local FastAPI + separate test DB) that never touches production:
 ### Weather Provider
 - Default provider used when no custom provider is injected
 - Can be swapped via dependency injection in `WeatherService.__init__()`
-- Configuration: `WEATHER_API_KEY` environment variable
+- Configuration: `WEATHERAPI_API_KEY` environment variable
 - Location provider automatically resolves city/area from coordinates
 
 ### Default Behavior (when no API key/config available)
