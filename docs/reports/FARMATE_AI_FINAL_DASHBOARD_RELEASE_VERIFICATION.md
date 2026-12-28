@@ -166,3 +166,17 @@ certificate was not replaced.
 Current source checkpoint: **`5b8964f86520b0f13280e3ea0a644b6dff99cf5c`**.
 This follow-up report records verification only; no source, golden, APK or
 device state was changed in this phase.
+
+## RC artifact checksum correction
+
+The RC1 and RC2 checksums belong to different files in separate worktrees;
+they must not be interchanged:
+
+| Artifact | Verified path | SHA-256 |
+|---|---|---|
+| RC1 | `D:\Projects\Farmate_AI\mobile\.local-testing\FarmMate-AI-1.0.6-25-FINAL-RC.apk` | `13BEB39263FD7DE970B6A4DDFE09A9F3384A2AF742BDC3CC85EC74C297C653E5` |
+| RC2 | `D:\Projects\Farmate_AI_Final_RC2\mobile\.local-testing\FarmMate-AI-1.0.6-25-FINAL-RC2.apk` | `8D1372078BE87EC3D3DDFA5AFE399E37303C74F11551B36C405940D351668312` |
+
+Both files were hashed in place and left untouched. The existing
+`FINAL-RC.apk` in the main checkout is RC1, not RC2. A later release
+candidate must use a new filename and must not replace either artifact.
