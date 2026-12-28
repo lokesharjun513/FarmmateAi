@@ -570,6 +570,27 @@ CropProvider activeCropProvider() {
 }
 
 void main() {
+  testWidgets('premium dashboard visual evidence - phone', (tester) async {
+    setPhoneSize(tester);
+
+    final provider = providerFor(testDashboard());
+    await provider.refreshDashboard();
+    final cropProvider = activeCropProvider();
+    await cropProvider.loadCrops();
+
+    await tester.pumpWidget(
+      buildHomeApp(provider: provider, cropProvider: cropProvider),
+    );
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byKey(const Key('home_dashboard_scroll')),
+      matchesGoldenFile(
+        '../../docs/screenshots/Premium_Dashboard_Redesign/dashboard_390x844.png',
+      ),
+    );
+  });
+
   testWidgets('renders the redesigned dashboard and primary sections', (
     tester,
   ) async {

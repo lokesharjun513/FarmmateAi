@@ -19,11 +19,30 @@ class DashboardAtmosphere extends StatelessWidget {
       child: ClipRect(
         child: Stack(
           children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: tokens.isDark
+                        ? [tokens.background, tokens.background]
+                        : const [
+                            Color(0xFFB8CCD9),
+                            Color(0xFFD8E5E9),
+                            Color(0xFFBBD6CA),
+                            Color(0xFFDFE6DB),
+                          ],
+                    stops: tokens.isDark ? null : const [0, 0.30, 0.70, 1],
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               top: -140,
               right: -120,
               child: _Orb(
-                color: tokens.atmosphereBlue.withValues(alpha: 0.35 * opacity),
+                color: tokens.atmosphereBlue.withValues(alpha: 0.20 * opacity),
                 size: 460,
               ),
             ),
@@ -31,7 +50,7 @@ class DashboardAtmosphere extends StatelessWidget {
               top: 320,
               left: -180,
               child: _Orb(
-                color: tokens.atmosphereGreen.withValues(alpha: 0.30 * opacity),
+                color: tokens.atmosphereGreen.withValues(alpha: 0.22 * opacity),
                 size: 520,
               ),
             ),
@@ -39,7 +58,7 @@ class DashboardAtmosphere extends StatelessWidget {
               bottom: -160,
               right: -100,
               child: _Orb(
-                color: tokens.turmeric.withValues(alpha: 0.20 * opacity),
+                color: tokens.paddyLight.withValues(alpha: 0.20 * opacity),
                 size: 420,
               ),
             ),

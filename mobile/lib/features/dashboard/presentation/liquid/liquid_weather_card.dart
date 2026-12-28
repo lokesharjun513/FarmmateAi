@@ -211,8 +211,10 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
     final l10n = context.l10n;
     final locations = widget.provider.locations;
 
-    // Compact live card height scales gently with text scale.
-    final liveHeight = 400.0;
+    // Add room for accessibility text scaling without forcing a fixed-height
+    // card to clip its content.
+    final liveHeight =
+        400.0 + (MediaQuery.textScalerOf(context).scale(1) - 1) * 28;
 
     if (locations.isEmpty) {
       return _WeatherSkeletonCard(height: liveHeight);
@@ -226,7 +228,7 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
       mainAxisSize: MainAxisSize.min,
       children: [
         ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: 400.0),
+          constraints: BoxConstraints(maxHeight: liveHeight),
           child: PageView.builder(
             key: const Key('home_weather_page_view'),
             controller: _pageController,
@@ -238,7 +240,7 @@ class _LiquidWeatherCarouselState extends State<LiquidWeatherCarousel> {
               final isActive = index == activeIndex;
               final loading = _isLoading(data);
               final compact = data.weather == null && !loading;
-              final pageHeight = 400.0;
+              final pageHeight = liveHeight;
               Widget card = KeyedSubtree(
                 key: ValueKey('weather_card_${data.location.key}'),
                 child: loading
@@ -354,13 +356,24 @@ class _WeatherCardSurface extends StatelessWidget {
         weatherCondition: weather.weatherCondition,
         isDay: phase != WeatherDayPhase.night,
       );
-      palette = WeatherCardTheme.resolve(facts: facts, phase: phase);
+      palette = WeatherCardTheme.resolve(
+        facts: facts,
+        phase: phase,
+        now: DateTime.now().toUtc(),
+        sunrise: weather.sunrise,
+        sunset: weather.sunset,
+      );
     }
 
     return PressScale(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: palette.background,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.gradient,
+          ),
+          border: Border.all(color: palette.border, width: 0.8),
           borderRadius: BorderRadius.circular(DashboardMetrics.cardRadius),
         ),
         child: ClipRRect(
@@ -374,7 +387,7 @@ class _WeatherCardSurface extends StatelessWidget {
                   key: _activeKey('home_weather_card'),
                   onTap: onOpenDetails,
                   child: Padding(
-                    padding: const EdgeInsets.all(10),
+                    padding: const EdgeInsets.all(18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -407,10 +420,12 @@ class _WeatherCardSurface extends StatelessWidget {
                           ),
                         const SizedBox(height: 4),
                         // Section C — weather metrics.
-                        if (weather != null) _MetricsRow(weather: weather),
+                        if (weather != null)
+                          _MetricsRow(weather: weather, palette: palette),
                         const SizedBox(height: 4),
                         // Section D — sunrise / sunset.
-                        if (weather != null) _SunRow(weather: weather),
+                        if (weather != null)
+                          _SunRow(weather: weather, palette: palette),
                         const SizedBox(height: 4),
                         // Section E — weather footer.
                         if (weather != null)
@@ -471,11 +486,11 @@ class _CardHeader extends StatelessWidget {
             padding: const EdgeInsets.only(right: 6),
             child: Tooltip(
               message: l10n.t('lwCurrentLocation'),
-              child: const Icon(
+              child: Icon(
                 Icons.my_location_rounded,
                 key: Key('weather_gps_indicator'),
                 size: 18,
-                color: Colors.white,
+                color: tint,
               ),
             ),
           ),
@@ -492,8 +507,8 @@ class _CardHeader extends StatelessWidget {
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: tint,
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.2,
@@ -521,7 +536,7 @@ class _CardHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.82),
+                    color: tint.withValues(alpha: 0.82),
                     fontSize: 13,
                     fontWeight: FontWeight.w400,
                     height: 1.25,
@@ -971,9 +986,10 @@ class _UpdatedLabel extends StatelessWidget {
 
 /// Humidity, rain chance, wind speed — three equal metric cards.
 class _MetricsRow extends StatelessWidget {
-  const _MetricsRow({required this.weather});
+  const _MetricsRow({required this.weather, required this.palette});
 
   final CurrentWeatherModel weather;
+  final WeatherCardThemeEntry palette;
 
   @override
   Widget build(BuildContext context) {
@@ -998,6 +1014,7 @@ class _MetricsRow extends StatelessWidget {
                 ? null
                 : FarmNumbers.of(context).percent(humidity),
             unavailableLabel: l10n.t('lwUnavailable'),
+            palette: palette,
           ),
         ),
         const SizedBox(width: 8),
@@ -1009,6 +1026,7 @@ class _MetricsRow extends StatelessWidget {
                 ? null
                 : FarmNumbers.of(context).percent(rainChance),
             unavailableLabel: l10n.t('lwUnavailable'),
+            palette: palette,
           ),
         ),
         const SizedBox(width: 8),
@@ -1018,6 +1036,7 @@ class _MetricsRow extends StatelessWidget {
             label: l10n.t('lwWind'),
             value: windValue,
             unavailableLabel: l10n.t('lwUnavailable'),
+            palette: palette,
           ),
         ),
       ],
@@ -1031,12 +1050,14 @@ class _MetricChip extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unavailableLabel,
+    required this.palette,
   });
 
   final String iconSlug;
   final String label;
   final String? value;
   final String unavailableLabel;
+  final WeatherCardThemeEntry palette;
 
   @override
   Widget build(BuildContext context) {
@@ -1048,12 +1069,9 @@ class _MetricChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.10),
+          color: palette.metricSurface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
-            width: 0.7,
-          ),
+          border: Border.all(color: palette.border, width: 0.7),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1069,7 +1087,7 @@ class _MetricChip extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.82),
+                      color: palette.metricLabel,
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                       height: 1.1,
@@ -1086,9 +1104,7 @@ class _MetricChip extends StatelessWidget {
                 display,
                 maxLines: 1,
                 style: TextStyle(
-                  color: value == null
-                      ? Colors.white.withValues(alpha: 0.72)
-                      : Colors.white,
+                  color: palette.metricValue,
                   fontSize: 14.5,
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()],
@@ -1105,9 +1121,10 @@ class _MetricChip extends StatelessWidget {
 
 /// Sunrise and sunset in a balanced horizontal layout.
 class _SunRow extends StatelessWidget {
-  const _SunRow({required this.weather});
+  const _SunRow({required this.weather, required this.palette});
 
   final CurrentWeatherModel weather;
+  final WeatherCardThemeEntry palette;
 
   @override
   Widget build(BuildContext context) {
@@ -1128,6 +1145,7 @@ class _SunRow extends StatelessWidget {
             label: l10n.t('lwSunrise'),
             value: sunrise,
             unavailable: weather.sunrise == null,
+            palette: palette,
           ),
         ),
         const SizedBox(width: 12),
@@ -1137,6 +1155,7 @@ class _SunRow extends StatelessWidget {
             label: l10n.t('lwSunset'),
             value: sunset,
             unavailable: weather.sunset == null,
+            palette: palette,
           ),
         ),
       ],
@@ -1158,19 +1177,21 @@ class _SunItem extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unavailable,
+    required this.palette,
   });
 
   final String slug;
   final String label;
   final String value;
   final bool unavailable;
+  final WeatherCardThemeEntry palette;
 
   @override
   Widget build(BuildContext context) {
     final labelSpan = TextSpan(
       text: '$label ',
       style: TextStyle(
-        color: Colors.white.withValues(alpha: 0.76),
+        color: palette.secondaryText,
         fontSize: 12,
         fontWeight: FontWeight.w500,
       ),
@@ -1178,9 +1199,7 @@ class _SunItem extends StatelessWidget {
     final valueSpan = TextSpan(
       text: value,
       style: TextStyle(
-        color: unavailable
-            ? Colors.white.withValues(alpha: 0.72)
-            : Colors.white,
+        color: unavailable ? palette.secondaryText : palette.primaryText,
         fontSize: 13,
         fontWeight: FontWeight.w700,
         fontFeatures: const [FontFeature.tabularFigures()],

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../app/localization/app_localizations.dart';
 import '../../../../app/theme/dashboard_tokens.dart';
@@ -35,7 +36,6 @@ class LiquidHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.dash;
     final l10n = context.l10n;
 
     final trimmedInitials = initials.trim();
@@ -49,7 +49,7 @@ class LiquidHeader extends StatelessWidget {
       children: [
         Row(
           children: [
-            const FarmMateBrandTile(),
+            const FarmMateBrandTile(size: 46),
             const SizedBox(width: DashboardMetrics.s3),
             Expanded(
               child: Column(
@@ -61,8 +61,8 @@ class LiquidHeader extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: tokens.ink,
-                      fontSize: 17,
+                      color: const Color(0xFF14271E),
+                      fontSize: 19,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                       height: 1.2,
@@ -74,8 +74,8 @@ class LiquidHeader extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: tokens.inkSecondary,
-                      fontSize: 12,
+                      color: const Color(0xFF52665E),
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w400,
                       height: 1.2,
                     ),
@@ -176,43 +176,8 @@ class _LiquidGreetingState extends State<LiquidGreeting>
     _minuteTimer = Timer(delay.isNegative ? Duration.zero : delay, _refreshNow);
   }
 
-  String _formatTime(DateTime now) {
-    final hour12 = now.hour % 12 == 0 ? 12 : now.hour % 12;
-    final minute = now.minute.toString().padLeft(2, '0');
-    final period = now.hour >= 12 ? 'PM' : 'AM';
-    return '$hour12:$minute $period';
-  }
-
-  String _formatDate(DateTime now) {
-    const weekdays = [
-      'Sunday',
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-    ];
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return '${weekdays[now.weekday % 7]}, ${now.day} ${months[now.month - 1]}';
-  }
-
   @override
   Widget build(BuildContext context) {
-    final tokens = context.dash;
     final l10n = context.l10n;
     final trimmed = widget.name.trim();
     final displayName = trimmed.isEmpty ? l10n.t('lhFarmerFallback') : trimmed;
@@ -224,7 +189,12 @@ class _LiquidGreetingState extends State<LiquidGreeting>
         // room. On narrow screens the date is omitted (the time is in the
         // status bar), keeping the header compact and overflow-free.
         final showDateTime =
-            constraints.maxWidth.isFinite && constraints.maxWidth > 380;
+            constraints.maxWidth.isFinite && constraints.maxWidth > 340;
+        final locale = Localizations.localeOf(context).toString();
+        final date = DateFormat('EEEE, d MMMM', locale).format(_now);
+        final time = MediaQuery.alwaysUse24HourFormatOf(context)
+            ? DateFormat.Hm(locale).format(_now)
+            : DateFormat.jm(locale).format(_now);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -239,10 +209,8 @@ class _LiquidGreetingState extends State<LiquidGreeting>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: tokens.isDark
-                          ? tokens.inkSecondary
-                          : const Color(0xFF5A635E),
-                      fontSize: 12,
+                      color: const Color(0xFF455C52),
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w400,
                       letterSpacing: -0.1,
                       height: 1.25,
@@ -255,10 +223,8 @@ class _LiquidGreetingState extends State<LiquidGreeting>
                     overflow: TextOverflow.ellipsis,
                     strutStyle: const StrutStyle(forceStrutHeight: true),
                     style: TextStyle(
-                      color: tokens.isDark
-                          ? tokens.ink
-                          : const Color(0xFF141A17),
-                      fontSize: 12,
+                      color: const Color(0xFF14271E),
+                      fontSize: constraints.maxWidth < 390 ? 21 : 24,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.4,
                       height: 1.15,
@@ -271,30 +237,30 @@ class _LiquidGreetingState extends State<LiquidGreeting>
               const SizedBox(width: 8),
               // Right: date + time, right-aligned.
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 100),
+                constraints: const BoxConstraints(maxWidth: 116),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      _formatDate(_now),
+                      date,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: tokens.inkTertiary,
-                        fontSize: 9,
+                        color: const Color(0xFF52665E),
+                        fontSize: 11,
                         fontWeight: FontWeight.w500,
                         height: 1.25,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      _formatTime(_now),
+                      time,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: tokens.ink,
-                        fontSize: 15,
+                        color: const Color(0xFF14271E),
+                        fontSize: 18,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.2,
                         height: 1.2,
@@ -321,15 +287,14 @@ class _NotificationButton extends StatelessWidget {
   final int unreadCount;
   final VoidCallback onTap;
 
-  // Golden neumorphic palette from the 2026 header brief.
-  static const Color _lightYellow = Color(0xFFFFF5BD);
-  static const Color _goldenYellow = Color(0xFFFFD65A);
-  static const Color _darkGolden = Color(0xFFE4A31B);
-  static const Color _bellInk = Color(0xFF704306);
+  static const Color _goldenHighlight = Color(0xFFEAC66F);
+  static const Color _goldenLower = Color(0xFFC79231);
+  static const Color _amberGlow = Color(0xFFB88724);
+  static const Color _darkShadow = Color(0xFF80601F);
+  static const Color _bellInk = Color(0xFF684610);
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.dash;
     final l10n = context.l10n;
     final hasUnread = unreadCount > 0;
 
@@ -345,66 +310,64 @@ class _NotificationButton extends StatelessWidget {
           : l10n.t('lhNotifications'),
       onTap: handleTap,
       child: ExcludeSemantics(
-        child: PressScale(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // Outer soft neumorphic shadow (drawn outside the circle clip).
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: tokens.isDark
-                          ? Colors.black.withValues(alpha: 0.20)
-                          : const Color(0x1A2C2410),
-                      blurRadius: 16,
-                      offset: const Offset(0, 5),
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: PressScale(
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                // Outer soft neumorphic shadow (drawn outside the circle clip).
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [_goldenHighlight, _goldenLower],
                     ),
-                    BoxShadow(
-                      color: Colors.white.withValues(
-                        alpha: tokens.isDark ? 0.06 : 0.70,
-                      ),
-                      blurRadius: 2,
-                      offset: const Offset(-1, -1),
+                    border: Border.all(
+                      color: const Color(0xFFBE913B),
+                      width: 0.8,
                     ),
-                  ],
-                ),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: Ink(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [_lightYellow, _goldenYellow, _darkGolden],
-                        stops: [0.0, 0.55, 1.0],
+                    boxShadow: [
+                      BoxShadow(
+                        color: _amberGlow.withValues(alpha: 0.80),
+                        blurRadius: 4,
+                        spreadRadius: 0,
+                        offset: Offset.zero,
                       ),
-                      border: Border.all(
-                        color: Colors.white.withValues(
-                          alpha: tokens.isDark ? 0.30 : 0.60,
-                        ),
-                        width: 0.8,
+                      BoxShadow(
+                        color: _darkShadow.withValues(alpha: 0.22),
+                        blurRadius: 8,
+                        spreadRadius: 0,
+                        offset: const Offset(3, 5),
                       ),
-                    ),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: handleTap,
-                      child: const CustomPaint(
-                        foregroundPainter: _BellNeumorphicPainter(),
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Center(
-                            child: DashboardGlyph(
-                              DashboardIconRole.notification,
-                              color: _bellInk,
-                              size: 24,
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: Ink(
+                      decoration: BoxDecoration(shape: BoxShape.circle),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: handleTap,
+                        child: const CustomPaint(
+                          foregroundPainter: _BellNeumorphicPainter(),
+                          child: SizedBox(
+                            width: 46,
+                            height: 46,
+                            child: Center(
+                              child: DashboardGlyph(
+                                DashboardIconRole.notification,
+                                color: _bellInk,
+                                size: 24,
+                              ),
                             ),
                           ),
                         ),
@@ -412,30 +375,28 @@ class _NotificationButton extends StatelessWidget {
                     ),
                   ),
                 ),
-              ),
-              if (hasUnread)
-                Positioned(
-                  top: 8,
-                  right: 9,
-                  child: IgnorePointer(
-                    child: Container(
-                      key: const Key('home_notification_badge'),
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: tokens.turmeric,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: tokens.isDark
-                              ? tokens.background
-                              : Colors.white,
-                          width: 1.5,
+                if (hasUnread)
+                  Positioned(
+                    top: 8,
+                    right: 9,
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key('home_notification_badge'),
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: _darkShadow,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: _goldenHighlight,
+                            width: 1.5,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -443,8 +404,7 @@ class _NotificationButton extends StatelessWidget {
   }
 }
 
-/// Neumorphic inner shading for the bell: warm-white highlight along the
-/// upper-left edge and a very light golden inner shadow along the lower-right.
+/// Subtle upper-left golden highlight and restrained inner lower-right shade.
 class _BellNeumorphicPainter extends CustomPainter {
   const _BellNeumorphicPainter();
 
@@ -456,7 +416,7 @@ class _BellNeumorphicPainter extends CustomPainter {
     canvas.clipPath(Path()..addOval(Offset.zero & size));
 
     final highlight = Paint()
-      ..color = const Color(0x99FFFDF2)
+      ..color = const Color(0x66FFE2A0)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
@@ -467,7 +427,7 @@ class _BellNeumorphicPainter extends CustomPainter {
     canvas.restore();
 
     final innerShadow = Paint()
-      ..color = const Color(0x33B07E12)
+      ..color = const Color(0x33A66F12)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 6
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
@@ -511,10 +471,12 @@ class _ProfileButton extends StatelessWidget {
       onTap: handleTap,
       child: ExcludeSemantics(
         child: GlassContainer(
-          width: 44,
-          height: 44,
+          width: 46,
+          height: 46,
           padding: EdgeInsets.zero,
           borderRadius: BorderRadius.circular(DashboardMetrics.pillRadius),
+          fill: const Color(0xD9F2F6F3),
+          borderColor: const Color(0x66809188),
           shadows: false,
           onTap: handleTap,
           child: Center(

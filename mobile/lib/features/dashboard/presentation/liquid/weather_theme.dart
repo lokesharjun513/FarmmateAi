@@ -3,128 +3,261 @@ import 'package:flutter/material.dart';
 import '../../../weather/presentation/weather_condition_resolver.dart';
 import '../../../weather/presentation/weather_theme_resolver.dart';
 
-/// A centralized, reusable weather theme resolver for the dashboard.
-///
-/// Selection is a pure function of the backend condition and the resolved
-/// day/night phase at the *weather location* — never the device timezone.
-/// Unknown conditions resolve to a neutral slate-blue theme (never sunny).
+/// Dashboard weather colors come from observed condition and farm-local solar
+/// phase only. Every foreground is selected for the actual palette luminance.
 class WeatherCardTheme {
   const WeatherCardTheme._();
 
-  /// Approved dashboard weather palettes. Daytime backgrounds stay light and
-  /// readable outdoors; night themes use dark near-black gradients.
-  static const Map<String, WeatherCardThemeEntry> _palettes = {
-    'clear': WeatherCardThemeEntry(
-      background: Color(0xFFFFF0CF),
-      primaryText: Color(0xFF8C601C),
-      condition: MeteoconsCondition.clear,
-    ),
-    'partlyCloudy': WeatherCardThemeEntry(
-      background: Color(0xFFE5F1FA),
-      primaryText: Color(0xFF315D70),
-      condition: MeteoconsCondition.partlyCloudy,
-    ),
-    'rainy': WeatherCardThemeEntry(
-      background: Color(0xFFDCE5EF),
-      primaryText: Color(0xFF3A5877),
-      condition: MeteoconsCondition.rain,
-    ),
-    'overcast': WeatherCardThemeEntry(
-      background: Color(0xFFE5E9EC),
-      primaryText: Color(0xFF52616C),
-      condition: MeteoconsCondition.overcast,
-    ),
-    'thunderstorm': WeatherCardThemeEntry(
-      background: Color(0xFF343B55),
-      primaryText: Color(0xFFE6E8FA),
-      condition: MeteoconsCondition.thunderstorms,
-    ),
-    'clearNight': WeatherCardThemeEntry(
-      background: Color(0xFF182F49),
-      primaryText: Color(0xFFDCEBFF),
-      condition: MeteoconsCondition.clear,
-    ),
-    'foggy': WeatherCardThemeEntry(
-      background: Color(0xFFE6EDE9),
-      primaryText: Color(0xFF536B65),
-      condition: MeteoconsCondition.fog,
-    ),
-    'rainyNight': WeatherCardThemeEntry(
-      background: Color(0xFF233C50),
-      primaryText: Color(0xFFC7E0F5),
-      condition: MeteoconsCondition.rain,
-    ),
-  };
-
-  /// Neutral fallback for unknown conditions or unresolved day/night phase.
-  static const WeatherCardThemeEntry fallback = WeatherCardThemeEntry(
-    background: Color(0xFF46536B),
-    primaryText: Color(0xFFB9C7DC),
-    condition: MeteoconsCondition.unknown,
+  static const _sunny = WeatherCardThemeEntry(
+    gradient: [Color(0xFFBD813B), Color(0xFFF3CD83)],
+    primaryText: Color(0xFF17271F),
+    secondaryText: Color(0xFF35463C),
+    metricSurface: Color(0x33142D45),
+    metricLabel: Color(0xFF263A31),
+    metricValue: Color(0xFF14271E),
+    divider: Color(0x5535463C),
+    refresh: Color(0xFF20372D),
+    icon: Color(0xFF14271E),
+    border: Color(0x665B492D),
+    badgeSurface: Color(0x3320372D),
+    badgeText: Color(0xFF17271F),
+    condition: MeteoconsCondition.clear,
+  );
+  static const _blue = WeatherCardThemeEntry(
+    gradient: [Color(0xFF345D89), Color(0xFF496981)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE5EFF7),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE4EDF5),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66496981),
+    badgeSurface: Color(0x38304762),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.partlyCloudy,
+  );
+  static const _lightRain = WeatherCardThemeEntry(
+    gradient: [Color(0xFF304962), Color(0xFF496981)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE4EDF3),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE4EDF3),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66496981),
+    badgeSurface: Color(0x38304962),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.rain,
+  );
+  static const _moderateRain = WeatherCardThemeEntry(
+    gradient: [Color(0xFF344D6B), Color(0xFF4A6580)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE8EFF5),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE8EFF5),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x664A6580),
+    badgeSurface: Color(0x38344D6B),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.rain,
+  );
+  static const _heavyRain = WeatherCardThemeEntry(
+    gradient: [Color(0xFF263E5B), Color(0xFF496B8C)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE0EAF2),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE0EAF2),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66496B8C),
+    badgeSurface: Color(0x38263E5B),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.heavyRain,
+  );
+  static const _overcast = WeatherCardThemeEntry(
+    gradient: [Color(0xFF465564), Color(0xFF5C6B7B)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFEAF0F4),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFEAF0F4),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x665C6B7B),
+    badgeSurface: Color(0x38465564),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.overcast,
+  );
+  static const _storm = WeatherCardThemeEntry(
+    gradient: [Color(0xFF20263F), Color(0xFF424B71)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE1E5F0),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE1E5F0),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66424B71),
+    badgeSurface: Color(0x3820263F),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.thunderstorms,
+  );
+  static const _fog = WeatherCardThemeEntry(
+    gradient: [Color(0xFF536B6B), Color(0xFF617571)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFEAF1EF),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFEAF1EF),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66617571),
+    badgeSurface: Color(0x38536B6B),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.fog,
+  );
+  static const _clearNight = WeatherCardThemeEntry(
+    gradient: [Color(0xFF101C30), Color(0xFF344B70)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFDDE6F1),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFDDE6F1),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66344B70),
+    badgeSurface: Color(0x38101C30),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.clear,
+  );
+  static const _cloudyNight = WeatherCardThemeEntry(
+    gradient: [Color(0xFF243247), Color(0xFF53647D)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFE1E7EE),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFE1E7EE),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x6653647D),
+    badgeSurface: Color(0x38243247),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.cloudy,
+  );
+  static const _sunrise = WeatherCardThemeEntry(
+    gradient: [Color(0xFFA96B58), Color(0xFFE8B67D)],
+    primaryText: Color(0xFF2C211D),
+    secondaryText: Color(0xFF48362F),
+    metricSurface: Color(0x33142D45),
+    metricLabel: Color(0xFF3A2C26),
+    metricValue: Color(0xFF2C211D),
+    divider: Color(0x5548362F),
+    refresh: Color(0xFF2C211D),
+    icon: Color(0xFF2C211D),
+    border: Color(0x6648362F),
+    badgeSurface: Color(0x332C211D),
+    badgeText: Color(0xFF2C211D),
+    condition: MeteoconsCondition.clear,
+  );
+  static const _sunset = WeatherCardThemeEntry(
+    gradient: [Color(0xFF59476F), Color(0xFF795E5A)],
+    primaryText: Colors.white,
+    secondaryText: Color(0xFFF2E5E2),
+    metricSurface: Color(0x38142D45),
+    metricLabel: Color(0xFFF2E5E2),
+    metricValue: Colors.white,
+    divider: Color(0x66FFFFFF),
+    refresh: Colors.white,
+    icon: Colors.white,
+    border: Color(0x66795E5A),
+    badgeSurface: Color(0x3859476F),
+    badgeText: Colors.white,
+    condition: MeteoconsCondition.clear,
   );
 
-  /// Resolves the theme entry for [facts] and [phase].
-  ///
-  /// Day/night preference order: provider day/night phase, then sunrise/sunset
-  /// information, never the device timezone.
+  static const fallback = _overcast;
+
   static WeatherCardThemeEntry resolve({
     required WeatherConditionFacts facts,
     required WeatherDayPhase phase,
+    DateTime? now,
+    DateTime? sunrise,
+    DateTime? sunset,
   }) {
-    final isDay = phase == WeatherDayPhase.day;
-    final key = _themeKey(facts.condition, isDay);
-    return _palettes[key] ?? fallback;
-  }
-
-  static String _themeKey(MeteoconsCondition condition, bool isDay) {
-    switch (condition) {
-      case MeteoconsCondition.clear:
-        return isDay ? 'clear' : 'clearNight';
-      case MeteoconsCondition.partlyCloudy:
-        return 'partlyCloudy';
-      case MeteoconsCondition.cloudy:
-      case MeteoconsCondition.overcast:
-        return 'overcast';
-      case MeteoconsCondition.mist:
-      case MeteoconsCondition.fog:
-        return 'foggy';
-      case MeteoconsCondition.drizzle:
-      case MeteoconsCondition.lightRain:
-      case MeteoconsCondition.rain:
-      case MeteoconsCondition.heavyRain:
-      case MeteoconsCondition.sleet:
-      case MeteoconsCondition.freezingRain:
-        return isDay ? 'rainy' : 'rainyNight';
-      case MeteoconsCondition.thunderstorms:
-        return 'thunderstorm';
-      case MeteoconsCondition.snow:
-      case MeteoconsCondition.hail:
-        return 'overcast';
-      case MeteoconsCondition.unknown:
-        return 'fallback';
+    if (phase == WeatherDayPhase.unknown) return fallback;
+    if (now != null && sunrise != null && sunset != null) {
+      final localNow = now.toUtc();
+      final localRise = sunrise.toUtc();
+      final localSet = sunset.toUtc();
+      if (localNow.difference(localRise).abs() <= const Duration(minutes: 45)) {
+        return _sunrise;
+      }
+      if (localSet.difference(localNow).abs() <= const Duration(minutes: 45)) {
+        return _sunset;
+      }
     }
+    final isDay = phase == WeatherDayPhase.day;
+    return switch (facts.condition) {
+      MeteoconsCondition.clear => isDay ? _sunny : _clearNight,
+      MeteoconsCondition.partlyCloudy => isDay ? _blue : _cloudyNight,
+      MeteoconsCondition.cloudy ||
+      MeteoconsCondition.overcast => isDay ? _overcast : _cloudyNight,
+      MeteoconsCondition.mist || MeteoconsCondition.fog => _fog,
+      MeteoconsCondition.heavyRain ||
+      MeteoconsCondition.freezingRain ||
+      MeteoconsCondition.sleet => _heavyRain,
+      MeteoconsCondition.lightRain || MeteoconsCondition.drizzle => _lightRain,
+      MeteoconsCondition.rain => _moderateRain,
+      MeteoconsCondition.thunderstorms => _storm,
+      MeteoconsCondition.snow || MeteoconsCondition.hail => _overcast,
+      MeteoconsCondition.unknown => fallback,
+    };
   }
 }
 
-/// A single resolved weather card theme.
+@immutable
 class WeatherCardThemeEntry {
   const WeatherCardThemeEntry({
-    required this.background,
+    required this.gradient,
     required this.primaryText,
+    required this.secondaryText,
+    required this.metricSurface,
+    required this.metricLabel,
+    required this.metricValue,
+    required this.divider,
+    required this.refresh,
+    required this.icon,
+    required this.border,
+    required this.badgeSurface,
+    required this.badgeText,
     required this.condition,
   });
 
-  final Color background;
+  final List<Color> gradient;
   final Color primaryText;
+  final Color secondaryText;
+  final Color metricSurface;
+  final Color metricLabel;
+  final Color metricValue;
+  final Color divider;
+  final Color refresh;
+  final Color icon;
+  final Color border;
+  final Color badgeSurface;
+  final Color badgeText;
   final MeteoconsCondition condition;
-
-  /// Secondary text derived from [primaryText] with reduced opacity.
-  Color get secondaryText =>
-      primaryText.withValues(alpha: isDark ? 0.82 : 0.72);
-
-  /// Whether the background is dark enough to require light icons/text.
-  bool get isDark {
-    final luminance = background.computeLuminance();
-    return luminance < 0.5;
-  }
 }
