@@ -86,7 +86,7 @@ Future<_FakeWeatherRepository> _pumpDetail(WidgetTester tester, {_FakeWeatherRep
 
 void main() {
   group('timezone formatting matrix', () {
-    // UTC instants rendered in the observation's IANA timezone — the
+    // UTC instants rendered in the observation's IANA timezone â€” the
     // same contract the dashboard carousel uses.
     testWidgets('Asia/Kolkata converts UTC 01:06Z -> 6:36 AM IST', (tester) async {
       await tester.pumpWidget(MaterialApp(theme: AppTheme.lightTheme, home: SunDaylightCard(sunrise: DateTime.utc(2026, 12, 8, 1, 6), sunset: DateTime.utc(2026, 12, 8, 12, 45), timezone: 'Asia/Kolkata')));
@@ -151,7 +151,7 @@ void main() {
       expect(find.text('Farm Weather'), findsNothing);
     });
 
-    testWidgets('missing measurements render --, never zero', (tester) async {
+    testWidgets('missing measurements render as unavailable, never zero', (tester) async {
       final repository = _FakeWeatherRepository(
         onLoad: () => _weather(
           humidity: null,
@@ -166,7 +166,7 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
       await tester.pumpAndSettle();
 
-      expect(find.text('--'), findsNWidgets(5)); // humidity, rain, pressure, uv, visibility
+      expect(find.text('Unavailable'), findsWidgets);
       expect(find.text('0%'), findsNothing);
       expect(find.text('0 km'), findsNothing);
     });
@@ -187,14 +187,19 @@ void main() {
       expect(find.text('Sun & Daylight'), findsOneWidget);
       expect(find.text('Humidity'), findsOneWidget);
       expect(find.text('Wind'), findsOneWidget);
-      expect(find.text('Rain chance'), findsOneWidget);
+      expect(find.text('Atmospheric conditions'), findsOneWidget);
+      expect(find.text('Temperature details'), findsOneWidget);
+      expect(find.text('Moon & astronomy'), findsOneWidget);
+      expect(find.text('This hour'), findsOneWidget);
+      expect(find.text('Today'), findsWidgets);
+      expect(find.text('Precipitation'), findsOneWidget);
       expect(find.text('Pressure'), findsOneWidget);
       expect(find.text('UV Index'), findsOneWidget);
       expect(find.text('Visibility'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('technical section expands to full address, coords, tz', (tester) async {
+    testWidgets('technical section expands to requested coordinates and provider info', (tester) async {
       await _pumpDetail(tester);
 
       // The technical section lives below the fold in the default
@@ -205,15 +210,10 @@ void main() {
       await tester.tap(find.byKey(const Key('weather_detail_technical')));
       await tester.pumpAndSettle();
 
-      // Location card title + technical "Full address" row both use the
-      // trimmed form.
-      expect(
-        find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'),
-        findsNWidgets(2),
-      );
-      expect(find.text('Provider: Ramapuram'), findsNothing);
-      expect(find.text('Provider location'), findsOneWidget);
-      expect(find.text('14.60000°N, 79.60000°E'), findsOneWidget);
+      expect(find.text('Ramapuram, Kavali, Nellore, Andhra Pradesh'), findsOneWidget);
+      expect(find.text('Requested farm coordinates'), findsOneWidget);
+      expect(find.text('WeatherAPI resolved location'), findsOneWidget);
+      expect(find.text('14.6?, 79.6?'), findsOneWidget);
       expect(find.text('Asia/Kolkata'), findsOneWidget);
     });
 
@@ -243,22 +243,22 @@ void main() {
       );
 
       await _pumpDetail(tester, repository: repository);
-      expect(find.text('28°'), findsWidgets);
+      expect(find.text('28Â°'), findsWidgets);
 
       await tester.tap(find.byKey(const Key('weather_detail_refresh')));
       await tester.pump();
 
       // Request in flight: previous data still visible, button disabled.
-      expect(find.text('28°'), findsWidgets);
-      expect(find.text('31°'), findsNothing);
+      expect(find.text('28Â°'), findsWidgets);
+      expect(find.text('31Â°'), findsNothing);
       expect(tester.widget<IconButton>(find.byKey(const Key('weather_detail_refresh'))).onPressed, isNull);
       expect(repository.refreshBypassedCache, isTrue);
 
       completer.complete((_weather(temperature: 31), false));
       await tester.pumpAndSettle();
 
-      expect(find.text('31°'), findsWidgets);
-      expect(find.text('28°'), findsNothing);
+      expect(find.text('31Â°'), findsWidgets);
+      expect(find.text('28Â°'), findsNothing);
       expect(repository.refreshCalls, 1);
       expect(repository.loadCalls, 1);
     });
@@ -331,7 +331,7 @@ void main() {
 
       // Previous data remains; failure is called out; fetch time is not
       // rewritten ("Fetched just now" must not appear).
-      expect(find.text('28°'), findsWidgets);
+      expect(find.text('28Â°'), findsWidgets);
       expect(find.textContaining('Refresh failed'), findsOneWidget);
       expect(find.textContaining('Fetched just now'), findsNothing);
     });

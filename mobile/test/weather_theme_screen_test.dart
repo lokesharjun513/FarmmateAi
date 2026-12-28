@@ -12,7 +12,6 @@ import 'package:mobile/features/weather/data/models/weather_repository.dart';
 import 'package:mobile/features/weather/presentation/screens/weather_detail_screen.dart';
 import 'package:mobile/features/weather/presentation/weather_visual_theme.dart';
 import 'package:mobile/features/weather/widgets/meteocons_weather_icon.dart';
-import 'package:mobile/features/weather/widgets/weather_widgets.dart';
 import 'package:mobile/features/weather/weather_detail_context.dart';
 
 /// Returns the gradient colors currently painted by the screen's
@@ -153,14 +152,8 @@ void main() {
         (widget) =>
             widget is MeteoconsWeatherIcon && widget.slug == 'clear-night',
       );
-      // The hero orb shows a moon, never a sun.
-      expect(
-        find.descendant(
-          of: find.byType(WeatherHero),
-          matching: clearNightIcons,
-        ),
-        findsOneWidget,
-      );
+      // The new hero treatment shows a moon, never a sun.
+      expect(clearNightIcons, findsOneWidget);
     });
 
     testWidgets('thunderstorm at night uses the thunderstorm-night palette',
