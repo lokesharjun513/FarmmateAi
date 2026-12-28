@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ import '../../../../app/theme/farmmate_theme.dart';
 import '../../../../core/utils/timezone_utils.dart';
 import '../../data/models/weather_model.dart';
 import '../../data/models/weather_repository.dart';
+import '../../presentation/weather_condition_resolver.dart';
 import '../../presentation/weather_theme_resolver.dart';
 import '../../presentation/weather_visual_theme.dart';
 import '../../providers/weather_provider.dart';
@@ -720,7 +722,7 @@ class _WeatherDetailContent extends StatelessWidget {
 
   Widget _buildLocationHeader(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -767,6 +769,21 @@ class _WeatherDetailContent extends StatelessWidget {
               ],
             ),
           ],
+          if (weather.lastUpdated != null) ...[
+            const SizedBox(height: 5),
+            Text(
+              context.l10n.t('observedTime', {
+                'time': formatWeatherTime(
+                  weather.lastUpdated!,
+                  weather.timezone,
+                ),
+              }),
+              style: TextStyle(
+                color: theme.secondaryForeground,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -774,311 +791,465 @@ class _WeatherDetailContent extends StatelessWidget {
 
   // ---- Hero section ----
 
-  Widget _buildHero() {
-    return WeatherHero(
-      kind: weatherKindFrom(
-        weatherCode: weather.weatherCode,
-        weatherCondition: weather.weatherCondition,
-      ),
-      isDay: _isDaytime,
-      temperature: weather.temperature,
-      condition: weather.weatherCondition,
-      feelsLike: weather.feelsLike,
-      theme: theme,
-      weatherCode: weather.weatherCode,
-    );
-  }
-
-  // ---- Primary measurements ----
-
-  Widget _buildPrimaryMeasurements(BuildContext context) {
+  Widget _buildHero(BuildContext context) {
     final l10n = context.l10n;
-
+    final condition = _localizedCondition(
+      context,
+      weather.weatherCode,
+      weather.weatherCondition,
+    );
+    final today = _todayForecast;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: WeatherGlassCard(
         theme: theme,
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        borderRadius: const BorderRadius.all(Radius.circular(22)),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(1);
-            final metrics = <Widget>[
-              _PrimaryMetric(
-                theme: theme,
-                icon: Icons.water_drop_outlined,
-                label: l10n.t('humidity'),
-                value: weather.humidity == null
-                    ? null
-                    : FarmNumbers.of(context).whole(weather.humidity!),
-                unit: weather.humidity != null ? '%' : '',
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+        child: Column(
+          children: [
+            WeatherConditionIcon(
+              kind: weatherKindFrom(
+                weatherCode: weather.weatherCode,
+                weatherCondition: weather.weatherCondition,
               ),
-              _PrimaryMetric(
-                theme: theme,
-                icon: Icons.air_rounded,
-                label: l10n.t('wind'),
-                value: FarmNumbers.of(context).whole(weather.windSpeed),
-                unit: 'km/h',
+              isDay: _isDaytime,
+              size: 88,
+              weatherCode: weather.weatherCode,
+              weatherCondition: weather.weatherCondition,
+            ),
+            Text(
+              '${FarmNumbers.of(context).whole(weather.temperature)}°',
+              key: const Key('weather_current_temperature'),
+              style: TextStyle(
+                color: theme.primaryForeground,
+                fontSize: 80,
+                height: 0.98,
+                fontWeight: FontWeight.w300,
+                letterSpacing: -4,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              _PrimaryMetric(
-                theme: theme,
-                icon: Icons.umbrella_rounded,
-                label: l10n.t('rainChance'),
-                value:
-                    (weather.dailyRainProbability ?? weather.rainProbability) ==
-                        null
-                    ? null
-                    : FarmNumbers.of(context).whole(
-                        weather.dailyRainProbability ??
-                            weather.rainProbability!,
-                      ),
-                unit:
-                    (weather.dailyRainProbability ?? weather.rainProbability) !=
-                        null
-                    ? '%'
-                    : '',
+            ),
+            Text(
+              condition,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: theme.primaryForeground,
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
               ),
-            ];
-            if (constraints.maxWidth < 340 * scale) {
-              return Column(
-                children: [
-                  for (var i = 0; i < metrics.length; i++) ...[
-                    metrics[i],
-                    if (i != metrics.length - 1)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        child: Container(height: 1, color: theme.dividerColor),
-                      ),
-                  ],
-                ],
-              );
-            }
-            return Row(
-              children: [
-                Expanded(child: metrics[0]),
-                Container(width: 1, height: 52, color: theme.dividerColor),
-                Expanded(child: metrics[1]),
-                Container(width: 1, height: 52, color: theme.dividerColor),
-                Expanded(child: metrics[2]),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  // ---- Additional conditions ----
-
-  Widget _buildAdditionalConditions(BuildContext context) {
-    final l10n = context.l10n;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final narrow = constraints.maxWidth < 360 * scale;
-
-          Widget pressureCard() => _ConditionCard(
-            theme: theme,
-            icon: Icons.compress_rounded,
-            label: l10n.t('pressure'),
-            value: weather.pressure != null
-                ? FarmNumbers.of(context).whole(weather.pressure!)
-                : null,
-            unit: weather.pressure != null ? 'mb' : '',
-          );
-          Widget uvCard() => _ConditionCard(
-            theme: theme,
-            icon: Icons.wb_sunny_outlined,
-            label: l10n.t('uvIndex'),
-            value: weather.uvIndex != null
-                ? FarmNumbers.of(context).whole(weather.uvIndex!)
-                : null,
-            unit: '',
-          );
-          Widget visibilityCard() => _ConditionCard(
-            theme: theme,
-            icon: Icons.visibility_outlined,
-            label: l10n.t('visibility'),
-            value: weather.visibility != null
-                ? FarmNumbers.of(context).whole(weather.visibility!)
-                : null,
-            unit: weather.visibility != null ? 'km' : '',
-          );
-
-          if (narrow) {
-            return Column(
-              children: [
-                pressureCard(),
-                const SizedBox(height: 8),
-                uvCard(),
-                const SizedBox(height: 8),
-                visibilityCard(),
-              ],
-            );
-          }
-
-          if (constraints.maxWidth < 440 * scale) {
-            return Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: pressureCard()),
-                    const SizedBox(width: 8),
-                    Expanded(child: uvCard()),
-                  ],
+            ),
+            if (weather.feelsLike != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                l10n.t('feelsLikeTemp', {
+                  'temp': FarmNumbers.of(context).whole(weather.feelsLike!),
+                }),
+                style: TextStyle(
+                  color: theme.secondaryForeground,
+                  fontSize: 13,
                 ),
-                const SizedBox(height: 8),
-                visibilityCard(),
-              ],
-            );
-          }
-
-          return Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(child: pressureCard()),
-                  const SizedBox(width: 8),
-                  Expanded(child: uvCard()),
-                  const SizedBox(width: 8),
-                  Expanded(child: visibilityCard()),
-                ],
               ),
             ],
-          );
-        },
+            if (today?.maxTemperature != null ||
+                today?.minTemperature != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                '${l10n.t('high')}: ${_temperature(context, today?.maxTemperature)}   '
+                '${l10n.t('low')}: ${_temperature(context, today?.minTemperature)}',
+                style: TextStyle(
+                  color: theme.secondaryForeground,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  // ---- Range metrics: high/low, wind direction, rainfall ----
+  // ---- Precipitation analysis ----
 
-  Widget _buildRangeMetrics(BuildContext context) {
+  Widget _buildPrecipitationAnalysis(BuildContext context) {
+    final hour = _currentHourForecast;
+    final today = _todayForecast;
     final l10n = context.l10n;
-    final high = weather.dailyHigh;
-    final low = weather.dailyLow;
-    final windDirection = weather.windDirection;
-    final rainfall = weather.precipitation;
-
-    final cards = <Widget>[
-      if (high != null || low != null)
-        _ConditionCard(
-          theme: theme,
-          icon: Icons.thermostat_rounded,
-          label: l10n.t('highLow'),
-          value: [
-            if (high != null) '${FarmNumbers.of(context).whole(high)}°',
-            if (low != null) '${FarmNumbers.of(context).whole(low)}°',
-          ].join(' / '),
-          unit: '',
-        ),
-      if (windDirection != null)
-        _WindDirectionCard(
-          theme: theme,
-          label: l10n.t('windDirection'),
-          direction: windDirection,
-        ),
-      if (rainfall != null)
-        _ConditionCard(
-          theme: theme,
-          icon: Icons.water_outlined,
-          label: l10n.t('rainfall'),
-          value: FarmNumbers.of(context).tenths(rainfall),
-          unit: 'mm',
-        ),
-    ];
-
-    if (cards.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(1);
-          final width = constraints.maxWidth;
-          if (width < 360 * scale) {
-            return Column(
-              children: [
-                for (final card in cards) ...[
-                  card,
-                  if (card != cards.last) const SizedBox(height: 8),
-                ],
-              ],
-            );
-          }
-
-          // Three equal columns only when each localized label and value
-          // have room. Otherwise wrap the third card onto its own row.
-          final wrapLast = cards.length == 3 && width < 440 * scale;
-          final row = Row(
-            children: [
-              for (final card in cards.take(wrapLast ? 2 : cards.length)) ...[
-                if (card != cards.first) const SizedBox(width: 8),
-                Expanded(child: card),
-              ],
-            ],
-          );
-          if (!wrapLast) return row;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [row, const SizedBox(height: 8), cards.last],
-          );
-        },
+    return _sectionCard(
+      context,
+      title: l10n.t('precipitationAnalysis'),
+      child: Column(
+        children: [
+          _metricGrid(context, [
+            _MetricData(
+              l10n.t('currentHourRainChance'),
+              _percent(context, weather.currentHourRainProbability),
+            ),
+            _MetricData(
+              l10n.t('dailyRainChance'),
+              _percent(
+                context,
+                today?.rainProbability ?? weather.dailyRainProbability,
+              ),
+            ),
+            _MetricData(
+              l10n.t('currentPrecipitation'),
+              _millimetres(context, weather.precipitation),
+            ),
+            _MetricData(
+              l10n.t('hourlyPrecipitation'),
+              _millimetres(context, hour?.rainfallMm),
+            ),
+            _MetricData(
+              l10n.t('dailyPrecipitation'),
+              _millimetres(context, today?.rainfallMm),
+            ),
+            _MetricData(
+              l10n.t('providerRainIndicator'),
+              today?.willItRain == null
+                  ? l10n.t('unavailable')
+                  : l10n.t(today!.willItRain! ? 'yes' : 'no'),
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              l10n.t('rainIndicatorDisclaimer'),
+              style: TextStyle(color: theme.secondaryForeground, fontSize: 11),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _RainProbabilityChart(
+            theme: theme,
+            hours: _next24Hours,
+            timezone: weather.timezone,
+            now: now,
+          ),
+        ],
       ),
     );
+  }
+
+  // ---- Wind analysis ----
+
+  Widget _buildWindAnalysis(BuildContext context) {
+    final l10n = context.l10n;
+    return _sectionCard(
+      context,
+      title: l10n.t('windAnalysis'),
+      child: Row(
+        children: [
+          Expanded(
+            child: _metricGrid(context, [
+              _MetricData(
+                l10n.t('windSpeed'),
+                _millimetres(context, weather.windSpeed, unit: 'km/h'),
+              ),
+              _MetricData(
+                l10n.t('windGust'),
+                _millimetres(context, weather.windGust, unit: 'km/h'),
+              ),
+              _MetricData(
+                l10n.t('windDirection'),
+                _localizedWindDirection(context, weather.windDirection),
+              ),
+              _MetricData(
+                l10n.t('windDegrees'),
+                weather.windDegree == null
+                    ? l10n.t('unavailable')
+                    : '${weather.windDegree}°',
+              ),
+            ]),
+          ),
+          const SizedBox(width: 14),
+          _WindCompass(
+            theme: theme,
+            degrees: weather.windDegree,
+            label: l10n.t('windDirection'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Atmospheric conditions ----
+
+  Widget _buildAtmosphericConditions(BuildContext context) {
+    final today = _todayForecast;
+    final l10n = context.l10n;
+    return _sectionCard(
+      context,
+      title: l10n.t('atmosphericConditions'),
+      child: _metricGrid(context, [
+        _MetricData(l10n.t('humidity'), _percent(context, weather.humidity)),
+        _MetricData(
+          l10n.t('averageHumidity'),
+          _percent(context, today?.averageHumidity),
+        ),
+        _MetricData(
+          l10n.t('pressure'),
+          _millimetres(context, weather.pressure, unit: 'mb'),
+        ),
+        _MetricData(
+          l10n.t('visibility'),
+          _millimetres(context, weather.visibility, unit: 'km'),
+        ),
+        _MetricData(
+          l10n.t('cloudCover'),
+          _percent(context, weather.cloudCover),
+        ),
+        _MetricData(
+          l10n.t('uvIndex'),
+          weather.uvIndex == null
+              ? l10n.t('unavailable')
+              : FarmNumbers.of(context).whole(weather.uvIndex!),
+        ),
+      ]),
+    );
+  }
+
+  // ---- Temperature summary ----
+
+  Widget _buildTemperatureSummary(BuildContext context) {
+    final today = _todayForecast;
+    final l10n = context.l10n;
+    return _sectionCard(
+      context,
+      title: l10n.t('temperatureSummary'),
+      child: _metricGrid(context, [
+        _MetricData(
+          l10n.t('dewPoint'),
+          _temperature(context, weather.dewPoint),
+        ),
+        _MetricData(
+          l10n.t('heatIndex'),
+          _temperature(context, weather.heatIndex),
+        ),
+        _MetricData(
+          l10n.t('windChill'),
+          _temperature(context, weather.windChill),
+        ),
+        _MetricData(
+          l10n.t('high'),
+          _temperature(context, today?.maxTemperature ?? weather.dailyHigh),
+        ),
+        _MetricData(
+          l10n.t('low'),
+          _temperature(context, today?.minTemperature ?? weather.dailyLow),
+        ),
+        _MetricData(
+          l10n.t('dailyAverageTemperature'),
+          _temperature(context, today?.averageTemperature),
+        ),
+      ]),
+    );
+  }
+
+  Widget _sectionCard(
+    BuildContext context, {
+    required String title,
+    required Widget child,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: WeatherGlassCard(
+        theme: theme,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: theme.secondaryForeground,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 14),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metricGrid(BuildContext context, List<_MetricData> metrics) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final tileWidth = (constraints.maxWidth - 10) / 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 12,
+          children: [
+            for (final metric in metrics)
+              SizedBox(
+                width: tileWidth,
+                child: _WeatherMetricTile(theme: theme, metric: metric),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  String _percent(BuildContext context, num? value) => value == null
+      ? context.l10n.t('unavailable')
+      : FarmNumbers.of(context).percent(value);
+
+  String _millimetres(BuildContext context, num? value, {String unit = 'mm'}) =>
+      value == null
+      ? context.l10n.t('unavailable')
+      : '${FarmNumbers.of(context).tenths(value)} $unit';
+
+  String _temperature(BuildContext context, num? value) => value == null
+      ? context.l10n.t('unavailable')
+      : '${FarmNumbers.of(context).whole(value)}°';
+
+  DailyForecastModel? get _todayForecast {
+    final localNow = toFarmLocal((now ?? utcNow)(), weather.timezone);
+    for (final day in weather.dailyForecast) {
+      final localDate = toFarmLocal(day.date, weather.timezone);
+      if (localDate.year == localNow.year &&
+          localDate.month == localNow.month &&
+          localDate.day == localNow.day) {
+        return day;
+      }
+    }
+    return null;
+  }
+
+  HourlyForecastModel? get _currentHourForecast {
+    final current = (now ?? utcNow)().toUtc();
+    for (final hour in weather.hourlyForecast) {
+      final start = hour.time.toUtc();
+      if (!start.isAfter(current) &&
+          current.isBefore(start.add(const Duration(hours: 1)))) {
+        return hour;
+      }
+    }
+    return null;
+  }
+
+  List<HourlyForecastModel> get _next24Hours {
+    final current = (now ?? utcNow)().toUtc();
+    final start = DateTime.utc(
+      current.year,
+      current.month,
+      current.day,
+      current.hour,
+    );
+    return weather.hourlyForecast
+        .where((hour) => !hour.time.toUtc().isBefore(start))
+        .take(24)
+        .toList(growable: false);
   }
 
   // ---- Hourly forecast ----
 
   Widget _buildHourlyForecast() {
-    if (weather.hourlyForecast.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: _HourlyForecastSection(
-        theme: theme,
-        timezone: weather.timezone,
-        hours: weather.hourlyForecast,
-        now: now,
-      ),
+    return _HourlyForecastSection(
+      theme: theme,
+      timezone: weather.timezone,
+      hours: weather.hourlyForecast,
+      now: now,
     );
   }
 
   // ---- Daily forecast ----
 
   Widget _buildDailyForecast() {
-    if (weather.dailyForecast.isEmpty) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: _DailyForecastSection(
-        theme: theme,
-        timezone: weather.timezone,
-        days: weather.dailyForecast,
-      ),
+    return _DailyForecastSection(
+      theme: theme,
+      timezone: weather.timezone,
+      days: weather.dailyForecast,
+      now: now,
     );
   }
 
   // ---- Sun & Daylight ----
 
   Widget _buildSunSection() {
+    final today = _todayForecast;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       child: SunDaylightCard(
-        sunrise: weather.sunrise,
-        sunset: weather.sunset,
+        sunrise: today?.sunrise ?? weather.sunrise,
+        sunset: today?.sunset ?? weather.sunset,
         timezone: weather.timezone,
         theme: theme,
         now: now,
+      ),
+    );
+  }
+
+  Widget _buildMoonSection(BuildContext context) {
+    final today = _todayForecast;
+    final l10n = context.l10n;
+    return _sectionCard(
+      context,
+      title: l10n.t('moonAndAstronomy'),
+      child: Row(
+        children: [
+          _MoonPhaseIllustration(
+            phase: today?.moonPhase ?? weather.moonPhase,
+            illumination: today?.moonIllumination ?? weather.moonIllumination,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _localizedMoonPhase(
+                    context,
+                    today?.moonPhase ?? weather.moonPhase,
+                  ),
+                  style: TextStyle(
+                    color: theme.primaryForeground,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.t('moonIlluminationValue', {
+                    'value':
+                        (today?.moonIllumination ?? weather.moonIllumination) ==
+                            null
+                        ? l10n.t('unavailable')
+                        : FarmNumbers.of(context).percent(
+                            today?.moonIllumination ??
+                                weather.moonIllumination!,
+                          ),
+                  }),
+                  style: TextStyle(
+                    color: theme.secondaryForeground,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  children: [
+                    _MoonTime(
+                      theme: theme,
+                      label: l10n.t('moonrise'),
+                      time: today?.moonrise ?? weather.moonrise,
+                      timezone: weather.timezone,
+                    ),
+                    _MoonTime(
+                      theme: theme,
+                      label: l10n.t('moonset'),
+                      time: today?.moonset ?? weather.moonset,
+                      timezone: weather.timezone,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1087,16 +1258,11 @@ class _WeatherDetailContent extends StatelessWidget {
 
   Widget _buildTechnicalDetails(BuildContext context) {
     final l10n = context.l10n;
-    final location = _trimLocationSuffix(weather.location);
-    final providerLocation = weather.providerLocation;
-    final showProvider =
-        providerLocation != null &&
-        providerLocation.trim().isNotEmpty &&
-        providerLocation.trim() != location.trim();
-    final hasCoords = weather.latitude != 0 || weather.longitude != 0;
+    final latitude = detailContext?.latitude ?? weather.latitude;
+    final longitude = detailContext?.longitude ?? weather.longitude;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       child: WeatherGlassCard(
         theme: theme,
         padding: EdgeInsets.zero,
@@ -1123,27 +1289,56 @@ class _WeatherDetailContent extends StatelessWidget {
             ),
             children: [
               _TechRow(
-                label: l10n.t('fullAddress'),
-                value: location,
+                label: l10n.t('requestedFarmCoordinates'),
+                value: '${latitude.toString()}°, ${longitude.toString()}°',
                 theme: theme,
               ),
-              if (showProvider)
+              _TechRow(
+                label: l10n.t('providerResolvedLocation'),
+                value: weather.providerLocation ?? l10n.t('unavailable'),
+                theme: theme,
+              ),
+              if (weather.providerLatitude != null ||
+                  weather.providerLongitude != null)
                 _TechRow(
-                  label: l10n.t('providerLocation'),
-                  value: providerLocation,
-                  theme: theme,
-                ),
-              if (hasCoords)
-                _TechRow(
-                  label: l10n.t('coordinates'),
+                  label: l10n.t('providerCoordinates'),
                   value:
-                      '${weather.latitude.toStringAsFixed(5)}°N, '
-                      '${weather.longitude.toStringAsFixed(5)}°E',
+                      '${weather.providerLatitude?.toString() ?? '--'}°, '
+                      '${weather.providerLongitude?.toString() ?? '--'}°',
                   theme: theme,
                 ),
               _TechRow(
+                label: l10n.t('providerRegion'),
+                value: weather.providerRegion ?? l10n.t('unavailable'),
+                theme: theme,
+              ),
+              _TechRow(
+                label: l10n.t('providerCountry'),
+                value: weather.providerCountry ?? l10n.t('unavailable'),
+                theme: theme,
+              ),
+              _TechRow(
                 label: l10n.t('timeZone'),
                 value: weather.timezone ?? l10n.t('unknownLabel'),
+                theme: theme,
+              ),
+              _TechRow(
+                label: l10n.t('providerObservation'),
+                value: weather.lastUpdated == null
+                    ? l10n.t('unavailable')
+                    : formatWeatherTime(weather.lastUpdated!, weather.timezone),
+                theme: theme,
+              ),
+              _TechRow(
+                label: l10n.t('providerFetch'),
+                value: weather.fetchedAt == null
+                    ? l10n.t('unavailable')
+                    : formatWeatherTime(weather.fetchedAt!, weather.timezone),
+                theme: theme,
+              ),
+              _TechRow(
+                label: l10n.t('dataProvider'),
+                value: 'WeatherAPI',
                 theme: theme,
               ),
             ],
@@ -1181,14 +1376,24 @@ class _WeatherDetailContent extends StatelessWidget {
                 })
               : l10n.t('fetchedTime', {'time': _formatRelative(fetchTime)}))
         : l10n.t('fetchedPlaceholder');
+    final age = fetchTime == null
+        ? null
+        : (now ?? utcNow)().toUtc().difference(fetchTime.toUtc());
+    final freshness = refreshStale
+        ? l10n.t('staleData')
+        : age == null
+        ? l10n.t('unavailable')
+        : age <= const Duration(minutes: 15)
+        ? l10n.t('freshData')
+        : l10n.t('cachedData');
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Text(
-            '$locationLabel · $fetchLabel',
+            '$locationLabel · $fetchLabel · ${l10n.t('freshness')}: $freshness',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: theme.secondaryForeground,
@@ -1298,25 +1503,26 @@ class _WeatherDetailContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildLocationHeader(context),
-        const SizedBox(height: 20),
-        _buildHero(),
-        const SizedBox(height: 20),
-        _buildPrimaryMeasurements(context),
-        const SizedBox(height: 12),
-        _buildAdditionalConditions(context),
-        const SizedBox(height: 12),
-        _buildRangeMetrics(context),
-        const SizedBox(height: 20),
+        const SizedBox(height: 14),
+        _buildHero(context),
+        const SizedBox(height: 18),
         _buildHourlyForecast(),
         _buildDailyForecast(),
+        _buildPrecipitationAnalysis(context),
+        _buildWindAnalysis(context),
+        _buildAtmosphericConditions(context),
+        _buildTemperatureSummary(context),
         _buildSunSection(),
-        const SizedBox(height: 14),
+        _buildMoonSection(context),
         _buildTechnicalDetails(context),
-        const SizedBox(height: 12),
-        _buildSourceSection(context),
-        const SizedBox(height: 32),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: _buildSourceSection(context),
+        ),
+        const SizedBox(height: 24),
       ],
     );
   }
@@ -1325,73 +1531,6 @@ class _WeatherDetailContent extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Supporting widgets
 // ---------------------------------------------------------------------------
-
-class _PrimaryMetric extends StatelessWidget {
-  const _PrimaryMetric({
-    required this.theme,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.unit,
-  });
-
-  final WeatherVisualTheme theme;
-  final IconData icon;
-  final String label;
-  final String? value;
-  final String unit;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(
-          icon,
-          size: 20,
-          color: theme.secondaryForeground.withValues(alpha: 0.85),
-        ),
-        const SizedBox(height: 8),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text.rich(
-            TextSpan(
-              text: value ?? '--',
-              style: TextStyle(
-                color: theme.primaryForeground,
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              children: [
-                if (unit.isNotEmpty)
-                  TextSpan(
-                    text: ' $unit',
-                    style: TextStyle(
-                      color: theme.secondaryForeground,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-              ],
-            ),
-            textAlign: TextAlign.center,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          style: TextStyle(
-            color: theme.secondaryForeground,
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ],
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Forecasts
@@ -1413,112 +1552,143 @@ class _HourlyForecastSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final nowUtc = (now ?? utcNow)().toUtc();
-
-    final currentIndex = hours.indexWhere((hour) {
-      final start = hour.time.toUtc();
-      return !start.isAfter(nowUtc) &&
-          nowUtc.isBefore(start.add(const Duration(hours: 1)));
-    });
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text(
-            context.l10n.t('hourlyForecast'),
-            style: TextStyle(
-              color: theme.primaryForeground,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
+    final currentStart = DateTime.utc(
+      nowUtc.year,
+      nowUtc.month,
+      nowUtc.day,
+      nowUtc.hour,
+    );
+    final currentIndex = hours.indexWhere(
+      (hour) => hour.time.toUtc().isAtSameMomentAs(currentStart),
+    );
+    final localToday = toFarmLocal(nowUtc, timezone);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeading(context, theme, 'hourlyForecast'),
+          const SizedBox(height: 10),
+          if (hours.isEmpty)
+            _ForecastUnavailable(theme: theme)
+          else
+            SizedBox(
+              height: 136,
+              child: ListView.separated(
+                key: const Key('weather_hourly_forecast'),
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.zero,
+                itemCount: hours.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final hour = hours[index];
+                  final local = toFarmLocal(hour.time, timezone);
+                  final selected = index == currentIndex;
+                  final differentDay =
+                      local.year != localToday.year ||
+                      local.month != localToday.month ||
+                      local.day != localToday.day;
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      key: Key(
+                        'weather_hour_${hour.time.toUtc().toIso8601String()}',
+                      ),
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () =>
+                          _showHourlyDetails(context, theme, hour, timezone),
+                      child: Container(
+                        width: 70,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(
+                            alpha: selected ? 0.22 : 0.10,
+                          ),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: selected
+                                ? theme.primaryForeground.withValues(
+                                    alpha: 0.55,
+                                  )
+                                : theme.glassBorder,
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              selected
+                                  ? context.l10n.t('nowLabel')
+                                  : _hourLabel(
+                                      context,
+                                      local,
+                                      showDate: differentDay,
+                                    ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: theme.primaryForeground,
+                                fontSize: 11,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                            WeatherConditionIcon(
+                              kind: weatherKindFrom(
+                                weatherCode:
+                                    hour.weatherCode ??
+                                    CurrentWeatherModel.weatherCodeMissing,
+                                weatherCondition: hour.weatherCondition,
+                              ),
+                              isDay: local.hour >= 6 && local.hour < 18,
+                              size: 25,
+                              weatherCode: hour.weatherCode,
+                              weatherCondition: hour.weatherCondition,
+                            ),
+                            Text(
+                              '${FarmNumbers.of(context).whole(hour.temperature)}?',
+                              style: TextStyle(
+                                color: theme.primaryForeground,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              hour.rainProbability == null
+                                  ? context.l10n.t('unavailable')
+                                  : FarmNumbers.of(
+                                      context,
+                                    ).percent(hour.rainProbability!),
+                              style: TextStyle(
+                                color: theme.secondaryForeground,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 116,
-          child: ListView.separated(
-            key: const Key('weather_hourly_forecast'),
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: hours.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final hour = hours[index];
-              final local = toFarmLocal(hour.time, timezone);
-              final selected = index == currentIndex;
-
-              return Container(
-                width: 68,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
+          if (hours.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Text(
+                context.l10n.t('tapHourDetails'),
+                style: TextStyle(
+                  color: theme.secondaryForeground,
+                  fontSize: 11,
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: selected ? 0.24 : 0.12),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: selected
-                        ? theme.primaryForeground.withValues(alpha: 0.55)
-                        : theme.dividerColor,
-                  ),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      selected
-                          ? context.l10n.t('nowLabel')
-                          : _hourLabel(local.hour),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: theme.primaryForeground,
-                        fontSize: 12,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                    ),
-                    WeatherConditionIcon(
-                      kind: weatherKindFrom(
-                        weatherCode:
-                            hour.weatherCode ??
-                            CurrentWeatherModel.weatherCodeMissing,
-                        weatherCondition: hour.weatherCondition,
-                      ),
-                      isDay: local.hour >= 6 && local.hour < 18,
-                      size: 24,
-                      color: theme.primaryForeground,
-                      weatherCode: hour.weatherCode,
-                      weatherCondition: hour.weatherCondition,
-                    ),
-                    Text(
-                      '${FarmNumbers.of(context).whole(hour.temperature)}°',
-                      style: TextStyle(
-                        color: theme.primaryForeground,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      hour.rainProbability != null
-                          ? FarmNumbers.of(
-                              context,
-                            ).percent(hour.rainProbability!)
-                          : '--',
-                      style: TextStyle(
-                        color: theme.secondaryForeground,
-                        fontSize: 11.5,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -1528,54 +1698,56 @@ class _DailyForecastSection extends StatelessWidget {
     required this.theme,
     required this.timezone,
     required this.days,
+    this.now,
   });
 
   final WeatherVisualTheme theme;
   final String? timezone;
   final List<DailyForecastModel> days;
+  final DateTime Function()? now;
 
   @override
   Widget build(BuildContext context) {
+    final localNow = toFarmLocal((now ?? utcNow)(), timezone);
+    final temperatures = days
+        .expand((day) => [day.minTemperature, day.maxTemperature])
+        .whereType<double>()
+        .toList();
+    final minimum = temperatures.isEmpty ? 0.0 : temperatures.reduce(math.min);
+    final maximum = temperatures.isEmpty ? 0.0 : temperatures.reduce(math.max);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.l10n.t('dailyForecast'),
-            style: TextStyle(
-              color: theme.primaryForeground,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          _sectionHeading(context, theme, 'dailyForecast'),
           const SizedBox(height: 10),
-          WeatherGlassCard(
-            theme: theme,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            borderRadius: const BorderRadius.all(Radius.circular(20)),
-            child: Column(
-              children: [
-                for (var index = 0; index < days.length; index++) ...[
-                  _DailyForecastRow(
-                    theme: theme,
-                    day: days[index],
-                    label: index == 0
-                        ? context.l10n.t('today')
-                        : _weekdayLabel(
-                            toFarmLocal(days[index].date, timezone),
-                          ),
-                  ),
-                  if (index != days.length - 1)
-                    Divider(
-                      height: 1,
-                      thickness: 0.7,
-                      color: theme.dividerColor,
+          if (days.isEmpty)
+            _ForecastUnavailable(theme: theme)
+          else
+            WeatherGlassCard(
+              theme: theme,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Column(
+                children: [
+                  for (var index = 0; index < days.length; index++) ...[
+                    _DailyForecastRow(
+                      theme: theme,
+                      day: days[index],
+                      timezone: timezone,
+                      isToday: _sameCalendarDay(
+                        toFarmLocal(days[index].date, timezone),
+                        localNow,
+                      ),
+                      minimum: minimum,
+                      maximum: maximum,
                     ),
+                    if (index != days.length - 1)
+                      Divider(height: 1, color: theme.dividerColor),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1586,291 +1758,702 @@ class _DailyForecastRow extends StatelessWidget {
   const _DailyForecastRow({
     required this.theme,
     required this.day,
-    required this.label,
+    required this.timezone,
+    required this.isToday,
+    required this.minimum,
+    required this.maximum,
   });
 
   final WeatherVisualTheme theme;
   final DailyForecastModel day;
-  final String label;
+  final String? timezone;
+  final bool isToday;
+  final double minimum;
+  final double maximum;
 
   @override
   Widget build(BuildContext context) {
+    final local = toFarmLocal(day.date, timezone);
+    final label = isToday
+        ? context.l10n.t('today')
+        : _weekdayLabel(context, local);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Column(
         children: [
-          SizedBox(
-            width: 58,
-            child: Text(
-              label,
+          Row(
+            children: [
+              SizedBox(
+                width: 62,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.primaryForeground,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              WeatherConditionIcon(
+                kind: weatherKindFrom(
+                  weatherCode:
+                      day.weatherCode ?? CurrentWeatherModel.weatherCodeMissing,
+                  weatherCondition: day.weatherCondition,
+                ),
+                isDay: true,
+                size: 23,
+                weatherCode: day.weatherCode,
+                weatherCondition: day.weatherCondition,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _localizedCondition(
+                    context,
+                    day.weatherCode,
+                    day.weatherCondition,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.secondaryForeground,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              Text(
+                '${_tempLabel(context, day.minTemperature)} / ${_tempLabel(context, day.maxTemperature)}',
+                style: TextStyle(
+                  color: theme.primaryForeground,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          _TemperatureRangeBar(
+            theme: theme,
+            low: day.minTemperature,
+            high: day.maxTemperature,
+            minimum: minimum,
+            maximum: maximum,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 5,
+            children: [
+              _DailyMetric(
+                theme: theme,
+                label: context.l10n.t('dailyAverageTemperature'),
+                value: _temperatureValue(context, day.averageTemperature),
+              ),
+              _DailyMetric(
+                theme: theme,
+                label: context.l10n.t('rainChance'),
+                value: _percentValue(context, day.rainProbability),
+              ),
+              _DailyMetric(
+                theme: theme,
+                label: context.l10n.t('rainfall'),
+                value: _millimetresValue(context, day.rainfallMm),
+              ),
+              _DailyMetric(
+                theme: theme,
+                label: context.l10n.t('averageHumidity'),
+                value: _percentValue(context, day.averageHumidity),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricData {
+  const _MetricData(this.label, this.value);
+  final String label;
+  final String value;
+}
+
+class _WeatherMetricTile extends StatelessWidget {
+  const _WeatherMetricTile({required this.theme, required this.metric});
+  final WeatherVisualTheme theme;
+  final _MetricData metric;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: '${metric.label}: ${metric.value}',
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 68),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.glassSurface,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: theme.glassBorder),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              metric.value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: theme.primaryForeground,
-                fontSize: 14,
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
-          ),
-          WeatherConditionIcon(
-            kind: weatherKindFrom(
-              weatherCode:
-                  day.weatherCode ?? CurrentWeatherModel.weatherCodeMissing,
-              weatherCondition: day.weatherCondition,
-            ),
-            isDay: true,
-            size: 22,
-            color: theme.primaryForeground,
-            weatherCode:
-                day.weatherCode ?? CurrentWeatherModel.weatherCodeMissing,
-            weatherCondition: day.weatherCondition,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              day.weatherCondition,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: theme.secondaryForeground, fontSize: 13),
-            ),
-          ),
-          if (day.rainProbability != null) ...[
+            const SizedBox(height: 3),
             Text(
-              FarmNumbers.of(context).percent(day.rainProbability!),
-              style: TextStyle(color: theme.secondaryForeground, fontSize: 12),
+              metric.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: theme.secondaryForeground, fontSize: 11),
             ),
-            const SizedBox(width: 8),
           ],
-          Text(
-            '${FarmNumbers.of(context).whole(day.minTemperature)}° / ${FarmNumbers.of(context).whole(day.maxTemperature)}°',
-            style: TextStyle(
-              color: theme.primaryForeground,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-String _hourLabel(int hour) {
-  final normalized = hour % 24;
-  final display = normalized % 12 == 0 ? 12 : normalized % 12;
-  return '$display ${normalized < 12 ? 'AM' : 'PM'}';
-}
-
-String _weekdayLabel(DateTime local) {
-  const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  return names[local.weekday - 1];
-}
-
-class _ConditionCard extends StatelessWidget {
-  const _ConditionCard({
+class _TemperatureRangeBar extends StatelessWidget {
+  const _TemperatureRangeBar({
     required this.theme,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.unit,
+    required this.low,
+    required this.high,
+    required this.minimum,
+    required this.maximum,
   });
-
   final WeatherVisualTheme theme;
-  final IconData icon;
-  final String label;
-  final String? value;
-  final String unit;
+  final double? low;
+  final double? high;
+  final double minimum;
+  final double maximum;
 
   @override
   Widget build(BuildContext context) {
-    return WeatherGlassCard(
-      theme: theme,
-      padding: const EdgeInsets.all(14),
-      borderRadius: const BorderRadius.all(Radius.circular(18)),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            size: 20,
-            color: theme.secondaryForeground.withValues(alpha: 0.85),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final span = maximum - minimum;
+        if (low == null || high == null || span <= 0) {
+          return Container(
+            height: 4,
+            decoration: BoxDecoration(
+              color: theme.glassBorder,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          );
+        }
+        final left = ((low! - minimum) / span).clamp(0.0, 1.0);
+        final width = ((high! - low!) / span).clamp(0.02, 1.0 - left);
+        return SizedBox(
+          height: 5,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.glassBorder,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: constraints.maxWidth * left,
+                width: math.max(2, constraints.maxWidth * width),
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.accent,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text.rich(
-                    TextSpan(
-                      text: value ?? '--',
-                      style: TextStyle(
-                        color: theme.primaryForeground,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+        );
+      },
+    );
+  }
+}
+
+class _DailyMetric extends StatelessWidget {
+  const _DailyMetric({
+    required this.theme,
+    required this.label,
+    required this.value,
+  });
+  final WeatherVisualTheme theme;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    '$label $value',
+    style: TextStyle(color: theme.secondaryForeground, fontSize: 11),
+  );
+}
+
+class _ForecastUnavailable extends StatelessWidget {
+  const _ForecastUnavailable({required this.theme});
+  final WeatherVisualTheme theme;
+
+  @override
+  Widget build(BuildContext context) => WeatherGlassCard(
+    theme: theme,
+    padding: const EdgeInsets.all(16),
+    child: Text(
+      context.l10n.t('unavailable'),
+      style: TextStyle(color: theme.secondaryForeground, fontSize: 13),
+    ),
+  );
+}
+
+Widget _sectionHeading(
+  BuildContext context,
+  WeatherVisualTheme theme,
+  String key,
+) => Text(
+  context.l10n.t(key),
+  style: TextStyle(
+    color: theme.primaryForeground,
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+  ),
+);
+
+class _RainProbabilityChart extends StatelessWidget {
+  const _RainProbabilityChart({
+    required this.theme,
+    required this.hours,
+    required this.timezone,
+    required this.now,
+  });
+  final WeatherVisualTheme theme;
+  final List<HourlyForecastModel> hours;
+  final String? timezone;
+  final DateTime Function()? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final available = hours
+        .where((hour) => hour.rainProbability != null)
+        .toList();
+    if (available.isEmpty) return _ForecastUnavailable(theme: theme);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.t('hourlyRainChart'),
+          style: TextStyle(color: theme.secondaryForeground, fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 76,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var index = 0; index < hours.length; index++)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        if (unit.isNotEmpty)
-                          TextSpan(
-                            text: ' $unit',
-                            style: TextStyle(
-                              color: theme.secondaryForeground,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w400,
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.bottomCenter,
+                            child: Container(
+                              height: hours[index].rainProbability == null
+                                  ? 0
+                                  : math.max(
+                                      2,
+                                      48 * hours[index].rainProbability! / 100,
+                                    ),
+                              decoration: BoxDecoration(
+                                color: theme.accent.withValues(
+                                  alpha: hours[index].rainProbability == null
+                                      ? 0
+                                      : 0.85,
+                                ),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          index % 6 == 0
+                              ? _hourLabel(
+                                  context,
+                                  toFarmLocal(hours[index].time, timezone),
+                                  showDate: false,
+                                )
+                              : '',
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          style: TextStyle(
+                            color: theme.secondaryForeground,
+                            fontSize: 8,
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  label,
-                  maxLines: 2,
-                  style: TextStyle(
-                    color: theme.secondaryForeground,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-class _WindDirectionCard extends StatelessWidget {
-  const _WindDirectionCard({
-    required this.theme,
-    required this.label,
-    required this.direction,
-  });
-
-  final WeatherVisualTheme theme;
-  final String label;
-  final String direction;
-
-  static const _bearings = <String, double>{
-    'N': 0,
-    'NNE': 22.5,
-    'NE': 45,
-    'ENE': 67.5,
-    'E': 90,
-    'ESE': 112.5,
-    'SE': 135,
-    'SSE': 157.5,
-    'S': 180,
-    'SSW': 202.5,
-    'SW': 225,
-    'WSW': 247.5,
-    'W': 270,
-    'WNW': 292.5,
-    'NW': 315,
-    'NNW': 337.5,
-  };
-  static const _aliases = <String, String>{
-    'NORTH': 'N',
-    'NORTHEAST': 'NE',
-    'EAST': 'E',
-    'SOUTHEAST': 'SE',
-    'SOUTH': 'S',
-    'SOUTHWEST': 'SW',
-    'WEST': 'W',
-    'NORTHWEST': 'NW',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final displayDirection = direction.trim();
-    final normalized = displayDirection.toUpperCase();
-    final bearing = _bearings[normalized] ?? _bearings[_aliases[normalized]];
-    return Semantics(
-      key: const Key('weather_wind_compass'),
-      label: '$label: $displayDirection',
-      child: ExcludeSemantics(
-        child: WeatherGlassCard(
-          theme: theme,
-          padding: const EdgeInsets.all(12),
-          borderRadius: const BorderRadius.all(Radius.circular(18)),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 38,
-                height: 38,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: theme.secondaryForeground.withValues(
-                            alpha: 0.45,
-                          ),
-                        ),
-                      ),
-                      child: const SizedBox.expand(),
-                    ),
-                    Positioned(
-                      top: 1,
-                      child: Text(
-                        'N',
-                        style: TextStyle(
-                          color: theme.secondaryForeground,
-                          fontSize: 8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (bearing != null)
-                      Transform.rotate(
-                        angle: bearing * math.pi / 180,
-                        child: Icon(
-                          Icons.navigation_rounded,
-                          size: 17,
-                          color: theme.accent,
-                        ),
-                      ),
-                  ],
-                ),
+void _showHourlyDetails(
+  BuildContext context,
+  WeatherVisualTheme theme,
+  HourlyForecastModel hour,
+  String? timezone,
+) {
+  final local = toFarmLocal(hour.time, timezone);
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: theme.gradientColors.last,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _localizedDate(context, local),
+              style: TextStyle(
+                color: theme.primaryForeground,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+            ),
+            const SizedBox(height: 14),
+            for (final metric in [
+              _MetricData(
+                context.l10n.t('temperature'),
+                _temperatureValue(context, hour.temperature),
+              ),
+              _MetricData(
+                context.l10n.t('rainChance'),
+                _percentValue(context, hour.rainProbability),
+              ),
+              _MetricData(
+                context.l10n.t('precipitation'),
+                _millimetresValue(context, hour.rainfallMm),
+              ),
+              _MetricData(
+                context.l10n.t('humidity'),
+                _percentValue(context, hour.humidity),
+              ),
+              _MetricData(
+                context.l10n.t('windSpeed'),
+                _millimetresValue(context, hour.windSpeed, unit: 'km/h'),
+              ),
+              _MetricData(
+                context.l10n.t('windGust'),
+                _millimetresValue(context, hour.windGust, unit: 'km/h'),
+              ),
+            ])
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
                   children: [
+                    Expanded(
+                      child: Text(
+                        metric.label,
+                        style: TextStyle(color: theme.secondaryForeground),
+                      ),
+                    ),
                     Text(
-                      displayDirection,
-                      maxLines: 1,
+                      metric.value,
                       style: TextStyle(
                         color: theme.primaryForeground,
-                        fontSize: 19,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      label,
-                      maxLines: 2,
-                      style: TextStyle(
-                        color: theme.secondaryForeground,
-                        fontSize: 12,
-                      ),
-                    ),
                   ],
                 ),
               ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _WindCompass extends StatelessWidget {
+  const _WindCompass({
+    required this.theme,
+    required this.degrees,
+    required this.label,
+  });
+  final WeatherVisualTheme theme;
+  final int? degrees;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final compass = degrees == null
+        ? context.l10n.t('unavailable')
+        : '$degrees°';
+    return Semantics(
+      key: const Key('weather_wind_compass'),
+      label: '$label: $compass',
+      child: ExcludeSemantics(
+        child: SizedBox(
+          width: 84,
+          height: 84,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: theme.glassBorder),
+                ),
+              ),
+              Positioned(
+                top: 5,
+                child: Text(
+                  context.l10n.t('windNorth'),
+                  style: TextStyle(
+                    color: theme.secondaryForeground,
+                    fontSize: 9,
+                  ),
+                ),
+              ),
+              if (degrees != null)
+                Transform.rotate(
+                  angle: degrees! * math.pi / 180,
+                  child: Icon(
+                    Icons.navigation_rounded,
+                    color: theme.accent,
+                    size: 30,
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _MoonTime extends StatelessWidget {
+  const _MoonTime({
+    required this.theme,
+    required this.label,
+    required this.time,
+    required this.timezone,
+  });
+  final WeatherVisualTheme theme;
+  final String label;
+  final DateTime? time;
+  final String? timezone;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: TextStyle(color: theme.secondaryForeground, fontSize: 11),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        time == null
+            ? context.l10n.t('unavailable')
+            : formatSunTime(time!, timezone),
+        style: TextStyle(
+          color: theme.primaryForeground,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ],
+  );
+}
+
+class _MoonPhaseIllustration extends StatelessWidget {
+  const _MoonPhaseIllustration({
+    required this.phase,
+    required this.illumination,
+  });
+  final String? phase;
+  final int? illumination;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label:
+        '${_localizedMoonPhase(context, phase)}, ${illumination == null ? context.l10n.t('unavailable') : FarmNumbers.of(context).percent(illumination!)}',
+    child: ExcludeSemantics(
+      child: CustomPaint(
+        key: const Key('weather_moon_phase'),
+        size: const Size.square(62),
+        painter: _MoonPainter(illumination: illumination, phase: phase),
+      ),
+    ),
+  );
+}
+
+class _MoonPainter extends CustomPainter {
+  const _MoonPainter({required this.illumination, required this.phase});
+  final int? illumination;
+  final String? phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.width / 2;
+    final center = Offset(radius, radius);
+    final disc = Paint()..color = const Color(0xFFF4EBD5);
+    final shadow = Paint()..color = const Color(0xFF202638);
+    final fraction = ((illumination ?? 50).clamp(0, 100)) / 100;
+    final waxing = (phase ?? '').toLowerCase().startsWith('waxing');
+    final shift = (fraction * 2 - 1) * radius * (waxing ? 1 : -1);
+    canvas.drawCircle(center, radius * 0.82, disc);
+    canvas.drawCircle(
+      Offset(center.dx + shift, center.dy),
+      radius * 0.82,
+      shadow,
+    );
+    canvas.drawCircle(
+      center,
+      radius * 0.82,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x88FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MoonPainter old) =>
+      old.illumination != illumination || old.phase != phase;
+}
+
+String _temperatureValue(BuildContext context, num? value) => value == null
+    ? context.l10n.t('unavailable')
+    : '${FarmNumbers.of(context).whole(value)}°';
+
+String _tempLabel(BuildContext context, num? value) =>
+    _temperatureValue(context, value);
+
+String _percentValue(BuildContext context, num? value) => value == null
+    ? context.l10n.t('unavailable')
+    : FarmNumbers.of(context).percent(value);
+
+String _millimetresValue(
+  BuildContext context,
+  num? value, {
+  String unit = 'mm',
+}) => value == null
+    ? context.l10n.t('unavailable')
+    : '${FarmNumbers.of(context).tenths(value)} $unit';
+
+bool _sameCalendarDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+String _localizedDate(BuildContext context, DateTime date) {
+  try {
+    return DateFormat('EEE, d MMM', context.l10n.languageCode).format(date);
+  } catch (_) {
+    return '${date.day}/${date.month}';
+  }
+}
+
+String _hourLabel(
+  BuildContext context,
+  DateTime local, {
+  required bool showDate,
+}) {
+  try {
+    return DateFormat(
+      showDate ? 'EEE j' : 'j',
+      context.l10n.languageCode,
+    ).format(local);
+  } catch (_) {
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    return '${showDate ? '${_weekdayLabel(context, local)} ' : ''}$hour ${local.hour < 12 ? 'AM' : 'PM'}';
+  }
+}
+
+String _weekdayLabel(BuildContext context, DateTime local) {
+  try {
+    return DateFormat.E(context.l10n.languageCode).format(local);
+  } catch (_) {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return names[local.weekday - 1];
+  }
+}
+
+String _localizedCondition(BuildContext context, int? code, String fallback) {
+  final kind = WeatherConditionResolver.classify(
+    weatherCode: code ?? CurrentWeatherModel.weatherCodeMissing,
+    weatherCondition: fallback,
+  );
+  final key = WeatherConditionResolver.localizationKey(kind);
+  return key == null ? fallback : context.l10n.t(key);
+}
+
+String _localizedWindDirection(BuildContext context, String? raw) {
+  final direction = (raw ?? '').trim().toUpperCase();
+  if (direction.isEmpty) return context.l10n.t('unavailable');
+  final key = switch (direction) {
+    'N' => 'windN',
+    'NNE' => 'windNNE',
+    'NE' => 'windNE',
+    'ENE' => 'windENE',
+    'E' => 'windE',
+    'ESE' => 'windESE',
+    'SE' => 'windSE',
+    'SSE' => 'windSSE',
+    'S' => 'windS',
+    'SSW' => 'windSSW',
+    'SW' => 'windSW',
+    'WSW' => 'windWSW',
+    'W' => 'windW',
+    'WNW' => 'windWNW',
+    'NW' => 'windNW',
+    'NNW' => 'windNNW',
+    _ => null,
+  };
+  return key == null ? direction : context.l10n.t(key);
+}
+
+String _localizedMoonPhase(BuildContext context, String? raw) {
+  final key = switch ((raw ?? '').toLowerCase()) {
+    'new moon' => 'moonNew',
+    'waxing crescent' => 'moonWaxingCrescent',
+    'first quarter' => 'moonFirstQuarter',
+    'waxing gibbous' => 'moonWaxingGibbous',
+    'full moon' => 'moonFull',
+    'waning gibbous' => 'moonWaningGibbous',
+    'last quarter' || 'third quarter' => 'moonLastQuarter',
+    'waning crescent' => 'moonWaningCrescent',
+    _ => null,
+  };
+  return key == null
+      ? (raw?.isNotEmpty == true ? raw! : context.l10n.t('unavailable'))
+      : context.l10n.t(key);
 }
 
 class _TechRow extends StatelessWidget {
