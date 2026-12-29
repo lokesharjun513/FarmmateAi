@@ -1,6 +1,6 @@
 # FarmMate AI — Production Deployment Runbook
 
-> `3c4d5e6f7g8h` below is the historical dataset revision, not the application head. The Phase 7 head was `a1b2c3d4e5f6`. Recheck the approved revision and follow the guarded [Phase 8 database gate](../roadmap/PHASE_8.md) before any operation. Never downgrade a newer database to match the historical example.
+> `3c4d5e6f7g8h` below is the historical dataset revision, not the application head. The Phase 7 head was `a1b2c3d4e5f6`. Recheck the approved revision and follow the guarded [Phase 8 database gate](../reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md) before any operation. Never downgrade a newer database to match the historical example.
 
 ## PIN Code Location Table Deployment
 

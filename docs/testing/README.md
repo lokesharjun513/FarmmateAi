@@ -26,4 +26,4 @@ flutter analyze --no-pub
 flutter test --no-pub test/api_config_test.dart test/localization_coverage_test.dart test/weather_condition_resolver_test.dart
 ```
 
-Record skipped tests, device and platform coverage, failures and environment differences in [Phase 7](../roadmap/PHASE_7.md).
+Record skipped tests, device and platform coverage, failures and environment differences in [Phase 7](../reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md).

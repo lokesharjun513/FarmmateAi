@@ -1,107 +1,69 @@
-# Known Issues
+# Known Issues and Unresolved Limitations
 
-## Overview
+**Verified against frozen release 1.0.8+27 (2026-12-29).** Older phase reports were
+consolidated into this file, [SECURITY.md](../../SECURITY.md),
+[CHANGELOG.md](../../CHANGELOG.md) and the authoritative
+[final release verification](../reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md).
 
-This document captures known issues discovered during the codebase analysis. Issues are classified by severity and status.
+## Active release gates
 
-## Authentication & Authorization
+| Issue | Severity | Status | Impact / required action |
+|---|---|---|---|
+| Render `ADMIN_MFA_REQUIRED=true` effective value after restart | High | **Unverified** | Owner reported enabled; independent Render Dashboard confirmation required. Successful startup logs alone are not proof. |
+| Deployed backend Git commit and Render Auto-Deploy disabled | High | **Unverified** | Confirm in Render Dashboard Deploys/Settings. |
+| Production backup and restore readiness | High | **Unverified / not passed** | Owner-approved exception; Supabase plan/PITR and restorable backup not independently confirmed. |
+| External AI providers | Medium | **Unapproved** | Provider `approved=false`, `0` discovered models; local-first chat verified, external Gateway inference unproven. |
+| Admin knowledge-base management UI | Low | **Not implemented in V1** | Knowledge base exists in backend; no Admin Portal management UI. |
 
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **No token refresh flow** | High | ❌ Not Implemented | Users must reauthenticate on expiry | Default lifetime is 30 minutes; deployment settings may override it |
-| **Password recovery** | Medium | Implemented locally | Email delivery requires configured provider | [OTP and reset routes](../api/API_DOCUMENTATION.md); live mail acceptance pending |
-| **No account lockout after failed login** | Medium | ⚠️ Partially Implemented | No protection against brute-force attacks | Could add rate limiting |
-| **Farmer profile required for most operations** | Medium | ✅ Implemented | Blocks access if profile missing | Inconsistent - some routes may work without profile |
-| **No role-based endpoint differentiation** | Low | ⚠️ Partially Implemented | All authenticated farmers have same permissions | No admin/manager roles exist |
+## Accepted test exceptions
 
-## Frontend Issues
+- Two historical crop-overview golden failures in
+  `mobile/test/goldens/liquid_sections_golden_test.dart`
+  (`crop overview empty state`, `crop overview populated`) are accepted baseline
+  failures. Full Flutter suite at 1.0.8+27: **1,212 passed, 2 failed**.
+- Backend full regression (`APP_ENV=test`, `-m "not external"`):
+  **2,645 passed, 121 skipped, 1 deselected**.
+- Backend `ruff check app tests scripts` reports **1,489 pre-existing lint
+  findings** (style, `B008` FastAPI `Depends` defaults, `UP017` datetime UTC
+  aliases); not fixed during cleanup to avoid behavior risk.
 
-### Weather hotfix verification — 2026-12-29
+## Distribution and device limitations
 
-- Installed 1.0.7+26 hourly temperatures contain a literal ASCII `?` in
-  `weather_detail_screen.dart`. The targeted source correction reuses
-  `_temperatureValue` with Unicode U+00B0; device verification is pending.
-- The hourly forecast card's fixed 136dp row and 70dp card caused a 13px
-  vertical overflow for Telugu unavailable rain probability. Resolved by
-  allowing the horizontally scrollable row to size to its tallest card with
-  a 136dp minimum height, preserving width, typography, spacing and design.
-  English, Telugu and Hindi responsive tests across 320-480dp and 1.0-1.5x
-  text scaling pass with zero overflow.
+- **Debug-signed APK:** frozen `1.0.8+27` uses the existing Android Debug
+  certificate to preserve signing compatibility for in-place upgrade. It is
+  restricted to internal distribution; no upload keystore exists.
+- **Multi-farm switching:** only one saved farm exists on RMX3031, so
+  multi-farm switching was not physically verified. Dashboard/current-location
+  weather carousel switching was verified.
+- **Scheduler on Render free tier:** `SCHEDULER_ENABLED=false` intentionally;
+  sleep/spin-down makes scheduled delivery unreliable if enabled without an
+  always-on instance and explicit approval.
 
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **API base URL hardcoded for emulator** | Medium | ⚠️ Partially Implemented | `10.0.2.2` for Android emulator, `localhost` for iOS | Physical devices need device IP; no auto-detection |
-| **No error boundary for API failures** | Low | ❌ Not Implemented | API errors may crash screens | Should use try/catch and show error messages |
-| **Loading states not consistently implemented** | Low | ⚠️ Partially Implemented | Some screens show loading, others don't | Improve UX consistency |
-| **Bottom navigation bar state management** | Low | ⚠️ Partially Implemented | Tab selection works but some screens have placeholder content | Complete screen implementations |
+## Security history retained
 
-## Backend Issues
+- Production `public.refresh_tokens` and `public.alembic_version` privilege
+  hardening (`f2a3b4c5d6e7`) is applied; see
+  [privilege concern](../reports/FARMATE_AI_REFRESH_TOKENS_PRIVILEGE_CONCERN.md)
+  and [schema drift audit](../reports/FARMATE_AI_PRODUCTION_SCHEMA_DRIFT_AUDIT.md).
+- Historical authentication audit findings (email-verification grace period,
+  no SMS verification for mobile login, abandoned-registration identifier
+  reservation) were documented during P5 hardening; current auth enforces
+  `is_email_verified` and rate limits. Owner decisions on legacy unverified
+  accounts remain deployment policy, not an open code defect.
+- Credentials, OTPs, session tokens, TOTP secrets and database URLs must never
+  be shared or committed; local `.env` files remain Git-ignored.
 
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **Scheduler runs on all backend instances** | Medium | ⚠️ Partially Implemented | APScheduler started in lifespan; no distributed coordination | Would need Redis-based coordination or cloud cron |
-| **No database connection pool tuning** | Low | ❌ Not Implemented | Default SQLAlchemy pooling may not suit production | Add pool_size/max_overflow config |
-| **CORS configuration too permissive for production** | Medium | ⚠️ Partially Implemented | Dev allows localhost any port; prod needs explicit origins | Add production CORS configuration |
-| **Weather API calls in synchronous loop** | Low | ⚠️ Partially Implemented | Scheduler calls weather for each farm sequentially | Could parallelize or batch |
-| **No rate limiting on API endpoints** | Medium | ❌ Not Implemented | Potential for abuse | Consider adding middleware |
-| **JWT secret key default/weak** | High | ⚠️ Partially Implemented | Development may use weak key | Enforce strong key generation |
+## Migration and recovery notes
 
-## Database Issues
-
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **No migration version tracking** | Low | ❓ Unknown | Check if Alembic is configured | Verify alembic/versions/ directory |
-| **Cascade delete behavior** | Low | ✅ Implemented | All models use cascade="all, delete-orphan" | Verify no unintended data loss |
-| **No soft-delete pattern** | Low | ❌ Not Implemented | All deletions are permanent | Consider if needed for audit trail |
-| **Composite index coverage** | Low | ⚠️ Partially Implemented | Some query patterns may benefit from additional indexes | Add based on query profiling |
-
-## AI/ML Features Issues
-
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **No model training pipeline** | Medium | ❌ Not Implemented | System is rule-based, not ML | Would require separate ML infrastructure |
-| **No computer vision capabilities** | Low | ❌ Not Implemented | Cannot analyze crop images | Would require TensorFlow/TensorFlow Lite |
-| **Limited context in AI advisor** | Low | ⚠️ Partially Implemented | Uses crop age, weather, activities, soil type | Could expand with more data points |
-| **Basic weather recommendations only** | Low | ✅ Implemented | Rain probability & temperature thresholds | Could add more farming-specific rules |
-| **No predictive analytics** | Medium | ❌ Not Implemented | No yield forecasts, planting date optimization | Would require historical data model |
-
-## Integration Issues
-
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **FCM credentials not in codebase** | Medium | ❓ Unknown | Verify Firebase project setup | Check google-services.json / GoogleService-Info.plist |
-| **Weather API key management** | Medium | ⚠️ Partially Implemented | `WEATHER_API_KEY` env var required | Ensure key is rotated regularly |
-| **No external payment integrations** | Low | ✅ Not Implemented | Not in scope | Confirm if needed for future |
-| **No email service integration** | Low | ❌ Not Implemented | No password reset, notification emails | Would require SMTP setup |
-
-## Documentation Issues
-
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **CHANGELOG.md not verified from Git history** | Low | ⚠️ Partially Implemented | May contain unverified changes | Only document verifiable changes |
-| **Some features may be undocumented** | Low | ❓ Unknown | Re-scan may reveal gaps | Complete verification pass needed |
-| **Mermaid diagram syntax** | Low | ✅ Verified | All diagrams use valid syntax | Minor linting may flag some patterns |
-
-## Development Workflow Issues
-
-| Issue | Severity | Status | Impact | Notes |
-|-------|----------|--------|--------|-------|
-| **No Dockerfile in backend** | Low | ❌ Not Implemented | Manual deployment setup | Would simplify deployment |
-| **No .env in .gitignore** | Medium | ❌ Not Implemented | Environment secrets could be committed | Add .env to .gitignore |
-| **Flutter test coverage limited** | Low | ⚠️ Partially Implemented | Basic widget tests only | Expand with more UI logic tests |
-| **No pre-commit hooks** | Low | ❌ Not Implemented | Code quality could be enforced | Consider adding pre-commit |
-| **Type checking not enforced** | Low | ❌ Not Implemented | mypy or similar not configured | Optional but recommended |
-
-## Critical Gaps
-
-| Gap | Severity | Recommendation |
-|-----|----------|----------------|
-| **No token refresh flow** | High | Implement JWT refresh tokens or re-auth flow |
-| **No password recovery** | Medium | Add forgot password / reset flow |
-| **No rate limiting** | Medium | Add API rate limiting middleware |
-| **Scheduler on multiple instances** | Medium | Use cloud cron or distributed scheduler |
-| **Weak dev JWT key** | High | Generate strong random key for development |
-| **CORS misconfiguration for prod** | Medium | Configure explicit allowed origins for production |
+- Alembic head: `f2a3b4c5d6e7`; production migration history and rehearsal
+  evidence are retained in
+  [isolated migration rehearsal](../reports/FARMATE_AI_ISOLATED_MIGRATION_REHEARSAL.md)
+  and [INT-02 migration/timezone report](../reports/integration/INT_02_MIGRATION_AND_TIMEZONE_REPORT.md).
+- Backup/restore procedure:
+  [P8.3 backup and restore guide](../reports/P8/P8.3_BACKUP_RESTORE_GUIDE.md).
+  The logical dump/restore procedure was validated only on disposable
+  synthetic data, not on a verified production backup.
 
 ---
-*Known issues documented from codebase analysis as of 2026-11-21. All issues verified from actual source code review.*
+*Consolidated 2026-12-29 from historical phase reports; last verified from the
+frozen 1.0.8+27 baseline.*

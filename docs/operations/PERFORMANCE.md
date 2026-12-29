@@ -1,8 +1,8 @@
 # Performance
 
-For the Flutter Android client, see the [RMX3031 build 6/7 comparison](../reports/FarmMate_AI_1.0.4_7_REFINEMENT.md) for the SurfaceFlinger measurement method, release results and scope.
+For the Flutter Android client, see the RMX3031 build 6/7 comparison for the SurfaceFlinger measurement method, release results and scope.
 
-The [build 8 Phase 1 measurements](../reports/FarmMate_AI_1.0.4_8_OPEN_UI_PHASE1.md#device-performance) cover three six-swipe dashboard runs. Median presentation time stayed near 16.93 ms, but 27/1,292 intervals exceeded 25 ms. The single build 7 run had 1/412. The data do not establish a speedup.
+The build 8 Phase 1 measurements cover three six-swipe dashboard runs. Median presentation time stayed near 16.93 ms, but 27/1,292 intervals exceeded 25 ms. The single build 7 run had 1/412. The data do not establish a speedup.
 
 ## Performance Overview
 
