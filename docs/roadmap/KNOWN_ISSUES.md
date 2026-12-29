@@ -16,6 +16,17 @@ This document captures known issues discovered during the codebase analysis. Iss
 
 ## Frontend Issues
 
+### Weather hotfix verification — 2026-12-29
+
+- Installed 1.0.7+26 hourly temperatures contain a literal ASCII `?` in
+  `weather_detail_screen.dart`. The targeted source correction reuses
+  `_temperatureValue` with Unicode U+00B0; device verification is pending.
+- New `weather_temperature_format_test.dart` reproduces a 13px vertical
+  overflow in the hourly card for Telugu with unavailable rain probability,
+  using the application Light and Dark themes. Temperature assertions pass,
+  but both no-exception checks fail. Layout correction is outside the
+  authorized formatting-only change; this blocks the next APK build.
+
 | Issue | Severity | Status | Impact | Notes |
 |-------|----------|--------|--------|-------|
 | **API base URL hardcoded for emulator** | Medium | ⚠️ Partially Implemented | `10.0.2.2` for Android emulator, `localhost` for iOS | Physical devices need device IP; no auto-detection |

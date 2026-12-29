@@ -1669,7 +1669,7 @@ class _HourlyForecastSection extends StatelessWidget {
                               weatherCondition: hour.weatherCondition,
                             ),
                             Text(
-                              '${FarmNumbers.of(context).whole(hour.temperature)}?',
+                              _temperatureValue(context, hour.temperature),
                               style: TextStyle(
                                 color: theme.primaryForeground,
                                 fontSize: 15,
@@ -2371,7 +2371,7 @@ class _MoonPainter extends CustomPainter {
 
 String _temperatureValue(BuildContext context, num? value) => value == null
     ? context.l10n.t('unavailable')
-    : '${FarmNumbers.of(context).whole(value)}°';
+    : '${FarmNumbers.of(context).whole(value)}\u00B0';
 
 String _tempLabel(BuildContext context, num? value) =>
     _temperatureValue(context, value);
