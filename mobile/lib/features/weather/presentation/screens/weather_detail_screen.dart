@@ -1591,108 +1591,130 @@ class _HourlyForecastSection extends StatelessWidget {
           if (hours.isEmpty)
             _ForecastUnavailable(theme: theme)
           else
-            SizedBox(
-              height: 136,
-              child: ListView.separated(
-                key: const Key('weather_hourly_forecast'),
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.zero,
-                itemCount: hours.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final hour = hours[index];
-                  final local = toFarmLocal(hour.time, timezone);
-                  final selected = index == currentIndex;
-                  final differentDay =
-                      local.year != localToday.year ||
-                      local.month != localToday.month ||
-                      local.day != localToday.day;
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: Key(
-                        'weather_hour_${hour.time.toUtc().toIso8601String()}',
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () =>
-                          _showHourlyDetails(context, theme, hour, timezone),
-                      child: Container(
-                        width: 70,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(
-                            alpha: selected ? 0.22 : 0.10,
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: selected
-                                ? theme.primaryForeground.withValues(
-                                    alpha: 0.55,
-                                  )
-                                : theme.glassBorder,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              selected
-                                  ? context.l10n.t('nowLabel')
-                                  : _hourLabel(
-                                      context,
-                                      local,
-                                      showDate: differentDay,
+            SingleChildScrollView(
+              key: const Key('weather_hourly_forecast'),
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.zero,
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < hours.length; index++) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Builder(
+                        builder: (context) {
+                          final hour = hours[index];
+                          final local = toFarmLocal(hour.time, timezone);
+                          final selected = index == currentIndex;
+                          final differentDay =
+                              local.year != localToday.year ||
+                              local.month != localToday.month ||
+                              local.day != localToday.day;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              key: Key(
+                                'weather_hour_${hour.time.toUtc().toIso8601String()}',
+                              ),
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () => _showHourlyDetails(
+                                context,
+                                theme,
+                                hour,
+                                timezone,
+                              ),
+                              child: Container(
+                                width: 70,
+                                constraints: const BoxConstraints(
+                                  minHeight: 136,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(
+                                    alpha: selected ? 0.22 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: selected
+                                        ? theme.primaryForeground.withValues(
+                                            alpha: 0.55,
+                                          )
+                                        : theme.glassBorder,
+                                  ),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      selected
+                                          ? context.l10n.t('nowLabel')
+                                          : _hourLabel(
+                                              context,
+                                              local,
+                                              showDate: differentDay,
+                                            ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: theme.primaryForeground,
+                                        fontSize: 11,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
                                     ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: theme.primaryForeground,
-                                fontSize: 11,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
+                                    const SizedBox(height: 8),
+                                    WeatherConditionIcon(
+                                      kind: weatherKindFrom(
+                                        weatherCode:
+                                            hour.weatherCode ??
+                                            CurrentWeatherModel
+                                                .weatherCodeMissing,
+                                        weatherCondition: hour.weatherCondition,
+                                      ),
+                                      isDay: local.hour >= 6 && local.hour < 18,
+                                      size: 25,
+                                      weatherCode: hour.weatherCode,
+                                      weatherCondition: hour.weatherCondition,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _temperatureValue(
+                                        context,
+                                        hour.temperature,
+                                      ),
+                                      style: TextStyle(
+                                        color: theme.primaryForeground,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      hour.rainProbability == null
+                                          ? context.l10n.t('unavailable')
+                                          : FarmNumbers.of(
+                                              context,
+                                            ).percent(hour.rainProbability!),
+                                      style: TextStyle(
+                                        color: theme.secondaryForeground,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                            WeatherConditionIcon(
-                              kind: weatherKindFrom(
-                                weatherCode:
-                                    hour.weatherCode ??
-                                    CurrentWeatherModel.weatherCodeMissing,
-                                weatherCondition: hour.weatherCondition,
-                              ),
-                              isDay: local.hour >= 6 && local.hour < 18,
-                              size: 25,
-                              weatherCode: hour.weatherCode,
-                              weatherCondition: hour.weatherCondition,
-                            ),
-                            Text(
-                              _temperatureValue(context, hour.temperature),
-                              style: TextStyle(
-                                color: theme.primaryForeground,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              hour.rainProbability == null
-                                  ? context.l10n.t('unavailable')
-                                  : FarmNumbers.of(
-                                      context,
-                                    ).percent(hour.rainProbability!),
-                              style: TextStyle(
-                                color: theme.secondaryForeground,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    ),
-                  );
-                },
+                    ],
+                  ],
+                ),
               ),
             ),
           if (hours.isNotEmpty)

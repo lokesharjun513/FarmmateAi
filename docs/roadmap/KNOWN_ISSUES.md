@@ -21,11 +21,12 @@ This document captures known issues discovered during the codebase analysis. Iss
 - Installed 1.0.7+26 hourly temperatures contain a literal ASCII `?` in
   `weather_detail_screen.dart`. The targeted source correction reuses
   `_temperatureValue` with Unicode U+00B0; device verification is pending.
-- New `weather_temperature_format_test.dart` reproduces a 13px vertical
-  overflow in the hourly card for Telugu with unavailable rain probability,
-  using the application Light and Dark themes. Temperature assertions pass,
-  but both no-exception checks fail. Layout correction is outside the
-  authorized formatting-only change; this blocks the next APK build.
+- The hourly forecast card's fixed 136dp row and 70dp card caused a 13px
+  vertical overflow for Telugu unavailable rain probability. Resolved by
+  allowing the horizontally scrollable row to size to its tallest card with
+  a 136dp minimum height, preserving width, typography, spacing and design.
+  English, Telugu and Hindi responsive tests across 320-480dp and 1.0-1.5x
+  text scaling pass with zero overflow.
 
 | Issue | Severity | Status | Impact | Notes |
 |-------|----------|--------|--------|-------|
