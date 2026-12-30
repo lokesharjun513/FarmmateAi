@@ -8,4 +8,4 @@ Phase 7 must pass before Phase 8 Render/Supabase work. No production deployment 
 - Confirm always-on scheduler hosting before enabling dispatch; validate outbox retries, monitoring and rollback. Decide admin MFA policy and signing separately.
 - Treat the [pincode procedure](PRODUCTION_PINCODE_DEPLOYMENT_RUNBOOK.md) as dataset-specific. Earlier revision IDs describe that change, not the current head. Verify with `uv run --frozen alembic heads` in `backend/`.
 
-[Owner decisions](../reports/p5/P5_OWNER_APPROVAL_REQUEST.md) · [Monitoring and recovery evidence](../reports/p5/P5.7_MONITORING_BACKUP_RECOVERY_REPORT.md)
+[Owner decisions](../reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md) · [Monitoring and recovery evidence](../reports/p5/P5.7_MONITORING_BACKUP_RECOVERY_REPORT.md)

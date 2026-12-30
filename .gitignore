@@ -84,3 +84,4 @@ GoogleService-Info.plist
 /mobile/test_full_output.txt
 /mobile/test_conn_out.txt
 /mobile/tmp_full_suite.txt
+/mobile/test/failures/

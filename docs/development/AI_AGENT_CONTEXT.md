@@ -14,7 +14,7 @@ Android startup permissions are sequenced by `mobile/lib/core/startup_permission
 
 ### High-Level Layers
 
-Android uses edge-to-edge in `mobile/lib/main.dart`. The splash temporarily requests immersive mode and restores edge-to-edge on disposal. Non-splash routes wait for auth restoration and startup permission decisions in `mobile/lib/app/router/app_router.dart`. See the [Phase 1 report](../reports/FarmMate_AI_1.0.4_8_OPEN_UI_PHASE1.md) for evidence and device limitations.
+Android uses edge-to-edge in `mobile/lib/main.dart`. The splash temporarily requests immersive mode and restores edge-to-edge on disposal. Non-splash routes wait for auth restoration and startup permission decisions in `mobile/lib/app/router/app_router.dart`. See the Phase 1 report for evidence and device limitations.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐

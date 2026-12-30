@@ -1,8 +1,0 @@
-User 0: ceDataInode=143511 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 ofs=0 pdm=false instant=false virtual=false
-android.permission.POST_NOTIFICATIONS: granted=true
-android.permission.ACCESS_FINE_LOCATION: granted=true
-android.permission.RECORD_AUDIO: granted=true
-User 10: ceDataInode=141248 installed=true hidden=false suspended=false distractionFlags=0 stopped=false notLaunched=false enabled=0 ofs=0 pdm=false instant=false virtual=false
-android.permission.POST_NOTIFICATIONS: granted=false
-android.permission.ACCESS_FINE_LOCATION: granted=false
-android.permission.RECORD_AUDIO: granted=false

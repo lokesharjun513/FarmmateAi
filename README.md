@@ -2,7 +2,7 @@
 
 FarmMate combines a Flutter farm management client with a FastAPI service. Farmers manage farms and crop seasons, follow scheduled activities, check weather and ask for AI guidance. The client is online-first; reconnect handling and protected local state support interrupted sessions.
 
-**Status:** [Phase 7 controlled regression](docs/reports/P7/P7_COMPLETE_TESTING_AND_READINESS_REPORT.md) passed (2,514 backend and 991 Flutter tests in the final Phase 8 rerun). Deployment remains blocked pending [acceptance gates](docs/roadmap/PHASE_7.md). See the [Phase 8 plan](docs/roadmap/PHASE_8.md).
+**Status:** Frozen internal release `1.0.8+27`. Latest [final release verification](docs/reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md) and [known issues](docs/roadmap/KNOWN_ISSUES.md); full production sign-off remains gated on independent Render configuration and backup readiness checks.
 
 ## Start locally
 

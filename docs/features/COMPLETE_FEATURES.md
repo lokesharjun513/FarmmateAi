@@ -25,9 +25,9 @@ The native splash uses the Android launcher resource. Flutter uses the original 
 
 The splash shows the brand on the first Flutter frame. With reduced motion it skips the entrance. The router waits for startup decisions, then sends returning users with a completed profile to the dashboard. Setup shows location, language, experience and farm choice; Back keeps previous selections. The optional farm form handles its own discard confirmation.
 
-In [Open UI Phase 1](../reports/FarmMate_AI_1.0.4_8_OPEN_UI_PHASE1.md), vertical weather scrolling shades the pinned header, weather metrics adapt to text size, and the Intelligence composer keeps its draft across keyboard resizing. Task feedback distinguishes saving on the device from server synchronization.
+In Open UI Phase 1, vertical weather scrolling shades the pinned header, weather metrics adapt to text size, and the Intelligence composer keeps its draft across keyboard resizing. Task feedback distinguishes saving on the device from server synchronization.
 
-Android page transitions, popup menus and staggered rows use `mobile/lib/app/theme/farm_motion.dart`. Interactive surfaces use `mobile/lib/shared/widgets/press_scale.dart` for spring feedback with a reduced-motion bypass. `mobile/lib/shared/farm_numbers.dart` formats localised area, weather and progress labels independently of stored values. See the [build 7 audit](../reports/FarmMate_AI_1.0.4_7_REFINEMENT.md).
+Android page transitions, popup menus and staggered rows use `mobile/lib/app/theme/farm_motion.dart`. Interactive surfaces use `mobile/lib/shared/widgets/press_scale.dart` for spring feedback with a reduced-motion bypass. `mobile/lib/shared/farm_numbers.dart` formats localised area, weather and progress labels independently of stored values. See the build 7 audit.
 
 ### Feature: User Registration
 - **Purpose**: Allow new users to create accounts
