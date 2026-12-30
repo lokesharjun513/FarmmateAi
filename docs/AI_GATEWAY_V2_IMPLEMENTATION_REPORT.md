@@ -86,7 +86,7 @@ Captured from real Chromium rendering against an isolated temporary SQLite previ
   `docs/screenshots/Admin_Gateway_V2/<screen>-<width>px-<theme>.png`
 - Machine-readable checks: `docs/screenshots/Admin_Gateway_V2/viewport_checks.json` — **72/72 checks passed, 41 capture operations (37 distinct files), 0 page-level horizontal overflow, 0 JavaScript runtime/console errors**. System follows live OS appearance changes at all six widths. Verified navigation/reload theme persistence, login preference restoration, actual Users/Audit search and page-size navigation, positive and negative inventory filtering, confirmation/double-submit behavior, modal Tab/Shift+Tab containment, Escape focus restoration and 390px modal bounds.
 - Supplemental `extra_viewport_checks.json` covers MFA verification and MFA-enabled security (four additional distinct files). MFA screenshots inherit appearance selected through the authenticated UI; no theme attributes were manually injected.
-- Known preview limitation: Chromium requests `/favicon.ico`, which returns **404**; this network error is recorded separately. Responsive checks use desktop Chromium viewports, not physical-phone touch/keyboard testing. Wide tables retain their own horizontal scroll. Owner visual acceptance remains outstanding.
+- Known preview limitation: Chromium requests `/favicon.ico`, which returns **404**; this network error is recorded separately. Responsive checks use desktop Chromium viewports, not physical-phone touch/keyboard testing. Wide tables retain their own horizontal scroll. Favicon serving at `/admin/static/favicon.png` was corrected in the `StaticFiles` mount configuration. Owner visual acceptance remains outstanding.
 
 ## 7. Test results
 
