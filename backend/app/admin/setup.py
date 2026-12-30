@@ -162,7 +162,7 @@ def mount_admin(app: FastAPI) -> None:
 
     app.mount(
         f"{base}/static",
-        StaticFiles(directory="D:/Projects/Farmate_AI/backend/app/admin/static"),
+        StaticFiles(directory=str(STATIC_DIR)),
         name="admin-static",
     )
 
