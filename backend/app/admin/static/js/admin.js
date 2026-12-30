@@ -22,7 +22,12 @@
     var stored = null;
     try { stored = localStorage.getItem(SIDEBAR_KEY); } catch (_) {}
     var expanded = stored === null ? true : stored === "expanded";
-    setExpanded(expanded);
+    if (mobileQuery.matches) {
+      shell.classList.remove("sidebar-collapsed", "sidebar-open");
+      toggle.setAttribute("aria-expanded", "false");
+    } else {
+      setExpanded(expanded);
+    }
   }
 
   function closeMobile() {
@@ -54,7 +59,7 @@
     });
     mobileQuery.addEventListener("change", function () {
       closeMobile();
-      setExpanded(true);
+      if (!mobileQuery.matches) setExpanded(true);
     });
   }
 

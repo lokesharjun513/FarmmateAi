@@ -203,19 +203,18 @@ def _recent_activity(db, models, evidence):
     """Actual sanitized operational events only; never fabricated history."""
     events: list[dict] = []
     for model in models:
-        ev = evidence.get(model.id)
-        if ev:
+        for lang, b in evidence.get(model.id, {}).items():
             events.append(
                 {
-                    "at": ev.get("ran_at"),
+                    "at": b.ran_at,
                     "kind": "benchmark",
-                    "label": f"Synthetic check · {model.qualified_id}",
+                    "label": f"Synthetic check · {model.qualified_id} ({lang})",
                     "detail": (
                         "Passed"
-                        if ev.get("success")
-                        else _explain(ev.get("error_category")) or "Failed"
+                        if b.success
+                        else _explain(b.error_category) or "Failed"
                     ),
-                    "ok": bool(ev.get("success")),
+                    "ok": bool(b.success),
                 }
             )
     recent_metrics = db.scalars(
