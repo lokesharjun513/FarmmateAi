@@ -1,9 +1,9 @@
 # FarmMate AI — Project Cleanup Report
 
-**Branch:** `cleanup/repository-organization` (created from `main` at `8027ede042abb58dae483b1cf6ba8902c6c2aca0`)
+**Branch:** `cleanup/repository-organization` (created from `main` at `8027ede042abb58dae483b1cf6ba8902c6c2aca0`; locally merged into `main` at `0702fa3`, not pushed)
 **Frozen release:** `1.0.8+27` (APK unchanged, SHA-256 `A772FD4119B28AA6A380B0A55ABA8B3E8DB46AA3AEDEE27C3307A899C8FAD764`)
 **Date:** 2026-12-30
-**Status:** Phase 1, Phase 2 and external archive/cleanup finalization completed and verified; historical integration assets archived externally with integrity proofs, and safe-removal blocker documented. Not merged or pushed.
+**Status:** Phase 1–3 and final local merge into `main` (`0702fa3`) completed and verified; external archives intact. Push held pending independent Render Auto-Deploy confirmation; not pushed or deployed.
 
 ## 1. Inventory and reclaimed storage
 
@@ -362,16 +362,86 @@ operational tooling and staged; unrelated workspace modifications remain unstage
   `mobile/lib/features/dashboard/presentation/liquid/notched_nav_bar.dart`,
   two unstaged deleted legacy APKs and untracked `mobile/.local-testing/FarmMate-AI-1.0.8-27-PRODUCTION.apk`.
 
-## 13. Final decision
+## 13. Final merge preparation and local integration
 
-- **Cleanup branch / Phase 1 + Phase 2 + external archive: GO** — verified with
-  zero new regressions, complete external archive integrity proofs, and 3.52 GB
-  storage reduction (~2.5 GB deleted, ~1.05 GB APKs relocated, 13.72 MB backups
-  relocated).
+### 13.1 Branch diff review
+
+Reviewed `8027ede..cleanup/repository-organization` (commits `52114ad`,
+`6fc1f6e`, `b3bd7da`, `4a77523`, plus dependency commit `e685172`): 665 changed
+files, all within `.gitignore`, root docs, `scripts/development/check_health.py`,
+`docs/`, and 6 operator admin scripts/tests plus 3 audit-action constants in
+`backend/app/admin/audit.py`.
+
+- No application endpoint/service code, Flutter source, database migration,
+  `render.yaml`, signing config or frozen APK changes.
+- No hardcoded production credentials; only localhost health check, synthetic
+  test URLs and env-var lookups.
+- No unique historical work lost: 221 consolidated historical reports and 525
+  obsolete screenshots were editorially summarized into authoritative docs;
+  51 unmatched loose files, nested Git history and 1,138 backup files are
+  preserved in the external archive.
+- Unrelated working-tree changes preserved unstaged: two deleted legacy APKs,
+  untracked frozen `1.0.8+27` APK, and two liquid dashboard Dart files whose
+  working-tree bytes are identical to HEAD (stale Git stat cache only).
+
+`e685172` adds the three operator audit actions/labels
+(`ADMIN_PASSWORD_RESET_BY_OPERATOR`, `ADMIN_RBAC_PERMISSIONS_SEEDED`,
+`ADMIN_MFA_ENROLLMENT_SECRET_ROTATED_BY_OPERATOR`) required by the six newly
+committed admin scripts/tests so that `main` remains self-consistent.
+
+### 13.2 Operator script review (not executed against production)
+
+The three CLI scripts (`reset_super_admin_password.py`,
+`rotate_unconfirmed_totp_secret.py`, `seed_ai_gateway_permissions.py`) and their
+three pytest modules enforce layered production target guards: remote DB or
+`APP_ENV=production` requires both `--production` and `APP_ENV=production`,
+typing `PRODUCTION`, typing the live database name, exact administrator email
+confirmation and an owner confirmation phrase. Passwords/TOTP secrets are read
+via hidden input or server-side generation, validated against policy, hashed or
+encrypted, never printed; target identity/database are re-checked before the
+single scoped transaction; each write calls `audit.record_audit` with
+`source: operator_cli` and performs post-commit verification. All 21 unit tests
+pass; none of the scripts were executed against production.
+
+### 13.3 Historical workspace exclusion and main integration
+
+- `.claude/integration_workspace` and `.claude/worktrees/recommendation-fix`
+  remain untouched; `git ls-files .claude` returns 0 files and `.gitignore`
+  lines 66–68 exclude `.claude/integration_backups/`,
+  `.claude/integration_workspace/` and `.claude/worktrees/`. Render deploys from
+  `rootDir: backend` (no Dockerfile), and the mobile APK builds from `mobile/`,
+  so neither is part of publication or deployment artifacts.
+- Local `main` and `origin/main` were both at `8027ede` before integration.
+  `git merge --no-ff cleanup/repository-organization` produced merge commit
+  `0702fa3` with a clean working tree for all merged paths; unrelated changes
+  were preserved. Local `main` is now `ahead 6` of `origin/main`.
+- **Push withheld:** Render Auto-Deploy is owner-reported disabled but could not
+  be independently verified from the Render Dashboard; per safety requirement,
+  integration stopped before pushing. No destructive reset, force checkout or
+  force push was used.
+
+### 13.4 Post-merge verification
+
+| Check | Result |
+|---|---|
+| Frozen 1.0.8+27 APK SHA-256 | `A772FD4119B28AA6A380B0A55ABA8B3E8DB46AA3AEDEE27C3307A899C8FAD764` unchanged |
+| External APK archive | 20/20 SHA-256 entries verified |
+| External integration archives | `integration_workspace` 1,648 entries and `integration_backups` 1,138 regular files verified; only a transient 1-byte Gradle file-lock counter in the retained source checkout changed after Flutter verification (archive copy unchanged, no unique content affected) |
+| Admin operator tests on `main` | 21 passed |
+| Full regression suites (Phase 3, unchanged app code) | `flutter analyze` clean; `flutter test` 1,212 passed / 2 accepted goldens; backend 2,645 passed, 121 skipped, 1 deselected |
+| Migration graph | Single head `f2a3b4c5d6e7`; 0 cycles/duplicates |
+| Documentation links / assets / localization | 0 broken links; 0 missing assets; `en`/`te`/`hi` complete |
+| Production service and database | Untouched — no push, no Render deploy, no production script execution, no APK rebuild |
+
+## 14. Final decision
+
+- **Local cleanup integration into `main` (`0702fa3`): GO** — branch diff clean,
+  dependencies resolved, zero new regressions, external archives intact.
+- **Pushing `main` to `origin/main`: HOLD** — Render Auto-Deploy disabled state
+  cannot be independently verified; awaiting owner confirmation before publish.
 - **Direct removal of `.claude/integration_workspace/` and
   `.claude/worktrees/recommendation-fix`: NO-GO (safety blocker documented
   in §12.3); archived copy is complete and recoverable.**
-- **Merging/pushing cleanup branch: NO-GO until final owner approval.**
 - **Full production sign-off: NO-GO** — unchanged from
   `docs/reports/FARMATE_AI_WEATHER_FINAL_RELEASE_VERIFICATION.md` (independent
   Render `ADMIN_MFA_REQUIRED`, deployed commit and Auto-Deploy confirmation,
