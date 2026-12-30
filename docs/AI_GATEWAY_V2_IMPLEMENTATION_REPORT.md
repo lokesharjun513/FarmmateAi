@@ -2,7 +2,7 @@
 
 **Branch:** `feature/ai-gateway-premium` (created from `main` at `2cfe7a8`)
 **Date:** 2026-12-30
-**Status:** Local refinement complete; owner visual acceptance pending. Not merged, pushed or deployed.
+**Status:** Owner visual acceptance granted on 2026-12-30; Admin Portal implementation frozen at `d432e5d` (no further UI redesign). Not merged, pushed or deployed.
 
 ## 1. Confirmed root causes (Phase 1 audit)
 
@@ -53,6 +53,8 @@ No provider capabilities, quotas, model names or health status were fabricated. 
 4. Grant `approved` **and** `free_tier_verified` explicitly in `/admin/ai-gateway/providers/approval` (confirmation required, audit-logged).
 5. Refresh inventory, run bounded synthetic checks, and inspect per-language evidence. Synthetic checks are **not agronomic validation**.
 
+A separate, unapproved **AI Gateway Provider Activation Plan** (`docs/AI_GATEWAY_PROVIDER_ACTIVATION_PLAN.md`, draft — not committed with the frozen implementation) covers Gemini and FreeAI configuration, terms/privacy verification, free-tier evidence, account-specific quotas, discovery, eligibility, `en`/`te`/`hi` synthetic benchmarking, routing/fallback, rate-limit and circuit-breaker checks, and paid-usage prevention. No provider is activated and no external AI call is permitted until those configuration and privacy requirements are approved.
+
 ## 4. Security verification (Phase 6)
 
 - RBAC (`ai_gateway.view` / `ai_gateway.manage`, 15 permissions), TOTP/MFA, mandatory MFA flow, CSRF double-submit + per-session tokens, HttpOnly/Strict/Secure cookies, absolute/idle session expiration, append-only redacted audit logging and production safeguards are unchanged.
@@ -86,16 +88,40 @@ Captured from real Chromium rendering against an isolated temporary SQLite previ
   `docs/screenshots/Admin_Gateway_V2/<screen>-<width>px-<theme>.png`
 - Machine-readable checks: `docs/screenshots/Admin_Gateway_V2/viewport_checks.json` — **72/72 checks passed, 41 capture operations (37 distinct files), 0 page-level horizontal overflow, 0 JavaScript runtime/console errors**. System follows live OS appearance changes at all six widths. Verified navigation/reload theme persistence, login preference restoration, actual Users/Audit search and page-size navigation, positive and negative inventory filtering, confirmation/double-submit behavior, modal Tab/Shift+Tab containment, Escape focus restoration and 390px modal bounds.
 - Supplemental `extra_viewport_checks.json` covers MFA verification and MFA-enabled security (four additional distinct files). MFA screenshots inherit appearance selected through the authenticated UI; no theme attributes were manually injected.
-- Known preview limitation: Chromium requests `/favicon.ico`, which returns **404**; this network error is recorded separately. Responsive checks use desktop Chromium viewports, not physical-phone touch/keyboard testing. Wide tables retain their own horizontal scroll. Favicon serving at `/admin/static/favicon.png` was corrected by dynamically resolving the static directory path using `pathlib.Path`, ensuring cross-platform compatibility with both Windows and Linux environments (Render). Owner visual acceptance remains outstanding.
+- Known preview limitation: Chromium requests `/favicon.ico`, which returns **404**; this network error is recorded separately. Responsive checks use desktop Chromium viewports, not physical-phone touch/keyboard testing. Wide tables retain their own horizontal scroll. Favicon serving at `/admin/static/favicon.png` was corrected by dynamically resolving the static directory path using `pathlib.Path`, ensuring cross-platform compatibility with both Windows and Linux environments (Render).
+- Physical-device testing limitation (preserved from `docs/TESTING_LIMITATIONS.md`): no physical Android device (RMX3031) was available, so physical-device touch interactions, scrolling/modal behavior, and device-specific clipping or horizontal scrolling remain unverified. Visual inspection was performed in desktop Chromium only.
+
+### 6A. Owner visual acceptance and freeze (2026-12-30)
+
+Acceptance was performed against the real frozen FastAPI application (`app.main:app`) and actual Admin Portal templates/static assets at commit `d432e5d` on `feature/ai-gateway-premium`, running on `127.0.0.1:8765` with a dedicated synthetic SQLite database, disposable session secret, synthetic Super Admin + TOTP MFA, scheduler disabled and zero active external AI providers. Production configuration and database were never loaded.
+
+**Directly reviewed and accepted by the owner** (visual acceptance granted; no further UI redesign):
+
+| Screen / appearance | Themes reviewed | Evidence |
+|---|---|---|
+| Login (split-screen sign-in and MFA challenge) | Light, Dark, System | Live browser preview and `docs/screenshots/Admin_Gateway_V2/login-1440px-{light,dark}.png` |
+| Dashboard | Light, Dark, System | Live browser preview and `docs/screenshots/Admin_Gateway_V2/dashboard-1440px-{light,dark}.png` |
+| AI Gateway (runtime overview, provider management, virtual model, inventory, benchmark & quality review, recent activity) | Light, Dark, System | Live browser preview and `docs/screenshots/Admin_Gateway_V2/ai-gateway-1440px-{light,dark}.png` |
+| Appearance switcher (Light / Dark / System, persistence, OS-follow) | Light, Dark, System | Live browser interaction; `data-theme` and `aria-pressed` verified |
+
+**Verified through automated Chromium checks only** (not individually signed off by the owner):
+
+| Screens / coverage | Verification source |
+|---|---|
+| Users, User Details, Audit Logs, Security, MFA-enabled Security, Manage Provider modal | `docs/screenshots/Admin_Gateway_V2/viewport_checks.json`, `extra_viewport_checks.json` and corresponding 1440/390px PNGs |
+| Six desktop/mobile widths (1920, 1440, 1024, 768, 390, 320 px) in Light and Dark | 72/72 automated checks passed, 41 capture operations (37 distinct files), 0 page-level horizontal overflow, 0 JavaScript runtime/console errors |
+| Interactions: search, page-size navigation, positive/negative inventory filters, confirmation/double-submit, modal Tab/Shift+Tab containment, Escape focus restoration, theme persistence and reload/login restoration | Same automated Chromium suite |
+
+The **frozen Admin Portal implementation** consists of the backend/admin source at `d432e5d` plus this final implementation report. UI development and refinement tasks are closed.
 
 ## 7. Test results
 
 | Check | Result |
 |---|---|
 | Focused gateway tests (`app/modules/ai_gateway/tests`) | 137 passed |
-| Admin portal tests (`tests/admin`) | 156 passed, 12 skipped |
-| Final refinement: combined admin + gateway suite | **293 passed, 12 skipped**; includes regression assertions for provider identity and evidence count |
-| Full backend regression (`pytest -q -m "not external"`, `APP_ENV=test`) | **2,658 passed, 121 skipped, 1 deselected** (baseline 2,645 + 13 new tests, 0 failures) |
+| Admin portal tests (`tests/admin`) | 158 passed, 12 skipped (includes 2 new static asset tests) |
+| Final refinement: combined admin + gateway suite | **295 passed, 12 skipped** |
+| Full backend regression (`pytest -q -m "not external"`, `APP_ENV=test`) | **2,660 passed, 121 skipped, 1 deselected** |
 | Alembic migration graph | Single head `f2a3b4c5d6e7`, unchanged |
 | Frozen APK & mobile source | Untouched |
 
@@ -108,11 +134,12 @@ The full suite completed during refinement; the final combined suite and Chromiu
 - Evidence: `docs/screenshots/Admin_Gateway_V2/**`, this report
 - Commits on `feature/ai-gateway-premium`: `78397d4` (gateway defect fixes + diagnostics),
   `fe991d3` (design system + AI Gateway redesign), `7f4d8f1` (diagnostic context/test),
-  `d40ad93` (responsive polish + verified viewport screenshots), `6202cc2` (report),
-  followed by the separate visual-refinement/evidence commit.
+  `6202cc2` (report), `d40ad93` (responsive polish + verified viewport screenshots),
+  `9aa6906` (premium visual refinement + verified interactions), `291c71d` (favicon serving + testing limitations),
+  `d432e5d` (portable static asset serving + regression tests), followed by a final report-only acceptance/freeze commit on top of `d432e5d`.
 
 ## 9. Release-readiness decision
 
-- **Local functional verification: GO. Visual acceptance: PENDING owner review.** Screenshot coverage and browser limitations are listed above.
-- **External provider enablement: NO-GO pending owner review** of provider terms, quota configuration, free-tier evidence and explicit approvals.
+- **Local functional verification: GO. Visual acceptance: ACCEPTED (Login, Dashboard, AI Gateway; Light/Dark/System). Admin Portal implementation: FROZEN at `d432e5d`.** Automated Chromium-only coverage and physical-device limitations are listed above.
+- **External provider enablement: NO-GO pending owner approval** of the separate provider activation plan (terms/privacy verification, quota configuration, free-tier evidence and explicit approvals). No providers activated and no external API calls made.
 - **Publish/deploy: NO-GO.** Render Auto-Deploy remains unverified; branch is not merged, pushed or deployed, and production service/database were untouched.
