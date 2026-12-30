@@ -273,3 +273,159 @@ Disable unsuitable models explicitly; never relax eligibility to populate the co
 - Reload reads `.env` relative to the backend working directory; on hosted
   platforms, secrets should be injected by the platform (which wins) and the
   process restarted if the platform requires it.
+
+---
+
+## 14. Phase 2 — Live Gemini automatic discovery verification (2026-12-30)
+
+Owner-authorized, metadata-only live verification against a dedicated
+Free-Tier Google Cloud project (owner-confirmed: no linked billing account).
+Isolated preview: synthetic local SQLite DB, ignored preview `.env` (key copied
+programmatically, never printed), FreeAI not configured,
+`AI_PROVIDER_1_APPROVED=false`, `AI_PROVIDER_1_FREE_TIER_VERIFIED=false`,
+`AI_AUTO_BENCHMARK=false`. No completions or other inference endpoints were called;
+no farmer data was sent.
+
+### Actual external requests (complete list)
+
+| # | Time | Method | Host | Path | Status | Latency | Response shape |
+|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-30T22:07:27 | GET | generativelanguage.googleapis.com | `/v1beta/openai/models` | 200 | 485.1 ms | data, object (`object=list`, `data` count=75) |
+| 2 | 2026-12-30T22:08:48 | GET | generativelanguage.googleapis.com | `/v1beta/openai/models` | 200 | 541.1 ms | data, object (`object=list`, `data` count=75) |
+| 3 | 2026-12-30T22:09:05 | GET | generativelanguage.googleapis.com | `/v1beta/openai/models` | 200 | 586.5 ms | data, object (`object=list`, `data` count=75) |
+
+- Trigger 1: automatic startup discovery. Trigger 2: Admin Portal
+  **Reload providers** (queued discovery). Trigger 3: Admin Portal
+  **Refresh inventory**. All three returned HTTP 200 with 75 entries;
+  the stored inventory remained 75 deduplicated models after each run.
+- Pagination: the provider returned a single page — no `nextPageToken` /
+  `next_cursor` was present in any response, so one GET per discovery
+  fetched the complete inventory within safety bounds.
+- Inference requests made: **0** (no completions/embeddings/media/grounding;
+  `ai_model_benchmarks` and `ai_model_metrics` rows remained 0).
+- Secrets: no API key material in server logs, portal HTML, screenshots, or
+  audit rows (reload/refresh audit rows contain provider names only).
+
+### Provider status and routing eligibility
+
+- Provider `gemini`: `discovery_status=SUCCEEDED`, enabled, health
+  `HEALTHY`, circuit `CLOSED`, discovered 75 / active 75.
+- Approved: **false**; free-tier verified: **false** (unchanged by discovery).
+- Eligible `farmmate-auto` combo members: **0** — every model is excluded,
+  so no live routing or farmer traffic is possible from this inventory.
+
+### Pricing evidence
+
+The live `/v1beta/openai/models` response contains no pricing fields
+(`pricing`/`free` absent from every entry). Accordingly **all 75 models are
+classified `unknown` cost** (`free_evidence=null`,
+`paid_or_unknown_cost=true`); none is assumed free. Free-tier eligibility
+still requires owner-verified exact model IDs (`AI_PROVIDER_1_FREE_MODELS`)
+plus Admin Portal approval — not granted here.
+
+### Capability classification summary
+
+
+| Category | Count |
+|---|---|
+| audio | 17 |
+| embeddings | 3 |
+| image_generation | 9 |
+| other | 20 |
+| text_generation | 24 |
+| video | 2 |
+
+44 models are classified text-capable (`is_text_generation=true`) but remain
+excluded for unverified cost; 31 are non-text (audio/image/embeddings/video).
+
+### Exact discovered model IDs (75)
+
+| # | Model ID | Category | Pricing evidence | Exclusion reason |
+|---|---|---|---|---|
+| 1 | `models/antigravity-preview-05-2026` | other | unknown | unverified_cost |
+| 2 | `models/antigravity-preview-09-2026` | other | unknown | unverified_cost |
+| 3 | `models/antigravity-preview-latest` | other | unknown | unverified_cost |
+| 4 | `models/aqa` | other | unknown | unverified_cost |
+| 5 | `models/deep-research-max-preview-04-2026` | other | unknown | unverified_cost |
+| 6 | `models/deep-research-preview-04-2026` | other | unknown | unverified_cost |
+| 7 | `models/gemini-2.5-computer-use-preview-10-2025` | other | unknown | unverified_cost |
+| 8 | `models/gemini-2.5-flash` | text_generation | unknown | unverified_cost |
+| 9 | `models/gemini-2.5-flash-image` | image_generation | unknown | non_text_image_generation |
+| 10 | `models/gemini-2.5-flash-lite` | text_generation | unknown | unverified_cost |
+| 11 | `models/gemini-2.5-flash-native-audio-latest` | audio | unknown | non_text_audio |
+| 12 | `models/gemini-2.5-flash-native-audio-preview-09-2025` | audio | unknown | non_text_audio |
+| 13 | `models/gemini-2.5-flash-native-audio-preview-12-2025` | audio | unknown | non_text_audio |
+| 14 | `models/gemini-2.5-flash-preview-tts` | audio | unknown | non_text_audio |
+| 15 | `models/gemini-2.5-pro` | text_generation | unknown | unverified_cost |
+| 16 | `models/gemini-2.5-pro-preview-tts` | audio | unknown | non_text_audio |
+| 17 | `models/gemini-3-flash-preview` | text_generation | unknown | unverified_cost |
+| 18 | `models/gemini-3-pro-image` | image_generation | unknown | non_text_image_generation |
+| 19 | `models/gemini-3-pro-image-preview` | image_generation | unknown | non_text_image_generation |
+| 20 | `models/gemini-3.1-flash-image` | image_generation | unknown | non_text_image_generation |
+| 21 | `models/gemini-3.1-flash-image-preview` | image_generation | unknown | non_text_image_generation |
+| 22 | `models/gemini-3.1-flash-lite` | text_generation | unknown | unverified_cost |
+| 23 | `models/gemini-3.1-flash-lite-image` | image_generation | unknown | non_text_image_generation |
+| 24 | `models/gemini-3.1-flash-lite-preview` | text_generation | unknown | unverified_cost |
+| 25 | `models/gemini-3.1-flash-live-preview` | text_generation | unknown | unverified_cost |
+| 26 | `models/gemini-3.1-flash-tts-preview` | audio | unknown | non_text_audio |
+| 27 | `models/gemini-3.1-pro-preview` | text_generation | unknown | unverified_cost |
+| 28 | `models/gemini-3.1-pro-preview-customtools` | text_generation | unknown | unverified_cost |
+| 29 | `models/gemini-3.5-flash` | text_generation | unknown | unverified_cost |
+| 30 | `models/gemini-3.5-flash-lite` | text_generation | unknown | unverified_cost |
+| 31 | `models/gemini-3.5-live-translate-preview` | audio | unknown | non_text_audio |
+| 32 | `models/gemini-3.5-transcribe` | other | unknown | unverified_cost |
+| 33 | `models/gemini-3.5-transcribe-live` | other | unknown | unverified_cost |
+| 34 | `models/gemini-3.6-flash` | text_generation | unknown | unverified_cost |
+| 35 | `models/gemini-3.7-flash` | text_generation | unknown | unverified_cost |
+| 36 | `models/gemini-3.8-flash` | text_generation | unknown | unverified_cost |
+| 37 | `models/gemini-3.8-flash-lite-tts` | audio | unknown | non_text_audio |
+| 38 | `models/gemini-3.8-flash-tts` | audio | unknown | non_text_audio |
+| 39 | `models/gemini-3.8-live` | other | unknown | unverified_cost |
+| 40 | `models/gemini-3.8-live-extended-thinking` | other | unknown | unverified_cost |
+| 41 | `models/gemini-4-argon` | other | unknown | unverified_cost |
+| 42 | `models/gemini-4-carbon` | text_generation | unknown | unverified_cost |
+| 43 | `models/gemini-4-helium` | text_generation | unknown | unverified_cost |
+| 44 | `models/gemini-4-hydrogen` | text_generation | unknown | unverified_cost |
+| 45 | `models/gemini-4-live` | other | unknown | unverified_cost |
+| 46 | `models/gemini-4-live-translate` | audio | unknown | non_text_audio |
+| 47 | `models/gemini-4-neon` | text_generation | unknown | unverified_cost |
+| 48 | `models/gemini-decision-1` | other | unknown | unverified_cost |
+| 49 | `models/gemini-decision-2` | other | unknown | unverified_cost |
+| 50 | `models/gemini-embedding-001` | embeddings | unknown | non_text_embeddings |
+| 51 | `models/gemini-embedding-2` | embeddings | unknown | non_text_embeddings |
+| 52 | `models/gemini-embedding-2-preview` | embeddings | unknown | non_text_embeddings |
+| 53 | `models/gemini-flash-latest` | text_generation | unknown | unverified_cost |
+| 54 | `models/gemini-flash-lite-latest` | text_generation | unknown | unverified_cost |
+| 55 | `models/gemini-helium` | text_generation | unknown | unverified_cost |
+| 56 | `models/gemini-live-1` | audio | unknown | non_text_audio |
+| 57 | `models/gemini-live-duplex-1` | other | unknown | unverified_cost |
+| 58 | `models/gemini-nano-banana-2.1` | image_generation | unknown | non_text_image_generation |
+| 59 | `models/gemini-nano-banana-3` | image_generation | unknown | non_text_image_generation |
+| 60 | `models/gemini-omni-1.1-flash` | text_generation | unknown | unverified_cost |
+| 61 | `models/gemini-omni-1.2-flash` | video | unknown | non_text_video |
+| 62 | `models/gemini-omni-flash-preview` | text_generation | unknown | unverified_cost |
+| 63 | `models/gemini-pro-latest` | text_generation | unknown | unverified_cost |
+| 64 | `models/gemini-robotics-er-2-preview` | other | unknown | unverified_cost |
+| 65 | `models/gemini-robotics-er-2-streaming-preview` | other | unknown | unverified_cost |
+| 66 | `models/gemini-transcribe-1` | audio | unknown | non_text_audio |
+| 67 | `models/gemini-transcribe-live-1` | audio | unknown | non_text_audio |
+| 68 | `models/gemma-4-26b-a4b-it` | other | unknown | unverified_cost |
+| 69 | `models/gemma-4-31b-it` | other | unknown | unverified_cost |
+| 70 | `models/genie-4` | video | unknown | non_text_video |
+| 71 | `models/lyria-3-clip-preview` | audio | unknown | non_text_audio |
+| 72 | `models/lyria-3-pro-preview` | audio | unknown | non_text_audio |
+| 73 | `models/lyria-3.5` | audio | unknown | non_text_audio |
+| 74 | `models/lyria-4` | audio | unknown | non_text_audio |
+| 75 | `models/nano-banana-pro-preview` | image_generation | unknown | non_text_image_generation |
+
+### Remaining limitations
+
+- DNS resolution-to-connect TOCTOU window remains (documented in §13.3);
+  in this preview the counting transport also watches that all addresses for
+  `generativelanguage.googleapis.com` resolved to global IPs before starting.
+- The preview injected a counting HTTP transport, which bypasses the adapter's
+  built-in DNS guard; production (no injected transport) applies the guard.
+- Model availability/pricing are point-in-time (2026-12-30) and change without
+  notice; quota limits were not queried or invented and remain unknown.
+- Synthetic benchmarking has **not** been run and still requires separate
+  owner approval. Screenshots: `docs/screenshots/AI_Discovery_Verification/ai-gateway-live-gemini-{light,dark}.png`.
