@@ -12,7 +12,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import AIProviderConfig
@@ -125,6 +125,23 @@ def suspend_provider(db: Session, provider_name: str, *, error_category: str) ->
 # ---------------------------------------------------------------------------
 
 
+def expire_model_benchmarks(
+    db: Session, model_ids: list, now: datetime | None = None
+) -> int:
+    """Invalidate passing synthetic evidence when model facts change."""
+    if not model_ids:
+        return 0
+    result = db.execute(
+        update(AIModelBenchmark)
+        .where(
+            AIModelBenchmark.model_id.in_(model_ids),
+            AIModelBenchmark.expires_at > (now or utcnow()),
+        )
+        .values(expires_at=now or utcnow())
+    )
+    return int(result.rowcount or 0)
+
+
 def reconcile_models(
     db: Session,
     provider: AIProvider,
@@ -202,16 +219,7 @@ def reconcile_models(
                 or row.max_output_tokens != model.max_output_tokens
                 or any(old.get(k) != v for k, v in metadata.items())
             ):
-                from sqlalchemy import update
-
-                db.execute(
-                    update(AIModelBenchmark)
-                    .where(
-                        AIModelBenchmark.model_id == row.id,
-                        AIModelBenchmark.expires_at > now,
-                    )
-                    .values(expires_at=now)
-                )
+                expire_model_benchmarks(db, [row.id], now)
                 row.last_verified_at = None
         row.display_name = model.display_name
         row.context_length = model.context_length
@@ -408,9 +416,7 @@ def set_provider_approved(
     for model in provider.models:
         facts = model.model_metadata or {}
         model.free_tier_verified = bool(
-            provider.free_tier_verified
-            and (facts.get("free_evidence") is True or facts.get("owner_verified"))
-            and facts.get("free_evidence") is not False
+            provider.free_tier_verified and facts.get("free_evidence") is True
         )
         model.paid_or_unknown_cost = not model.free_tier_verified
     return True

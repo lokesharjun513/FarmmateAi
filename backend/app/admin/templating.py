@@ -55,6 +55,22 @@ NOTICES: dict[str, tuple[str, str]] = {
     "ai_gateway_model_updated": ("success", "Model eligibility updated."),
     "ai_gateway_provider_updated": ("success", "Provider approval updated."),
     "ai_gateway_circuit_reset": ("success", "Provider circuit breaker reset."),
+    "ai_gateway_connectivity_ok": (
+        "success",
+        "Provider endpoint reachable. No approval or inventory changes were made.",
+    ),
+    "ai_gateway_connectivity_failed": (
+        "warning",
+        "Provider endpoint check failed. No approval or inventory changes were made.",
+    ),
+    "ai_gateway_connectivity_unconfigured": (
+        "warning",
+        "Provider credentials or endpoint configuration are missing.",
+    ),
+    "ai_gateway_connectivity_cooldown": (
+        "warning",
+        "A connectivity check was requested recently; please wait before retrying.",
+    ),
 }
 
 

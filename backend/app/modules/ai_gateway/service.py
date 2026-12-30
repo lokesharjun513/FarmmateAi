@@ -505,12 +505,49 @@ class ComboGateway(Maintenance):
             self.schedule(m.provider_name)
 
     def reset_provider_circuit(self, name):
+        """Clear all in-process recovery blocks for one provider on operator request."""
         self.suspended.discard(name)
+        prefix = name + "::"
         for k, b in [(name, self._provider_breakers[name]), *self.models.items()]:
-            if k == name or k.startswith(name + "::"):
-                b.force_open(0)
-                b.opened_at -= b.current_cooldown
+            if k == name or k.startswith(prefix):
+                b.reset()
+        if name in self.quota:
+            self.quota[name].blocked_until = 0.0
+        self.restored.difference_update(
+            {k for k in self.restored if k == name or k.startswith(prefix)}
+        )
+        self.removed.difference_update(
+            {k for k in self.removed if k.startswith(prefix)}
+        )
         self._invalidate_members()
+
+    async def check_connectivity(self, name: str, timeout: float = 5.0) -> dict:
+        """Bounded, read-only reachability probe for one configured provider.
+
+        Uses GET /models with the configured bearer credential only. It never
+        sends farmer information, creates completions, changes approvals,
+        verifies free-tier status or mutates model inventory.
+        """
+        adapter = self.adapters.get(name)
+        if adapter is None:
+            return {"status": "unconfigured", "error_category": "credentials_or_disabled"}
+        bounded = max(1.0, min(timeout, 10.0))
+        try:
+            async with asyncio.timeout(bounded):
+                await adapter.list_models(timeout=bounded)
+            return {"status": "reachable", "error_category": None}
+        except (
+            GatewayError,
+            TimeoutError,
+            ValueError,
+            TypeError,
+            RecursionError,
+        ) as exc:
+            return {
+                "status": "unreachable",
+                "error_category": getattr(exc, "category", "connection"),
+                "retry_after": getattr(exc, "retry_after", None),
+            }
 
     def snapshot(self):
         return {

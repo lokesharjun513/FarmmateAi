@@ -180,7 +180,7 @@ def _parse_numbered_providers(
                 raise ValueError(prefix+key+" out of range")
             return int(raw[key])
         capacity=limit("MAX_CONCURRENT",2,100)
-        if raw.get("TOKEN_FIELD") not in (None,"max_tokens","max_completion_tokens"):
+        if raw.get("TOKEN_FIELD") not in (None,"none","max_tokens","max_completion_tokens"):
             raise ValueError(prefix+"TOKEN_FIELD invalid")
         if raw.get("REASONING_EFFORT") not in (None,"none","minimal","low","medium","high"):
             raise ValueError(prefix+"REASONING_EFFORT invalid")

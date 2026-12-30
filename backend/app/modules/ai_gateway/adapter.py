@@ -138,6 +138,11 @@ def error_for_status(status_code: int, retry_after: float | None = None) -> Exce
             "AI provider returned HTTP 404 (model not found).",
             status_code=status_code,
         )
+    if status_code == 410:
+        return GatewayModelRetiredError(
+            "AI provider returned HTTP 410 (model retired).",
+            status_code=status_code,
+        )
     if status_code in (400, 422):
         return GatewayInvalidRequestError(
             f"AI provider returned HTTP {status_code}.", status_code=status_code
@@ -545,7 +550,10 @@ class OpenAICompatibleAdapter:
 
         latency_ms = round((time.perf_counter() - started) * 1000, 1)
         if response.status_code != 200:
-            if re.search(
+            # Only client-side validation/permission responses may indicate a
+            # safety refusal. Rate limits and server errors must keep their
+            # retry/circuit classification instead of halting fallback.
+            if response.status_code in (400, 403) and re.search(
                 rb"content[_ -]?(filter|policy)|safety|moderation|blocked|refus",
                 response.content,
                 re.IGNORECASE,
@@ -580,7 +588,10 @@ class OpenAICompatibleAdapter:
                 raise GatewayPaymentRequiredError("Invalid cost") from None
             if not math.isfinite(cost) or cost != 0:
                 raise GatewayPaymentRequiredError("Unexpected reported cost")
-        if data.get("error") or data.get("promptFeedback", {}).get("blockReason"):
+        feedback = data.get("promptFeedback")
+        if data.get("error") or (
+            isinstance(feedback, dict) and feedback.get("blockReason")
+        ):
             raise GatewaySafetyRefusalError("Provider blocked completion")
         choices = data.get("choices")
         if (

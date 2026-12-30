@@ -63,6 +63,7 @@ class Maintenance:
         for name, cfg in self.providers.items():
             p = repo.upsert_provider(db, cfg)
             self.restore(name, p.provider_metadata or {}, self._provider_breakers[name])
+            revoked_ids = []
             for m in p.models:
                 key = (
                     name + "::" + completion_model_id(cfg.api_url, m.upstream_model_id)
@@ -79,6 +80,9 @@ class Maintenance:
                         **(m.model_metadata or {}),
                         "owner_verified": False,
                     }
+                    revoked_ids.append(m.id)
+            if revoked_ids:
+                repo.expire_model_benchmarks(db, revoked_ids)
             if p.last_error_code in ("authentication", "payment_required"):
                 self.suspended.add(name)
             if (
@@ -122,6 +126,21 @@ class Maintenance:
                     )
                     or revision != self.version
                 ):
+                    def explain_block(db, name=name):
+                        p = db.scalar(
+                            select(repo.AIProvider).where(repo.AIProvider.name == name)
+                        )
+                        if p is None:
+                            return
+                        p.last_error_code = "not_approved"
+                        p.provider_metadata = {
+                            **(p.provider_metadata or {}),
+                            "blocked_reason": (
+                                "approval_and_free_tier_verification_required"
+                            ),
+                        }
+
+                    await self._run_db(explain_block)
                     report["providers"][name] = {"status": "blocked"}
                     continue
                 self.last_refresh[name] = time.monotonic()

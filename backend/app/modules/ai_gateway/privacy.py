@@ -5,8 +5,9 @@ Uses an explicit allowlist of permitted agricultural context fields and
 redacts protected personal / farm / account information from free text.
 
 Blocked information cannot bypass the privacy layer through another provider
-because every outbound AI path funnels through ComboGateway.generate() -> 
-_adapter.chat() which calls sanitize_outbound() on both system and user prompts.
+because every outbound AI path funnels through ComboGateway.generate(), which
+calls sanitize_outbound() on both system and user prompts before _adapter.chat().
+Structured context is restricted to ALLOWED_CONTEXT_KEYS by filter_context().
 
 Do not assume anonymization alone establishes provider compliance; keep both
 providers disabled for production farmer traffic until their applicable terms

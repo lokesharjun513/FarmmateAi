@@ -59,6 +59,7 @@ AI_GATEWAY_BENCHMARK_RUN = "ai_gateway.benchmark_run"
 AI_GATEWAY_MODEL_TOGGLED = "ai_gateway.model_toggled"
 AI_GATEWAY_PROVIDER_APPROVAL_CHANGED = "ai_gateway.provider_approval_changed"
 AI_GATEWAY_CIRCUIT_RESET = "ai_gateway.circuit_reset"
+AI_GATEWAY_PROVIDER_CONNECTIVITY_CHECKED = "ai_gateway.provider_connectivity_checked"
 
 UNAUTHORIZED_ACTION = "admin.unauthorized_action"
 
@@ -96,6 +97,7 @@ ACTION_LABELS: dict[str, str] = {
     AI_GATEWAY_MODEL_TOGGLED: "AI gateway model eligibility toggled",
     AI_GATEWAY_PROVIDER_APPROVAL_CHANGED: "AI gateway provider approval changed",
     AI_GATEWAY_CIRCUIT_RESET: "AI gateway circuit breaker reset",
+    AI_GATEWAY_PROVIDER_CONNECTIVITY_CHECKED: "AI gateway provider connectivity checked",
     UNAUTHORIZED_ACTION: "Unauthorized action attempted",
 }
 
