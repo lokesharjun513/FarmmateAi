@@ -120,8 +120,12 @@ def test_reset_provider_circuit_clears_all_in_process_blocks():
 
 
 def test_blocked_discovery_records_explanatory_reason_without_network():
+    from dataclasses import replace
+
     factory = make_session_factory()
-    cfg = provider_cfg(name="p1", approved=False, free=False)
+    cfg = replace(
+        provider_cfg(name="p1", approved=False, free=False), discovery_enabled=False
+    )
     adapter = FakeAdapter(
         "p1", models=[], list_error=AssertionError("network must not be called")
     )
@@ -132,10 +136,10 @@ def test_blocked_discovery_records_explanatory_reason_without_network():
     with factory() as db:
         row = db.scalar(select(repo.AIProvider).where(repo.AIProvider.name == "p1"))
         assert row.discovery_status == "PENDING"
-        assert row.last_error_code == "not_approved"
+        assert row.last_error_code == "discovery_disabled"
         assert (
             row.provider_metadata["blocked_reason"]
-            == "approval_and_free_tier_verification_required"
+            == "provider_disabled_or_url_mismatch"
         )
 
 

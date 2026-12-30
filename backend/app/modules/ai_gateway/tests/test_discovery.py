@@ -350,17 +350,17 @@ async def test_removed_model_deactivated_on_next_discovery(session_factory):
         assert rows["new-chat"].active is True
 
 
-async def test_unapproved_provider_blocked_before_network(session_factory):
+async def test_unapproved_provider_discovers_metadata_without_inference(session_factory):
     cfg = provider_cfg(approved=False, free=True)
     adapter = FakeAdapter(
         "p1",
         handler=multilingual_handler,
-        models=[DiscoveredModel(upstream_id="good-chat")],
+        models=[DiscoveredModel(upstream_id="good-chat", free_evidence=True)],
     )
     gateway = make_gateway([cfg], {"p1": adapter}, session_factory)
-    assert (await gateway.discover(force=True))["providers"]["p1"][
-        "status"
-    ] == "blocked"
+    result = await gateway.discover(force=True)
+    assert result["providers"]["p1"]["status"] == "succeeded"
+    assert result["providers"]["p1"]["added"] == 1
 
     members = await gateway._run_db(lambda db: repo.load_combo_members(db))
     assert members == []

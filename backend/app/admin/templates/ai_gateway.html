@@ -25,6 +25,10 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn-secondary" type="submit">Run benchmark</button>
     </form>
+    <form method="post" action="{{ base_path }}/ai-gateway/providers/reload" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-ghost" type="submit">Reload providers</button>
+    </form>
   </div>
   {% endif %}
 </div>
@@ -383,6 +387,9 @@
               {{ avail | replace('_', ' ') }}
             </span>
             <div class="metadata">{{ 'active' if m.active else 'inactive' }} · {{ 'enabled' if m.enabled else 'disabled' }} · {{ 'free verified' if m.free_tier_verified else 'cost unverified' }}</div>
+            {% set capability = (m.capabilities or {}).get('category', 'unknown') %}
+            {% set price_evidence = 'free' if (m.model_metadata or {}).get('free_evidence') is sameas true else ('paid' if (m.model_metadata or {}).get('free_evidence') is sameas false else 'unknown cost') %}
+            <div class="metadata">Capability: {{ capability | replace('_', ' ') }} · Pricing evidence: {{ price_evidence }}</div>
             {% if exclude_reason %}<div class="metadata">Excluded: {{ exclude_reason }}</div>{% endif %}
             {% set suggestion = replacements[m.id] %}
             {% if suggestion %}<div class="metadata">Suggested: {{ suggestion[0] }} ({{ suggestion[1] }})</div>{% endif %}

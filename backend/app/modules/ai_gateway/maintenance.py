@@ -61,7 +61,14 @@ class Maintenance:
                     db.flush()
         due = []
         for name, cfg in self.providers.items():
+            existing = db.scalar(select(repo.AIProvider).where(repo.AIProvider.name == name))
+            config_changed = (
+                existing is not None
+                and (existing.api_url != cfg.api_url or existing.enabled != cfg.enabled)
+            )
             p = repo.upsert_provider(db, cfg)
+            if config_changed:
+                p.next_refresh_at = None
             self.restore(name, p.provider_metadata or {}, self._provider_breakers[name])
             revoked_ids = []
             for m in p.models:
@@ -103,7 +110,27 @@ class Maintenance:
             due = await self._run_db(self.initialize)
             self._invalidate_members()
             report = {"providers": {}}
+
+            def explain_block(db, name):
+                p = db.scalar(
+                    select(repo.AIProvider).where(repo.AIProvider.name == name)
+                )
+                if p is None:
+                    return
+                p.last_error_code = "discovery_disabled"
+                p.provider_metadata = {
+                    **(p.provider_metadata or {}),
+                    "blocked_reason": "provider_disabled_or_url_mismatch",
+                }
+
             for name, cfg in self.providers.items():
+                if not cfg.discovery_enabled:
+                    if not only or only == name:
+                        await self._run_db(
+                            lambda db, name=name: explain_block(db, name)
+                        )
+                        report["providers"][name] = {"status": "blocked"}
+                    continue
                 if (
                     (only and name != only)
                     or name in self.suspended
@@ -113,12 +140,14 @@ class Maintenance:
                 if self.quota[name].blocked_until > time.time():
                     continue
                 revision = self.version
+                # Metadata discovery authorization is independent of production
+                # inference approval (APPROVED / FREE_TIER_VERIFIED). Only the
+                # configured endpoint and enabled flag are checked here.
                 if (
                     not await self._run_db(
                         lambda db, name=name, cfg=cfg: db.scalar(
-                            select(repo.AIProvider.approved).where(
+                            select(repo.AIProvider.enabled).where(
                                 repo.AIProvider.name == name,
-                                repo.AIProvider.free_tier_verified.is_(True),
                                 repo.AIProvider.enabled.is_(True),
                                 repo.AIProvider.api_url == cfg.api_url,
                             )
@@ -126,21 +155,7 @@ class Maintenance:
                     )
                     or revision != self.version
                 ):
-                    def explain_block(db, name=name):
-                        p = db.scalar(
-                            select(repo.AIProvider).where(repo.AIProvider.name == name)
-                        )
-                        if p is None:
-                            return
-                        p.last_error_code = "not_approved"
-                        p.provider_metadata = {
-                            **(p.provider_metadata or {}),
-                            "blocked_reason": (
-                                "approval_and_free_tier_verification_required"
-                            ),
-                        }
-
-                    await self._run_db(explain_block)
+                    await self._run_db(lambda db, name=name: explain_block(db, name))
                     report["providers"][name] = {"status": "blocked"}
                     continue
                 self.last_refresh[name] = time.monotonic()
@@ -148,7 +163,15 @@ class Maintenance:
                 upstream = {}
                 try:
                     async with asyncio.timeout(20):
-                        items = await self.adapters[name].list_models(timeout=20)
+                        items = await self.adapters[name].list_models(
+                            timeout=20,
+                            max_retries=getattr(
+                                self.cfg, "AI_DISCOVERY_MAX_RETRIES", 2
+                            ),
+                            backoff_seconds=getattr(
+                                self.cfg, "AI_DISCOVERY_BACKOFF_SECONDS", 0.5
+                            ),
+                        )
                     failure = None
                 except (
                     GatewayError,
@@ -181,6 +204,11 @@ class Maintenance:
                     upstream=upstream,
                 ):
                     p = repo.upsert_provider(db, cfg)
+                    p.provider_metadata = {
+                        **(p.provider_metadata or {}),
+                        "discovery_authorized": True,
+                        "discovery_scope": "metadata_only",
+                    }
                     now = repo.utcnow()
                     repo.mark_provider_discovery(
                         db,

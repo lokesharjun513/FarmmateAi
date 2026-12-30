@@ -569,6 +569,98 @@ class ComboGateway(Maintenance):
             "stats": {k: vars(s).copy() for k, s in self.stats.items()},
         }
 
+    async def reload_configuration(self) -> dict:
+        """Securely re-read numbered provider env vars and rebuild adapters.
+
+        Authorized only through the audited Admin Portal reload action.
+        DB approval flags remain authoritative; no credentials are logged or
+        returned. Newly configured or changed providers are marked due for
+        metadata-only discovery on the next initialize/discover cycle.
+        """
+        import os
+
+        from app.core.config import _parse_numbered_providers
+
+        env = dict(os.environ)
+        # Outside test environments, re-read the .env file fresh so edits made
+        # after startup (new key/base URL/provider block) take effect without a
+        # process restart. File values win for AI_PROVIDER_* and stale preloaded
+        # entries absent from the file are dropped. In test/testing, os.environ
+        # (set by conftest/monkeypatch) remains authoritative.
+        if env.get("APP_ENV", "development") not in ("test", "testing"):
+            from dotenv import dotenv_values
+
+            from app.core.config import PLATFORM_ENV_KEYS
+
+            # Platform-injected variables (present before dotenv preload)
+            # always win over the local file; file values fill the rest and
+            # stale preloaded entries absent from the file are dropped.
+            platform = {
+                k: env[k]
+                for k in PLATFORM_ENV_KEYS
+                if k.startswith("AI_PROVIDER_") and k in env
+            }
+            for key in [k for k in env if k.startswith("AI_PROVIDER_")]:
+                env.pop(key, None)
+            for key, value in dotenv_values(".env").items():
+                if key.startswith("AI_PROVIDER_") and value is not None:
+                    env[key] = value
+            env.update(platform)
+        providers, warnings = _parse_numbered_providers(env)
+        if warnings and getattr(self.cfg, "is_production", False):
+            raise ValueError("Incomplete enabled provider configuration")
+        active = [
+            replace(p, max_concurrent=min(2, p.max_concurrent))
+            if p.name in ("freeai", "gemini")
+            or p.api_url.startswith("https://www.freeai.com/")
+            or p.api_url.startswith("https://generativelanguage.googleapis.com/")
+            else p
+            for p in providers
+            if p.enabled and p.api_key
+        ]
+        previous = self.providers
+        names = {p.name for p in active}
+        by_name = {p.name: p for p in active}
+        changed = sorted(
+            name
+            for name in set(previous) | names
+            if name not in previous
+            or name not in by_name
+            or previous[name].api_url != by_name[name].api_url
+            or previous[name].discovery_enabled != by_name[name].discovery_enabled
+            or (previous[name].api_key.get_secret_value() if previous[name].api_key else None)
+            != (by_name[name].api_key.get_secret_value() if by_name[name].api_key else None)
+        )
+        old_adapters = {
+            name: adapter
+            for name, adapter in self.adapters.items()
+            if name not in names
+            or name in changed
+        }
+        self.providers = {p.name: p for p in active}
+        self.adapters = {
+            p.name: OpenAICompatibleAdapter(
+                p,
+                connect_timeout=getattr(self.cfg, "AI_CONNECT_TIMEOUT", 5.0),
+                max_connections=p.max_concurrent + 1,
+            )
+            for p in active
+        }
+        self.quota = {n: Quota(p) for n, p in self.providers.items()}
+        self._provider_breakers = defaultdict(self.breaker)
+        self.models = defaultdict(self.breaker)
+        self.stats = defaultdict(ModelStats)
+        self.suspended.clear()
+        self.removed.clear()
+        self.restored.clear()
+        self.last_refresh.clear()
+        self._invalidate_members()
+        await asyncio.gather(
+            *(a.aclose() for a in old_adapters.values()), return_exceptions=True
+        )
+        log.info("ai_gateway configuration reloaded providers=%s", sorted(names))
+        return {"providers": sorted(names), "changed": changed, "warnings": list(warnings)}
+
     async def aclose(self):
         pending = list(self.tasks)
         for t in pending:

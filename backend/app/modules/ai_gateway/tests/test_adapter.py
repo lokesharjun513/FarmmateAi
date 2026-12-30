@@ -242,7 +242,11 @@ async def test_list_models_gemini_shape_and_pagination():
 
     adapter = adapter_with(handler)
     models = await adapter.list_models()
-    assert [m.upstream_id for m in models] == ["models/gemini-x", "models/gemini-y"]
+    assert [m.upstream_id for m in models] == [
+        "models/gemini-x", "models/veo-video", "models/gemini-y"
+    ]
+    assert models[1].capabilities["category"] == "video"
+    assert models[1].capabilities["is_text_generation"] is False
     assert calls == [None, "tok2"]
 
 

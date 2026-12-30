@@ -71,6 +71,14 @@ NOTICES: dict[str, tuple[str, str]] = {
         "warning",
         "A connectivity check was requested recently; please wait before retrying.",
     ),
+    "ai_gateway_reload_queued": (
+        "success",
+        "Provider configuration reloaded; metadata discovery queued.",
+    ),
+    "ai_gateway_reload_failed": (
+        "warning",
+        "Provider configuration could not be reloaded; check environment variable names.",
+    ),
 }
 
 

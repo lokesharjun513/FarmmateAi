@@ -74,6 +74,14 @@ async def lifespan(app: FastAPI):
     gateway = get_gateway()
     start_gateway_background(gateway)
 
+    # Bounded metadata-only discovery on startup for configured providers.
+    # Never runs in test/testing environments and never triggers inference.
+    if settings.ai_discovery_startup_enabled and gateway.providers:
+        try:
+            await asyncio.wait_for(gateway.discover(due_only=True), timeout=30.0)
+        except Exception:  # noqa: BLE001 - startup must never fail on upstream issues
+            logger.warning("ai_gateway startup discovery skipped or failed")
+
     try:
         await log_startup_banner(engine)
         yield

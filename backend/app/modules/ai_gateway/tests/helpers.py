@@ -112,7 +112,7 @@ class FakeAdapter:
             return await self.handler(model_id, messages, kwargs)
         return self.handler(model_id, messages, kwargs)
 
-    async def list_models(self, *, timeout=15.0):
+    async def list_models(self, *, timeout=15.0, **_kw):
         if self.list_error is not None:
             raise self.list_error
         return list(self.models)

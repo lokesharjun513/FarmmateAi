@@ -50,6 +50,10 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+# External (live-provider) tests are strictly opt-in: run them explicitly
+# with `pytest -m external`. Ordinary regression runs can never issue
+# live provider requests.
+addopts = "-m 'not external'"
 markers = [
     "external: tests that call live external services (excluded from normal regression)",
 ]

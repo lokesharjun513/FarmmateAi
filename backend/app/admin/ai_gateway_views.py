@@ -39,6 +39,7 @@ router = APIRouter()
 _last_discovery_requested_at = float("-inf")
 _last_benchmark_requested_at = float("-inf")
 _last_connectivity_requested_at = float("-inf")
+_last_reload_requested_at = float("-inf")
 
 _ERROR_EXPLANATIONS = {
     "not_approved": "Approval and free-tier verification are required before discovery or routing.",
@@ -147,11 +148,18 @@ def _enrich_providers(providers, runtime, credentials, db):
                     "suspended": name in suspended,
                 },
                 "blocked_reason": metadata.get("blocked_reason"),
+                "discovery_error": p.get("last_error_code"),
+                "discovery_authorized": p.get("discovery_authorized", False),
+                "discovery_enabled": getattr(cfg, "discovery_enabled", True),
                 "discovery_explanation": _explain(p.get("last_error_code"))
                 or (
-                    "Last discovery succeeded; inventory reflects the provider response."
-                    if p.get("discovery_status") == "SUCCEEDED"
-                    else "Discovery has not completed for this provider."
+                    "Discovery paused by configuration (DISCOVERY_ENABLED=false)."
+                    if not getattr(cfg, "discovery_enabled", True)
+                    else (
+                        "Metadata discovery succeeded; inventory reflects the provider response. Production routing still requires approval, free-tier verification and synthetic checks."
+                        if p.get("discovery_status") == "SUCCEEDED"
+                        else "Metadata discovery queued or not yet completed for this provider."
+                    )
                 ),
                 "health_explanation": _explain(p.get("last_error_code"))
                 if p.get("last_error_code") in ("authentication", "payment_required")
@@ -172,10 +180,12 @@ def _routing_summary(combo_name, members, providers, models, runtime):
         reasons.append("No provider rows are registered in the gateway inventory.")
     if not any(p["approved"] and p["free_tier_verified"] for p in providers):
         reasons.append(
-            "Approve a provider and confirm free-tier verification before discovery."
+            "Approve a provider and confirm free-tier verification before production routing."
         )
     if not models:
-        reasons.append("Model inventory is empty; refresh inventory after approval.")
+        reasons.append(
+            "Model inventory is empty; configure a provider and check metadata discovery status."
+        )
     if not members and not reasons:
         reasons.append(
             "No model has unexpired passing synthetic checks for all three languages."
@@ -289,7 +299,12 @@ async def ai_gateway_overview(
         models=models,
         evidence=evidence,
         availability={
-            m.id: repo.availability_status(m, m.provider, evidence.get(m.id, {}))
+            m.id: repo.availability_status(
+                m,
+                m.provider,
+                evidence.get(m.id, {}),
+                stale_after_hours=settings.AI_MODEL_REFRESH_HOURS * 2,
+            )
             for m in models
         },
         replacements={m.id: repo.replacement_candidate(m, models) for m in models},
@@ -343,6 +358,39 @@ async def ai_gateway_discovery_refresh(
     gateway = _gateway()
     background.add_task(gateway.discover, force=True)
     return _redirect("ai_gateway_discovery_queued")
+
+
+@router.post("/ai-gateway/providers/reload")
+async def ai_gateway_providers_reload(
+    request: Request,
+    background: BackgroundTasks,
+    principal=Depends(require_permission("ai_gateway.manage")),
+    _csrf=Depends(verify_csrf),
+    db: Session = Depends(get_db),
+):
+    global _last_reload_requested_at
+    now = time.monotonic()
+    min_interval = settings.AI_GATEWAY_ADMIN_REFRESH_MIN_INTERVAL_SECONDS
+    if now - _last_reload_requested_at < min_interval:
+        return _redirect("ai_gateway_cooldown")
+    _last_reload_requested_at = now
+    gateway = _gateway()
+    try:
+        summary = await gateway.reload_configuration()
+    except ValueError:
+        return _redirect("ai_gateway_reload_failed")
+    _audit(
+        db,
+        request,
+        principal,
+        audit.AI_GATEWAY_CONFIGURATION_RELOADED,
+        "ai_gateway",
+        settings.AI_GATEWAY_COMBO_NAME,
+        {"providers": summary["providers"], "changed": summary["changed"]},
+    )
+    db.commit()
+    background.add_task(gateway.discover, due_only=False)
+    return _redirect("ai_gateway_reload_queued")
 
 
 @router.post("/ai-gateway/benchmark")

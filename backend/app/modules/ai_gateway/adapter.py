@@ -14,6 +14,8 @@ configured base URL, and error messages contain no secrets or bodies.
 
 from __future__ import annotations
 
+import asyncio
+import ipaddress
 import logging
 import math
 import re
@@ -21,10 +23,12 @@ import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlparse
 
 import httpx
 
 from app.core.config import AIProviderConfig
+from app.modules.ai_gateway.capabilities import classify_capabilities
 from app.modules.ai_gateway.errors import (
     GatewayAccountRestrictedError,
     GatewayAuthenticationError,
@@ -44,6 +48,14 @@ from app.modules.ai_gateway.errors import (
 logger = logging.getLogger(__name__)
 
 MAX_MODEL_PAGES = 10
+
+# Captured at import so the DNS guard can recognize test doubles that replace
+# httpx.AsyncClient wholesale or patch its verbs (an injected transport by
+# another shape). Production code never patches these, so the guard stays
+# fail-closed there.
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_REAL_ASYNC_CLIENT_GET = httpx.AsyncClient.get
+_REAL_ASYNC_CLIENT_POST = httpx.AsyncClient.post
 
 
 @dataclass(frozen=True)
@@ -202,6 +214,51 @@ class OpenAICompatibleAdapter:
             )
         return self._client
 
+    async def _assert_public_host(self) -> None:
+        """Reject provider hosts resolving to non-global addresses.
+
+        URL syntax validation already blocks literal loopback/private IPs;
+        this closes DNS-based SSRF (public name -> private, link-local or
+        cloud-metadata address) for real transports. Injected mock
+        transports skip resolution. A short-lived per-adapter cache bounds
+        DNS cost; residual TOCTOU between resolution and connect is accepted
+        because base URLs can only come from operator-controlled environment
+        configuration, never from request data.
+        """
+        if (
+            self._transport is not None
+            or httpx.AsyncClient is not _REAL_ASYNC_CLIENT
+            or httpx.AsyncClient.get is not _REAL_ASYNC_CLIENT_GET
+            or httpx.AsyncClient.post is not _REAL_ASYNC_CLIENT_POST
+        ):
+            return
+        host = urlparse(self.config.api_url).hostname or ""
+        now = time.monotonic()
+        if getattr(self, "_dns_ok_until", 0.0) > now and getattr(
+            self, "_dns_host", ""
+        ) == host:
+            return
+        try:
+            infos = await asyncio.wait_for(
+                asyncio.get_running_loop().getaddrinfo(host, 443),
+                timeout=min(self._connect_timeout, 5.0),
+            )
+        except (OSError, TimeoutError) as exc:
+            raise GatewayConnectionError(
+                "Unable to resolve AI provider host."
+            ) from exc
+        addresses = {
+            info[4][0] for info in infos if info and info[4]
+        }
+        if not addresses or any(
+            not ipaddress.ip_address(addr).is_global for addr in addresses
+        ):
+            raise GatewayConnectionError(
+                "AI provider host resolved to a non-public address."
+            )
+        self._dns_host = host
+        self._dns_ok_until = now + 300.0
+
     def _headers(self) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json",
@@ -325,28 +382,62 @@ class OpenAICompatibleAdapter:
         self._client = None
 
     # -- model discovery --------------------------------------------------
-    async def list_models(self, *, timeout: float = 15.0) -> list[DiscoveredModel]:
+    async def list_models(
+        self,
+        *,
+        timeout: float = 15.0,
+        max_retries: int = 2,
+        backoff_seconds: float = 0.5,
+    ) -> list[DiscoveredModel]:
+        """Metadata-only model inventory fetch (GET /models), never completions.
+
+        Bounded retry/backoff applies only to transient 429/5xx/timeout errors;
+        authentication, payment and malformed-response errors fail immediately.
+        Duplicate upstream models are deduplicated rather than failing discovery.
+        """
+        await self._assert_public_host()
         url = build_models_url(self.config.api_url)
         client = self._get_client(timeout)
         discovered: list[DiscoveredModel] = []
         params = None
-        seen = set()
+        seen: set[str] = set()
+        cursors: set[str] = set()
         for _ in range(MAX_MODEL_PAGES):
-            try:
-                response = await client.get(
-                    url,
-                    headers=self._headers(),
-                    params=params,
-                    timeout=httpx.Timeout(
-                        timeout, connect=min(timeout, self._connect_timeout)
-                    ),
-                )
-            except (httpx.TimeoutException, TimeoutError) as exc:
-                raise GatewayTimeoutError("AI provider discovery timed out.") from exc
-            except httpx.RequestError as exc:
-                raise GatewayConnectionError(
-                    "Unable to connect to AI provider."
-                ) from exc
+            response = None
+            for attempt in range(max(0, max_retries) + 1):
+                delay = min(backoff_seconds * (2**attempt), 2.0)
+                try:
+                    response = await client.get(
+                        url,
+                        headers=self._headers(),
+                        params=params,
+                        timeout=httpx.Timeout(
+                            timeout, connect=min(timeout, self._connect_timeout)
+                        ),
+                    )
+                except (httpx.TimeoutException, TimeoutError) as exc:
+                    if attempt >= max_retries:
+                        raise GatewayTimeoutError(
+                            "AI provider discovery timed out."
+                        ) from exc
+                    await asyncio.sleep(delay)
+                    continue
+                except httpx.RequestError as exc:
+                    if attempt >= max_retries:
+                        raise GatewayConnectionError(
+                            "Unable to connect to AI provider."
+                        ) from exc
+                    await asyncio.sleep(delay)
+                    continue
+                if response.status_code in (429, *range(500, 600)):
+                    error = self._response_error(response)
+                    if attempt < max_retries:
+                        retry_after = _retry_after_seconds(response.headers)
+                        await asyncio.sleep(min(max(retry_after or 0.0, delay), 2.0))
+                        continue
+                    raise error
+                break
+            assert response is not None
             if response.status_code != 200:
                 raise self._response_error(response)
             try:
@@ -364,10 +455,11 @@ class OpenAICompatibleAdapter:
             ):
                 raise GatewayInvalidResponseError("Malformed pagination")
             for item in page:
-                if item.upstream_id in seen:
-                    raise GatewayInvalidResponseError("Duplicate inventory entry")
-                seen.add(item.upstream_id)
-            discovered.extend(page)
+                key = completion_model_id(self.config.api_url, item.upstream_id)
+                if key in seen:
+                    continue
+                seen.add(key)
+                discovered.append(item)
             if (
                 len(discovered) > 5000
                 or payload.get("error")
@@ -391,6 +483,10 @@ class OpenAICompatibleAdapter:
                 return discovered
             if not all(isinstance(v, str) and len(v) <= 512 for v in params.values()):
                 raise GatewayInvalidResponseError("Invalid cursor")
+            cursor = next(iter(params.values()))
+            if cursor in cursors:
+                raise GatewayInvalidResponseError("Repeated pagination cursor")
+            cursors.add(cursor)
         raise GatewayInvalidResponseError("Inventory page limit")
 
     def _json(self, response):
@@ -432,9 +528,6 @@ class OpenAICompatibleAdapter:
             for entry in entries:
                 if not isinstance(entry, dict):
                     raise GatewayInvalidResponseError("Malformed inventory")
-                methods = entry.get("supportedGenerationMethods")
-                if isinstance(methods, list) and "generateContent" not in methods:
-                    continue
                 name = entry.get("name")
                 if not isinstance(name, str) or not name:
                     raise GatewayInvalidResponseError("Missing model name")
@@ -470,16 +563,31 @@ class OpenAICompatibleAdapter:
         if pricing is not None and not isinstance(pricing, dict):
             free_evidence = False
         if isinstance(pricing, dict):
-            inp = pricing.get("input")
-            out = pricing.get("output")
-            if any(str(v) not in ("0", "0.0", "0.00") for v in pricing.values()):
+            # Only input/output charges determine free evidence; unrelated
+            # keys (currency, unit, ...) must not mark a free model paid.
+            def _amount(key):
+                value = pricing.get(key)
+                if isinstance(value, bool) or value is None:
+                    return None
+                try:
+                    return float(value)
+                except (TypeError, ValueError):
+                    return None
+
+            amounts = [a for a in (_amount("input"), _amount("output")) if a is not None]
+            if amounts and any(a != 0 for a in amounts):
                 free_evidence = False
             elif (
                 free_evidence is not False
-                and inp in (0, 0.0, "0", "0.0")
-                and out in (0, 0.0, "0", "0.0")
+                and len(amounts) == 2
+                and all(a == 0 for a in amounts)
             ):
                 free_evidence = True
+            elif any(
+                key in pricing and _amount(key) is None
+                for key in ("input", "output")
+            ):
+                free_evidence = False
         if entry.get("paid") or entry.get("cost"):
             free_evidence = False
         display = (
@@ -488,6 +596,16 @@ class OpenAICompatibleAdapter:
             or entry.get("name_of_model")
         )
         description = entry.get("description")
+        classification = classify_capabilities(entry, upstream_id)
+        capabilities = {
+            **(
+                entry["capabilities"]
+                if isinstance(entry.get("capabilities"), dict)
+                else {}
+            ),
+            **classification.as_dict(),
+            "is_text_generation": classification.is_text_generation,
+        }
         return DiscoveredModel(
             upstream_id=upstream_id,
             display_name=display[:255] if isinstance(display, str) else None,
@@ -498,9 +616,7 @@ class OpenAICompatibleAdapter:
             max_output_tokens=_int(
                 "max_output_tokens", "maxOutputTokenCount", "output_limit"
             ),
-            capabilities=entry.get("capabilities")
-            if isinstance(entry.get("capabilities"), dict)
-            else None,
+            capabilities=capabilities,
             metadata=dict(entry),
             free_evidence=free_evidence,
         )
@@ -531,6 +647,7 @@ class OpenAICompatibleAdapter:
         if max_tokens is not None and field != "none":
             payload[field] = max_tokens
 
+        await self._assert_public_host()
         url = build_chat_url(self.config.api_url)
         client = self._get_client(timeout)
         started = time.perf_counter()

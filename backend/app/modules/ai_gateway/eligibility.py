@@ -13,6 +13,7 @@ from dataclasses import dataclass
 
 from app.core.config import AIProviderConfig
 from app.modules.ai_gateway.adapter import DiscoveredModel, completion_model_id
+from app.modules.ai_gateway.capabilities import classify_capabilities
 
 # Substrings that reliably indicate a non-chat model in an inventory id.
 _NON_TEXT_MARKERS = (
@@ -64,6 +65,8 @@ class Classification:
     free_evidence: bool | None
     paid_or_unknown_cost: bool
     exclude_reason: str | None = None
+    capability_category: str = "text_generation"
+    capability_tags: tuple[str, ...] = ()
 
 
 def _capability_hints(model: DiscoveredModel) -> tuple[bool, bool]:
@@ -126,6 +129,14 @@ def classify_model(
 ) -> Classification:
     upstream = model.upstream_id.lower()
     explicit_non_text, explicit_chat = _capability_hints(model)
+    entry = dict(model.metadata or {})
+    if model.description:
+        entry.setdefault("description", model.description)
+    if model.display_name:
+        entry.setdefault("displayName", model.display_name)
+    if isinstance(model.capabilities, dict):
+        entry.setdefault("capabilities", model.capabilities)
+    caps = classify_capabilities(entry, model.upstream_id)
 
     description = (model.description or "").lower()
     is_tool_selection_only = "toolcall" in upstream or (
@@ -133,7 +144,9 @@ def classify_model(
     )
 
     exclude_reason: str | None = None
-    if explicit_non_text and not explicit_chat:
+    if caps.category in ("embeddings", "image_generation", "video", "audio"):
+        exclude_reason = f"non_text_{caps.category}"
+    elif explicit_non_text and not explicit_chat:
         exclude_reason = "non_text_capability"
     elif any(marker in upstream for marker in _NON_TEXT_MARKERS):
         exclude_reason = "non_text_model"
@@ -164,6 +177,8 @@ def classify_model(
         free_evidence=free_evidence,
         paid_or_unknown_cost=paid_or_unknown,
         exclude_reason=exclude_reason,
+        capability_category=caps.category,
+        capability_tags=caps.tags,
     )
 
 

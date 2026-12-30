@@ -199,6 +199,18 @@ def reconcile_models(
                 (cls.exclude_reason for cls in classes if cls and cls.exclude_reason),
                 None,
             ),
+            "capability_category": next(
+                (cls.capability_category for cls in classes if cls), "unknown"
+            ),
+            "capability_tags": list(
+                next((cls.capability_tags for cls in classes if cls), ())
+            ),
+            "status_reason": None,
+        }
+        capabilities = {
+            **(model.capabilities or {}),
+            "category": metadata["capability_category"],
+            "tags": metadata["capability_tags"],
         }
         if row is None:
             row = AIModel(
@@ -214,17 +226,23 @@ def reconcile_models(
             old = row.model_metadata or {}
             if (
                 not row.active
-                or row.capabilities != model.capabilities
+                or row.capabilities != capabilities
                 or row.context_length != model.context_length
                 or row.max_output_tokens != model.max_output_tokens
-                or any(old.get(k) != v for k, v in metadata.items())
+                or any(
+                    old.get(k) != metadata[k]
+                    for k in (
+                        "description", "free_evidence", "owner_verified",
+                        "exclude_reason", "capability_category", "capability_tags",
+                    )
+                )
             ):
                 expire_model_benchmarks(db, [row.id], now)
                 row.last_verified_at = None
         row.display_name = model.display_name
         row.context_length = model.context_length
         row.max_output_tokens = model.max_output_tokens
-        row.capabilities = model.capabilities
+        row.capabilities = capabilities
         row.model_metadata = {**(row.model_metadata or {}), **metadata}
         row.is_text_generation = is_text
         row.free_tier_verified = free_verified
@@ -236,6 +254,10 @@ def reconcile_models(
     for row in existing:
         if row.qualified_id not in seen_ids and row.active:
             row.active = False
+            row.model_metadata = {
+                **(row.model_metadata or {}),
+                "status_reason": "retired",
+            }
             deactivated += 1
     db.flush()
     return {"added": added, "updated": updated, "deactivated": deactivated}
@@ -264,23 +286,30 @@ def record_model_error(model, error):
     model.model_metadata = state
 
 
-def availability_status(model, provider, benchmarks):
+def availability_status(
+    model, provider, benchmarks, *, stale_after_hours: float = 12.0
+):
     metadata = model.model_metadata or {}
     if availability_hold(model):
         return metadata["availability"]
     if not model.enabled:
         return "quarantined"
     provider_state = provider.provider_metadata or {}
-    if (
-        not model.active
-        or max(
-            metadata.get("recover_at", 0),
-            provider_state.get("recover_at", 0),
-            provider_state.get("blocked_until", 0),
-        )
-        > utcnow().timestamp()
-    ):
+    if not model.active:
+        if metadata.get("status_reason") == "retired":
+            return "retired"
         return "temporarily_unavailable"
+    if max(
+        metadata.get("recover_at", 0),
+        provider_state.get("recover_at", 0),
+        provider_state.get("blocked_until", 0),
+    ) > utcnow().timestamp():
+        return "temporarily_unavailable"
+    last_seen = getattr(model, "last_seen_at", None)
+    if last_seen is not None:
+        seen = _as_utc(last_seen)
+        if (utcnow() - seen).total_seconds() > stale_after_hours * 3600:
+            return "stale"
     if not (
         model.is_text_generation
         and model.free_tier_verified
@@ -740,6 +769,9 @@ def provider_stats(db: Session) -> list[dict]:
                 "next_refresh_at": provider.next_refresh_at,
                 "models_total": int(model_total or 0),
                 "models_active": int(model_active or 0),
+                "discovery_authorized": bool(
+                    (provider.provider_metadata or {}).get("discovery_authorized")
+                ),
             }
         )
     return out

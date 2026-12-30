@@ -28,6 +28,7 @@ _PROVIDER_FIELDS = frozenset(
         "FREE_TIER_VERIFIED",
         "FREE_MODELS", "RPM", "TPM", "RPD", "MAX_CONCURRENT", "MODEL_CONCURRENT",
         "TOKEN_FIELD", "TEMPERATURE_ENABLED", "REASONING_EFFORT", "INPUT_ONLY",
+        "DISCOVERY_ENABLED",
     }
 )
 
@@ -56,6 +57,9 @@ class AIProviderConfig:
     temperature_enabled: bool = True
     reasoning_effort: str | None = None
     input_only: bool = False
+    # Authorizes metadata-only GET /models discovery for this configured
+    # provider. Never authorizes inference or farmer-data processing.
+    discovery_enabled: bool = True
 
     def __repr__(self) -> str:
         return (
@@ -185,6 +189,7 @@ def _parse_numbered_providers(
         if raw.get("REASONING_EFFORT") not in (None,"none","minimal","low","medium","high"):
             raise ValueError(prefix+"REASONING_EFFORT invalid")
         input_only = _provider_bool(raw.get("INPUT_ONLY","false"))
+        discovery_enabled = _provider_bool(raw.get("DISCOVERY_ENABLED","true"))
 
         providers.append(
             AIProviderConfig(
@@ -201,6 +206,7 @@ def _parse_numbered_providers(
                 token_field=raw.get("TOKEN_FIELD"),temperature_enabled=_provider_bool(raw.get("TEMPERATURE_ENABLED","true")),
                 reasoning_effort=raw.get("REASONING_EFFORT"),
                 input_only=input_only,
+                discovery_enabled=discovery_enabled,
             )
         )
     return tuple(providers), tuple(warnings)
@@ -216,6 +222,12 @@ def _parse_numbered_providers(
 # take precedence over the shared `.env`; the shared `.env`
 # then fills in anything the test file does not set.
 # ============================================================
+
+# Keys present before any dotenv preload are platform-injected (e.g. Render
+# secrets). They must always win over local .env file values, including on
+# Admin Portal provider reload, so a stale local file can never override or
+# resurrect credentials configured by the platform.
+PLATFORM_ENV_KEYS = frozenset(os.environ)
 
 _app_env = os.environ.get("APP_ENV", "development")
 
@@ -666,6 +678,10 @@ class Settings(BaseSettings):
     AI_BENCHMARK_MAX_MODELS_PER_RUN: int = Field(default=5, ge=1, le=50)
     AI_BENCHMARK_MAX_DAILY_CALLS: int = Field(default=90, ge=1, le=10000)
     AI_GATEWAY_BACKGROUND_ENABLED: bool = True
+    # Bounded metadata-only discovery on backend startup; disabled in test/testing.
+    AI_DISCOVERY_ON_STARTUP: bool = True
+    AI_DISCOVERY_MAX_RETRIES: int = Field(default=2, ge=0, le=5)
+    AI_DISCOVERY_BACKOFF_SECONDS: float = Field(default=0.5, ge=0.0, le=5.0)
     AI_GATEWAY_METRICS_RETENTION_DAYS: int = Field(default=14, ge=1, le=365)
     AI_GATEWAY_ADMIN_REFRESH_MIN_INTERVAL_SECONDS: int = Field(default=60, ge=1, le=3600)
 
@@ -928,6 +944,15 @@ class Settings(BaseSettings):
         if self.APP_ENV in ("test", "testing"):
             return False
         return self.is_production or self.SCHEDULER_ENABLED or _is_loopback_host(urlparse(self.DATABASE_URL).hostname or "")
+
+    @property
+    def ai_discovery_startup_enabled(self) -> bool:
+        """Startup metadata discovery never runs in automated test environments."""
+        return (
+            self.AI_DISCOVERY_ON_STARTUP
+            and self.APP_ENV not in ("test", "testing")
+            and self.ai_gateway_background_enabled
+        )
 
     @property
     def admin_session_secret(self) -> str:
