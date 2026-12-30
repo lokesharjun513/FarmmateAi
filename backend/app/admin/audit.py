@@ -27,6 +27,11 @@ ADMIN_LOGIN_FAILED = "admin.login.failed"
 ADMIN_LOGIN_RATE_LIMITED = "admin.login.rate_limited"
 ADMIN_LOGOUT = "admin.logout"
 ADMIN_REAUTH_FAILED = "admin.reauth.failed"
+ADMIN_PASSWORD_RESET_BY_OPERATOR = "admin.password_reset_by_operator"
+ADMIN_RBAC_PERMISSIONS_SEEDED = "admin.rbac_permissions_seeded"
+ADMIN_MFA_ENROLLMENT_SECRET_ROTATED_BY_OPERATOR = (
+    "admin.mfa.enrollment_secret_rotated_by_operator"
+)
 
 ADMIN_MFA_CHALLENGE_ISSUED = "admin.mfa.challenge_issued"
 ADMIN_MFA_CHALLENGE_SUCCEEDED = "admin.mfa.challenge_succeeded"
@@ -63,6 +68,11 @@ ACTION_LABELS: dict[str, str] = {
     ADMIN_LOGIN_RATE_LIMITED: "Sign-in blocked by rate limit",
     ADMIN_LOGOUT: "Administrator signed out",
     ADMIN_REAUTH_FAILED: "Re-authentication failed",
+    ADMIN_PASSWORD_RESET_BY_OPERATOR: "Administrator password reset by operator",
+    ADMIN_RBAC_PERMISSIONS_SEEDED: "Administrator RBAC permissions seeded by operator",
+    ADMIN_MFA_ENROLLMENT_SECRET_ROTATED_BY_OPERATOR: (
+        "Unconfirmed MFA enrollment secret rotated by operator"
+    ),
     ADMIN_MFA_CHALLENGE_ISSUED: "MFA challenge issued",
     ADMIN_MFA_CHALLENGE_SUCCEEDED: "MFA challenge succeeded",
     ADMIN_MFA_CHALLENGE_FAILED: "MFA challenge failed",
