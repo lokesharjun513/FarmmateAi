@@ -314,6 +314,7 @@ async def ai_gateway_overview(
             "benchmark_interval_hours": settings.AI_BENCHMARK_INTERVAL_HOURS,
         },
         refresh_min_interval=settings.AI_GATEWAY_ADMIN_REFRESH_MIN_INTERVAL_SECONDS,
+        now_timestamp=time.time(),
     )
 
 

@@ -26,6 +26,8 @@ def test_gateway_page_explains_blocked_state_without_secrets(
     response = client.get("/admin/ai-gateway")
     assert response.status_code == 200
     assert "AI Gateway" in response.text
+    assert "Discovery has not completed for this provider." in response.text
+    assert "Not approved" in response.text
     assert "replace-with-provider" not in response.text
     assert "secret-p1-key" not in response.text
 
