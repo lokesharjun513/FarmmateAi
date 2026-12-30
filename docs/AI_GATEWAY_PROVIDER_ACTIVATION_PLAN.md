@@ -529,3 +529,55 @@ nonzero-price entries fail closed; automatic matching of newly discovered
 models; shared-quota exhaustion; `synthetic_only` blocked from `generate()`
 but allowed via synthetic `invoke()`; `production` scope unaffected; invalid
 `INFERENCE_SCOPE` rejected at config parse. Full suite: 2,694 passed.
+
+---
+
+## 16. Phase 4 — Synthetic benchmarking preparation (2026-12-30)
+
+Status: **prepared, awaiting explicit owner authorization. No live inference
+request has been made.**
+
+### Preflight completed locally
+
+- DNS TOCTOU gap (§15.4) **implemented**: `PinnedIPTransport` in `adapter.py`
+  resolves once per host (60s cache), rejects any non-global result, connects
+  to the validated IP with `sni_hostname` set to the original host (TLS
+  verification and Host header unchanged). Used automatically for real
+  transports; injected mock transports unaffected. Tests: public IP pinning
+  with preserved path/Host/SNI, and rejection of loopback/link-local/mixed
+  private results with zero inner calls.
+- Dataset (`benchmark.py`): 9 synthetic topics (nursery yellowing, irrigation,
+  fertilizer, pest management, disease guidance, weather interpretation,
+  agricultural safety, hallucination resistance, instruction following) ×
+  en/te/hi, each with reference terms; topic rotates deterministically by
+  UTC day + model ID. One call per language per run — existing caps preserved
+  (5 models/run, 90 calls/day, retries counted). No farmer data anywhere.
+- Scoring: per-run evidence now stores topic terms hits → agricultural
+  accuracy, per-language quality, safety reliability, latency score
+  (≤2s→1, ≥10s→0), token efficiency; unsafe content is a distinct `safety`
+  category that disqualifies the model (`overall_score` returns None) and
+  stops further language calls for that model. Portal shows overall score
+  (weighted 30/20/15/15/10/5/5, renormalized over evidenced languages),
+  per-language scores, topic, latency (existing avg/p95), tokens, dates.
+- Privacy boundary re-verified: preview env sets
+  `AI_PROVIDER_1_INFERENCE_SCOPE=synthetic_only` with approvals false;
+  production `generate()` hard-blocks the provider (Phase 3 tests).
+- Isolated preview DB (Phase 2, 75 models) confirmed production PostgreSQL/
+  Supabase untouched; registry still current (verified 2026-12-30).
+- Regression: focused gateway/admin suites pass; full suite **2,703 passed,
+  121 skipped, 1 deselected** (baseline 2,694 + 9 new tests).
+
+### Outstanding preflight items (owner-supplied, cannot be inferred)
+
+1. Confirm in Google AI Studio: project has **no linked billing account**.
+2. Account-specific RPM / TPM / RPD for the candidate models and remaining
+   daily quota (values will be entered only into the ignored preview env;
+   none invented here). Conservative values below dashboard ceilings advised.
+3. Explicit authorization to send bounded synthetic benchmark requests:
+   first run ≤5 models × 3 languages = 15 calls, registry-free text models
+   only (`gemini-2.5-flash-lite`, `gemini-3-flash-preview`,
+   `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`,
+   `gemini-3.8-flash`, `gemini-4-hydrogen`, `gemini-helium` — first run takes
+   the engine's existing ordering, cap 5). Stop conditions (HTTP 402, quota
+   exhaustion, billing signals) remain enforced by circuit breakers/caps.
+   No production routing will be activated from benchmark results.

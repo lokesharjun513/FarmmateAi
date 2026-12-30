@@ -27,6 +27,7 @@ from app.admin.templating import render
 from app.core.config import settings
 from app.database.session import get_db
 from app.modules.ai_gateway import repository as repo
+from app.modules.ai_gateway.benchmark import overall_score as benchmark_overall_score
 from app.modules.ai_gateway.models import (
     AIModel,
     AIModelBenchmark,
@@ -308,6 +309,18 @@ async def ai_gateway_overview(
             for m in models
         },
         replacements={m.id: repo.replacement_candidate(m, models) for m in models},
+        benchmark_overall={
+            m.id: benchmark_overall_score(
+                {
+                    lang: {
+                        **(b.evidence or {}),
+                        "error_category": b.error_category,
+                    }
+                    for lang, b in evidence.get(m.id, {}).items()
+                }
+            )
+            for m in models
+        },
         providers=providers,
         members=members,
         runtime=runtime,

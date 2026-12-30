@@ -47,6 +47,61 @@ from app.modules.ai_gateway.errors import (
 
 logger = logging.getLogger(__name__)
 
+
+class PinnedIPTransport(httpx.AsyncBaseTransport):
+    """Connect to a pre-validated IP while keeping TLS/Host for the hostname.
+
+    Closes the DNS resolution-to-connect TOCTOU gap: resolution happens
+    here, every returned address must be global, and the connection is made
+    to that validated IP with ``sni_hostname`` set to the original host so
+    certificate verification still targets the hostname. Injected mock
+    transports never use this class.
+    """
+
+    def __init__(self, inner: httpx.AsyncBaseTransport | None = None) -> None:
+        self._inner = inner or httpx.AsyncHTTPTransport()
+        self._cache: dict[str, tuple[float, str]] = {}
+
+    async def _validated_ip(self, host: str) -> str:
+        now = time.monotonic()
+        cached = self._cache.get(host)
+        if cached and cached[0] > now:
+            return cached[1]
+        try:
+            infos = await asyncio.wait_for(
+                asyncio.get_running_loop().getaddrinfo(host, 443),
+                timeout=5.0,
+            )
+        except (OSError, TimeoutError) as exc:
+            raise GatewayConnectionError(
+                "Unable to resolve AI provider host."
+            ) from exc
+        addresses = {info[4][0] for info in infos if info and info[4]}
+        if not addresses or any(
+            not ipaddress.ip_address(addr).is_global for addr in addresses
+        ):
+            raise GatewayConnectionError(
+                "AI provider host resolved to a non-public address."
+            )
+        chosen = min(addresses, key=lambda a: (":" in a, a))
+        self._cache[host] = (now + 60.0, chosen)
+        return chosen
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        ip = await self._validated_ip(host)
+        pinned_url = request.url.copy_with(host=ip)
+        extensions = dict(request.extensions)
+        extensions["sni_hostname"] = host
+        pinned = httpx.Request(
+            request.method,
+            pinned_url,
+            headers=request.headers,
+            content=request.content,
+            extensions=extensions,
+        )
+        return await self._inner.handle_async_request(pinned)
+
 MAX_MODEL_PAGES = 10
 
 # Captured at import so the DNS guard can recognize test doubles that replace
@@ -210,7 +265,7 @@ class OpenAICompatibleAdapter:
                 ),
                 follow_redirects=False,
                 trust_env=False,
-                transport=self._transport,
+                transport=self._transport or PinnedIPTransport(),
             )
         return self._client
 

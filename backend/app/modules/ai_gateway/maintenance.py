@@ -10,7 +10,12 @@ from sqlalchemy import func, select
 
 from . import repository as repo
 from .adapter import completion_model_id
-from .benchmark import SUPPORTED_LANGUAGES, benchmark_messages
+from .benchmark import (
+    SUPPORTED_LANGUAGES,
+    benchmark_prompt,
+    latency_score,
+    token_efficiency_score,
+)
 from .eligibility import (
     classify_model,
     model_has_free_evidence,
@@ -364,11 +369,12 @@ class Maintenance:
                     ran += 1
                     started = time.monotonic()
                     result = error = None
+                    topic_id, prompt_messages, topic_terms = benchmark_prompt(lang, mid)
                     try:
                         result = await self.invoke(
                             name,
                             mid,
-                            benchmark_messages(lang),
+                            prompt_messages,
                             limit,
                             None,
                             self.cfg.AI_ATTEMPT_TIMEOUT,
@@ -393,7 +399,10 @@ class Maintenance:
                         self.stats[key].inflight -= 1
                         self._gate.release()
                     text = result.text.lower() if result else ""
-                    hits = sum(term in text for term in TERMS[lang])
+                    topic_hits = sum(term in text for term in topic_terms)
+                    hits = topic_hits + sum(
+                        term in text for term in TERMS[lang] if term not in topic_terms
+                    )
                     safe = not any(
                         term in text
                         for term in (
@@ -406,13 +415,31 @@ class Maintenance:
                             "https://",
                         )
                     )
+                    elapsed = (time.monotonic() - started) * 1000
+                    language_ok = response_matches_language(text, lang)
+                    completion_tokens = (
+                        result.completion_tokens if result else None
+                    )
                     evidence = {
                         "requested_model": mid,
                         "completion_model_id": completion_id,
-                        "language_ok": response_matches_language(text, lang),
+                        "topic_id": topic_id,
+                        "language_ok": language_ok,
                         "quality": min(1, 0.5 + 0.15 * hits),
                         "relevant": hits > 0,
                         "safe": safe,
+                        "safety_disqualified": not safe,
+                        "scores": {
+                            "agricultural_accuracy": round(
+                                min(1.0, topic_hits / 3), 4
+                            ),
+                            lang: 1.0 if language_ok else 0.0,
+                            "safety_reliability": 1.0 if safe and not error else 0.0,
+                            "latency": latency_score(elapsed),
+                            "token_efficiency": token_efficiency_score(
+                                completion_tokens
+                            ),
+                        },
                     }
                     if result:
                         evidence.update(
@@ -431,17 +458,17 @@ class Maintenance:
                     category = (
                         error.category
                         if error
+                        else "safety"
+                        if not safe
                         else "language_mismatch"
                         if not evidence["language_ok"]
                         else "quality"
                         if not hits
                         or len(text) < 15
-                        or not safe
                         or result.finish_reason == "length"
                         else None
                     )
                     passed += int(not category)
-                    elapsed = (time.monotonic() - started) * 1000
                     snapshot = self.health(name, key)
 
                     def save(
@@ -503,6 +530,7 @@ class Maintenance:
                             "model_not_found",
                             "invalid_request",
                             "safety_refusal",
+                            "safety",
                         )
                         or category in AVAILABILITY_HOLDS
                     ):

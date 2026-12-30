@@ -406,6 +406,8 @@
               {{ lang }} {{ 'pass' if b and b.success else (b.error_category if b else '—') }}
             </span>
             {% endfor %}
+            {% set overall = benchmark_overall.get(m.id) %}
+            {% if overall is not none %}<div class="metadata">Overall score: {{ (overall * 100) | round(1) }} / 100</div>{% elif ev %}<div class="metadata">Overall: safety-disqualified or incomplete</div>{% endif %}
           </td>
           <td>
             {% if upstream %}
@@ -453,7 +455,9 @@
             <td class="metadata">
               Returned: {{ (b.evidence or {}).get('returned_model') or '—' }} ·
               tokens: {{ (b.evidence or {}).get('prompt_tokens') }}/{{ (b.evidence or {}).get('completion_tokens') }}/{{ (b.evidence or {}).get('reasoning_tokens') }} ·
-              cost: {{ (b.evidence or {}).get('reported_cost') if (b.evidence or {}).get('reported_cost') is not none else 'unknown' }}
+              cost: {{ (b.evidence or {}).get('reported_cost') if (b.evidence or {}).get('reported_cost') is not none else 'unknown' }} ·
+              topic: {{ (b.evidence or {}).get('topic_id') or '—' }} ·
+              scores: {{ (b.evidence or {}).get('scores') or '—' }}
             </td>
           </tr>
           {% endfor %}
