@@ -168,6 +168,11 @@ class ComboGateway(Maintenance):
                 or name not in self.adapters
                 or name in self.suspended
                 or m.qualified_id in self.removed
+                # Privacy boundary: synthetic_only providers (e.g. Gemini
+                # Free Tier) must never receive production farmer traffic,
+                # regardless of approval flags. Benchmarks call invoke()
+                # directly with synthetic prompts and are unaffected.
+                or getattr(p, "inference_scope", "production") != "production"
             ):
                 continue
             if not model_has_free_evidence(
@@ -628,6 +633,8 @@ class ComboGateway(Maintenance):
             or name not in by_name
             or previous[name].api_url != by_name[name].api_url
             or previous[name].discovery_enabled != by_name[name].discovery_enabled
+            or getattr(previous[name], "inference_scope", "production")
+            != getattr(by_name[name], "inference_scope", "production")
             or (previous[name].api_key.get_secret_value() if previous[name].api_key else None)
             != (by_name[name].api_key.get_secret_value() if by_name[name].api_key else None)
         )

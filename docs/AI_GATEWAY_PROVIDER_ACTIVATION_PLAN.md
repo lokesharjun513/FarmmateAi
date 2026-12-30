@@ -429,3 +429,103 @@ excluded for unverified cost; 31 are non-text (audio/image/embeddings/video).
   notice; quota limits were not queried or invented and remain unknown.
 - Synthetic benchmarking has **not** been run and still requires separate
   owner approval. Screenshots: `docs/screenshots/AI_Discovery_Verification/ai-gateway-live-gemini-{light,dark}.png`.
+
+---
+
+## 15. Phase 3 — Pricing evidence registry, quota and privacy separation (2026-12-30)
+
+No live inference, benchmarking, or provider approval was performed in this phase.
+Baseline regression 2,681 passed; after this phase **2,694 passed, 121 skipped,
+1 deselected** (13 new tests in `test_pricing_registry.py`).
+
+### 15.1 Pricing evidence registry
+
+New `backend/app/modules/ai_gateway/pricing_evidence.{py,json}`: a versioned,
+owner-reviewed registry (git history is the audit trail) keyed by exact
+`(provider, model_id)`. Each entry carries verdict (`free`/`paid`), free-tier
+input/output prices, official source URL, `verified_on`, `expires_on`
+(2027-03-30 for the initial entries), and account-tier restriction.
+Matching is exact against discovered upstream ID or its completion-ID form —
+never by name similarity. Rules (fail-closed): no entry ⇒ unknown; expired
+entry grants nothing; conflicting duplicate verdicts veto; structurally
+incomplete entries are ignored; a `paid` verdict vetoes metadata claims and
+`FREE_MODELS` allowlists alike. A `free` verdict supplies evidence inside
+`model_has_free_evidence`, but routing still requires the provider's audited
+Admin Portal approval + free-tier verification + passing synthetic benchmarks.
+There is no pricing scraper; the registry is curated by hand from official docs.
+
+Initial entries were extracted 2026-12-30 from the official page
+https://ai.google.dev/gemini-api/docs/pricing (per-model tables), applied only
+where both input and output Free Tier cells are explicit:
+
+- **Free (8):** `models/gemini-helium`, `models/gemini-4-hydrogen`,
+  `models/gemini-3.8-flash`, `models/gemini-3.6-flash`,
+  `models/gemini-3.5-flash-lite`, `models/gemini-3.1-flash-lite`,
+  `models/gemini-3-flash-preview`, `models/gemini-2.5-flash-lite`
+  (account tier: dedicated Free Tier project, no billing account).
+- **Paid (4):** `models/gemini-4-carbon` ($4.00/$20.00 per 1M),
+  `models/gemini-4-neon` ($3.00/$15.00),
+  `models/gemini-3.1-pro-preview` and `models/gemini-3.1-pro-preview-customtools`
+  (Free Tier "Not available"; $2.00/$12.00 per 1M up to 200k tokens).
+- **Unknown (63):** every other discovered model has no entry — including
+  `gemini-3.5-flash`, `gemini-2.5-flash`/`2.5-pro` (no dedicated pricing section
+  on the page), `gemini-3.7-flash`, aliases (`*-latest`), Gemma, Antigravity,
+  Deep Research, AQA and all media models. They remain excluded; the owner
+  adds an entry only after verifying that model's explicit table on the
+  official page. Newly discovered models match automatically when an entry
+  exists; retired models stay retired (registry never resurrects inventory).
+
+Portal: model rows now also show the registry verdict, verification/expiry
+dates and account tier from stored metadata (existing premium design, one
+added metadata line).
+
+### 15.2 Quota management (audit result)
+
+No officially supported Gemini API returns account RPM/TPM/RPD — Google
+directs owners to the authenticated AI Studio rate-limits dashboard (§1.1
+finding 7), so no values were invented or fetched. Existing mechanism retained
+and verified: owner-entered `AI_PROVIDER_<n>_RPM/TPM/RPD` in `.env` are the
+safety margin (set below dashboard ceilings); one shared in-process `Quota`
+per provider enforces RPM (sliding 60s), TPM and RPD across all models,
+aliases and benchmark calls; per-model concurrency via `MODEL_CONCURRENT`.
+Known limitation: the daily counter resets on the UTC epoch day, whereas
+Gemini RPD resets at midnight Pacific — owners must set `RPD` conservatively
+to absorb the offset. Unset limits are treated as unset (documented, portal
+shows "unknown"); production activation requires the owner to set them.
+
+### 15.3 Privacy separation at the execution boundary
+
+Four independent authorizations now exist and are enforced in code:
+discovery (`DISCOVERY_ENABLED`, metadata GET only), synthetic benchmarking
+(`approved_test` gates + synthetic prompts via `invoke()`), public agricultural
+knowledge generation (sanitized prompts), and production farmer-data processing.
+New `AI_PROVIDER_<n>_INFERENCE_SCOPE=production|synthetic_only` (default
+`production`): `ComboGateway.choose()` — the only path used by production
+`generate()` — hard-skips `synthetic_only` providers regardless of approval
+flags, verified by test (adapter never called; direct synthetic `invoke()`
+still works). The Gemini Free Tier provider must be configured
+`synthetic_only` before any future approval step; its terms (no personal/
+confidential data, content used for product improvement) remain in §1.1.
+
+### 15.4 DNS resolution-to-connect (TOCTOU) — proposed narrow mitigation
+
+Current guard resolves and rejects non-global results, then httpx re-resolves
+at connect time. Proposed fix (not implemented this phase to avoid transport
+risk): a small `PinnedIPTransport(httpx.AsyncHTTPTransport)` used only for
+real (non-injected) transports that (1) resolves once through the existing
+validation, (2) connects to the first validated IP, (3) passes
+`extensions={"sni_hostname": host}` so TLS SNI/certificate verification still
+targets the hostname, and (4) fails closed on any non-global result or empty
+address list. Estimated scope: ~60 lines in `adapter.py` plus tests for
+private-DNS, IPv6, and connection-failure cases; no API/config changes.
+Recommended as a separate reviewed change before production enablement.
+
+### 15.5 Tests
+
+`test_pricing_registry.py` (13): shipped-registry exact free/paid matches and
+near-name non-matches; registry grants without `FREE_MODELS`; provider
+free-tier verification still required; expired/conflicting/incomplete/
+nonzero-price entries fail closed; automatic matching of newly discovered
+models; shared-quota exhaustion; `synthetic_only` blocked from `generate()`
+but allowed via synthetic `invoke()`; `production` scope unaffected; invalid
+`INFERENCE_SCOPE` rejected at config parse. Full suite: 2,694 passed.

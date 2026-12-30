@@ -205,6 +205,21 @@ def reconcile_models(
             "capability_tags": list(
                 next((cls.capability_tags for cls in classes if cls), ())
             ),
+            "pricing_verdict": next(
+                (cls.pricing_verdict for cls in classes if cls), None
+            ),
+            "pricing_source_url": next(
+                (cls.pricing_source_url for cls in classes if cls), None
+            ),
+            "pricing_verified_on": next(
+                (cls.pricing_verified_on for cls in classes if cls), None
+            ),
+            "pricing_expires_on": next(
+                (cls.pricing_expires_on for cls in classes if cls), None
+            ),
+            "pricing_account_tier": next(
+                (cls.pricing_account_tier for cls in classes if cls), None
+            ),
             "status_reason": None,
         }
         capabilities = {
@@ -234,6 +249,9 @@ def reconcile_models(
                     for k in (
                         "description", "free_evidence", "owner_verified",
                         "exclude_reason", "capability_category", "capability_tags",
+                        "pricing_verdict", "pricing_source_url",
+                        "pricing_verified_on", "pricing_expires_on",
+                        "pricing_account_tier",
                     )
                 )
             ):

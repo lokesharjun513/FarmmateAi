@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from app.core.config import AIProviderConfig
 from app.modules.ai_gateway.adapter import DiscoveredModel, completion_model_id
 from app.modules.ai_gateway.capabilities import classify_capabilities
+from app.modules.ai_gateway.pricing_evidence import lookup_pricing_evidence
 
 # Substrings that reliably indicate a non-chat model in an inventory id.
 _NON_TEXT_MARKERS = (
@@ -67,6 +68,11 @@ class Classification:
     exclude_reason: str | None = None
     capability_category: str = "text_generation"
     capability_tags: tuple[str, ...] = ()
+    pricing_verdict: str | None = None
+    pricing_source_url: str | None = None
+    pricing_verified_on: str | None = None
+    pricing_expires_on: str | None = None
+    pricing_account_tier: str | None = None
 
 
 def _capability_hints(model: DiscoveredModel) -> tuple[bool, bool]:
@@ -112,6 +118,16 @@ def _capability_hints(model: DiscoveredModel) -> tuple[bool, bool]:
 def model_has_free_evidence(
     provider: AIProviderConfig, model_id: str, evidence: bool | None
 ) -> bool:
+    # Owner-verified pricing registry: a paid/conflicting verdict vetoes all
+    # other evidence paths; a current free verdict grants evidence even when
+    # the provider's /models metadata carries no pricing at all. Expired
+    # entries grant nothing via the registry (other explicit paths still
+    # apply, and provider free-tier verification remains required upstream).
+    registry = lookup_pricing_evidence(provider.name, provider.api_url, model_id)
+    if registry is not None and registry.verdict in ("paid", "conflict"):
+        return False
+    if registry is not None and registry.verdict == "free":
+        return True
     if evidence is False:
         return False
     completion_id = completion_model_id(provider.api_url, model_id)
@@ -163,6 +179,9 @@ def classify_model(
         exclude_reason = exclude_reason or "non_text_model"
 
     is_text = exclude_reason is None
+    registry = lookup_pricing_evidence(
+        provider.name, provider.api_url, model.upstream_id
+    )
     free_evidence = model.free_evidence
     verified = provider.free_tier_verified and model_has_free_evidence(
         provider, model.upstream_id, free_evidence
@@ -179,6 +198,11 @@ def classify_model(
         exclude_reason=exclude_reason,
         capability_category=caps.category,
         capability_tags=caps.tags,
+        pricing_verdict=registry.verdict if registry else None,
+        pricing_source_url=registry.source_url if registry else None,
+        pricing_verified_on=registry.verified_on if registry else None,
+        pricing_expires_on=registry.expires_on if registry else None,
+        pricing_account_tier=registry.account_tier if registry else None,
     )
 
 

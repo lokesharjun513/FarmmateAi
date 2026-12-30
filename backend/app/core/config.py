@@ -28,7 +28,7 @@ _PROVIDER_FIELDS = frozenset(
         "FREE_TIER_VERIFIED",
         "FREE_MODELS", "RPM", "TPM", "RPD", "MAX_CONCURRENT", "MODEL_CONCURRENT",
         "TOKEN_FIELD", "TEMPERATURE_ENABLED", "REASONING_EFFORT", "INPUT_ONLY",
-        "DISCOVERY_ENABLED",
+        "DISCOVERY_ENABLED", "INFERENCE_SCOPE",
     }
 )
 
@@ -60,6 +60,13 @@ class AIProviderConfig:
     # Authorizes metadata-only GET /models discovery for this configured
     # provider. Never authorizes inference or farmer-data processing.
     discovery_enabled: bool = True
+    # "production" providers may receive (sanitized) farmer traffic once all
+    # approval gates pass; "synthetic_only" providers (e.g. a Gemini Free
+    # Tier project, whose terms forbid personal/confidential data and use
+    # content for product improvement) are hard-blocked from the production
+    # generate() path at the execution boundary and may only be used by the
+    # separately-authorized synthetic benchmark path.
+    inference_scope: str = "production"
 
     def __repr__(self) -> str:
         return (
@@ -190,6 +197,9 @@ def _parse_numbered_providers(
             raise ValueError(prefix+"REASONING_EFFORT invalid")
         input_only = _provider_bool(raw.get("INPUT_ONLY","false"))
         discovery_enabled = _provider_bool(raw.get("DISCOVERY_ENABLED","true"))
+        inference_scope = (raw.get("INFERENCE_SCOPE") or "production").strip().lower()
+        if inference_scope not in ("production", "synthetic_only"):
+            raise ValueError(prefix+"INFERENCE_SCOPE must be production or synthetic_only")
 
         providers.append(
             AIProviderConfig(
@@ -207,6 +217,7 @@ def _parse_numbered_providers(
                 reasoning_effort=raw.get("REASONING_EFFORT"),
                 input_only=input_only,
                 discovery_enabled=discovery_enabled,
+                inference_scope=inference_scope,
             )
         )
     return tuple(providers), tuple(warnings)
