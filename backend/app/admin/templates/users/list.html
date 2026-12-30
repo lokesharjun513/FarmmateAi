@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Users{% endblock %}
-{% block page_title %}Users{% endblock %}
+{% block page_title %}
+{% block breadcrumb %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+  <li><a href="{{ base_path }}">Administration</a> / <a href="{{ base_path }}/users">Users</a></li>
+  <li aria-current="page">Users</li>
+</ol>
+{% endblock %}
+Users{% endblock %}
 
 {% macro sort_header(key, label) %}
   {% set next_direction = 'asc' if params.sort != key or params.direction == 'desc' else 'desc' %}

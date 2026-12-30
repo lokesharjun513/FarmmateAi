@@ -1,7 +1,14 @@
 {% extends "base.html" %}
 
 {% block title %}Security{% endblock %}
-{% block page_title %}Security{% endblock %}
+{% block page_title %}
+{% block breadcrumb %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+  <li><a href="{{ base_path }}">Administration</a></li>
+  <li aria-current="page">Security</li>
+</ol>
+{% endblock %}
+Security{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -83,7 +90,7 @@
       Add this account to your authenticator app using the setup key:
       <div class="field">
         <input class="input" type="text" value="{{ enrollment.secret }}" readonly
-               aria-label="Setup key" onfocus="this.select()">
+               aria-label="Setup key">
       </div>
       <p class="muted small">Or open this URI in an app that accepts otpauth links:</p>
       <code class="break-all">{{ enrollment.uri }}</code>

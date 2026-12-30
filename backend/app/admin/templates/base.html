@@ -74,6 +74,11 @@
         <div class="topbar-title">{% block page_title %}{% endblock %}</div>
 
         <div class="topbar-right">
+          <div class="theme-switch" role="group" aria-label="Appearance">
+            <button class="theme-option" type="button" data-theme="light" aria-pressed="false">Light</button>
+            <button class="theme-option" type="button" data-theme="dark" aria-pressed="false">Dark</button>
+            <button class="theme-option" type="button" data-theme="system" aria-pressed="true">System</button>
+          </div>
           {% if admin %}
           <div class="admin-chip">
             <span class="avatar" aria-hidden="true">{{ admin.full_name[:1] | upper }}</span>
@@ -91,6 +96,7 @@
       </header>
 
       <main class="content" id="main-content">
+        {% block breadcrumb %}{% endblock %}
         {% set notice = notice_for(request) %}
         {% if notice %}
         <div class="notice notice-{{ notice[0] }}" role="status">

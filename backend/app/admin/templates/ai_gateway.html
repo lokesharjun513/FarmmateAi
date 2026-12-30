@@ -2,139 +2,269 @@
 {% block title %}AI Gateway{% endblock %}
 {% block page_title %}AI Gateway{% endblock %}
 
+{% block breadcrumb %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+  <li><a href="{{ base_path }}">Administration</a></li>
+  <li aria-current="page">AI Gateway</li>
+</ol>
+{% endblock %}
+
 {% block content %}
 <div class="page-head">
   <div>
+    <div class="section-kicker">Intelligence operations</div>
     <h1>AI Gateway</h1>
-    <p class="muted">Virtual model <strong>{{ combo_name }}</strong> resolves dynamically across approved providers. API keys are managed only through environment configuration and are never shown here.</p>
+    <p class="muted">Virtual model <strong class="mono">{{ combo_name }}</strong> resolves to discovered, approved, free-tier-verified models. Credentials are configured only through environment variables and are never shown here.</p>
   </div>
   {% if can_manage %}
   <div>
     <form method="post" action="{{ base_path }}/ai-gateway/discovery" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-primary" type="submit">Refresh model inventory</button>
+      <button class="btn btn-primary" type="submit">Refresh inventory</button>
     </form>
     <form method="post" action="{{ base_path }}/ai-gateway/benchmark" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button class="btn btn-ghost" type="submit">Run bounded benchmark</button>
+      <button class="btn btn-secondary" type="submit">Run benchmark</button>
     </form>
   </div>
   {% endif %}
 </div>
+<p class="muted small">Last updated {{ last_updated_at | dt }}{% if last_discovery_at %} · Last successful discovery {{ last_discovery_at | dt }}{% else %} · No successful discovery yet{% endif %}</p>
 
 {% if config_warnings %}
-<section class="card">
-  <h2>Configuration warnings</h2>
-  <ul>
-    {% for warning in config_warnings %}<li>{{ warning }}</li>{% endfor %}
-  </ul>
-</section>
+<div class="notice notice-warning" role="status">
+  <div>
+    <strong>Configuration incomplete.</strong>
+    Missing environment variables (names only): {{ config_warnings | join(', ') }}
+  </div>
+</div>
 {% endif %}
 
 <section class="card">
-  <h2>Runtime</h2>
-  <p>Approval permits commercial use and farmer data processing. Free verification confirms the free inventory claims for this account. Check terms, quotas and privacy first. Disabling a model removes it from routing and testing.</p>
-  <p class="muted">
-    Active requests: {{ runtime.get('active_requests', 'n/a') }} ·
-    Queue depth: {{ runtime.get('queue_depth', 'n/a') }} ·
-    Benchmark calls today: {{ runtime.get('benchmark_calls_today', 'n/a') }}
-  </p>
+  <div class="card-head">
+    <div>
+      <h2>Runtime overview</h2>
+      <p>Counts below reflect the current process and persisted registry. Unknown quota values are never treated as capacity.</p>
+    </div>
+    <span class="badge {{ 'badge-success' if routing.active_members > 0 else 'badge-warning' }}">
+      {{ 'Routing available' if routing.active_members > 0 else 'Routing restricted' }}
+    </span>
+  </div>
+  {% set enabled_providers = providers | selectattr('enabled') | list %}
+  {% set healthy_providers = providers | selectattr('health_status', 'equalto', 'HEALTHY') | list %}
+  {% set discovered_models = models | length %}
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">Enabled providers</div>
+      <div class="stat-value number">{{ enabled_providers | length }}</div>
+      <div class="stat-hint">of {{ providers | length }} registered</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Healthy providers</div>
+      <div class="stat-value number">{{ healthy_providers | length }}</div>
+      <div class="stat-hint">{{ providers | selectattr('health_status', 'equalto', 'UNKNOWN') | list | length }} unknown</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Discovered models</div>
+      <div class="stat-value number">{{ discovered_models }}</div>
+      <div class="stat-hint">{{ models | selectattr('active') | list | length }} active in inventory</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Eligible models</div>
+      <div class="stat-value number">{{ routing.active_members }}</div>
+      <div class="stat-hint">active combo members</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Active requests</div>
+      <div class="stat-value number">{{ runtime.get('active_requests', 0) }}</div>
+      <div class="stat-hint">in process</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Queued requests</div>
+      <div class="stat-value number">{{ runtime.get('queue_depth', 0) }}</div>
+      <div class="stat-hint">admission queue</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Benchmark calls</div>
+      <div class="stat-value number">{{ runtime.get('benchmark_calls_today', 0) }}</div>
+      <div class="stat-hint">today · cap {{ benchmark_limits.max_daily_calls }}</div>
+    </div>
+    <div class="stat-card {{ 'stat-card-warning' if routing.active_members == 0 else '' }}">
+      <div class="stat-label">Runtime availability</div>
+      <div class="stat-value stat-value-sm">{{ 'Available' if routing.active_members > 0 else 'Restricted' }}</div>
+      <div class="stat-hint">{{ 'Eligible model routing enabled' if routing.active_members > 0 else 'No eligible routing members' }}</div>
+    </div>
+  </div>
 </section>
 
 <section class="card">
-  <h2>Providers</h2>
+  <div class="card-head">
+    <div>
+      <h2>Provider management</h2>
+      <p>Approval permits commercial use and farmer data processing. Free-tier verification confirms free inventory claims for the account. Neither flag is granted automatically.</p>
+    </div>
+    {% if can_manage %}
+    <span class="muted small">Changes are audit-logged</span>
+    {% endif %}
+  </div>
   {% if providers %}
-  <div class="table-wrap">
-    <table class="table">
-      <thead>
-        <tr>
-          <th>Provider</th><th>Host</th><th>Enabled</th><th>Approved</th>
-          <th>Free-tier verified</th><th>Health</th><th>Discovery</th>
-          <th>Last discovery</th><th>Next refresh</th><th>Models (active/total)</th>
-          {% if can_manage %}<th>Actions</th>{% endif %}
-        </tr>
-      </thead>
-      <tbody>
-        {% for p in providers %}
-        <tr>
-          <td>{{ p.name }}</td>
-          <td>{{ p.api_url_host }}</td>
-          <td>{{ 'yes' if p.enabled else 'no' }}</td>
-          <td>{{ 'yes' if p.approved else 'no' }}</td>
-          <td>{{ 'yes' if p.free_tier_verified else 'no' }}</td>
-          <td>{{ p.health_status }}{% if p.last_error_code %} ({{ p.last_error_code }}){% endif %}
-            {% set live = runtime.get('providers', {}).get(p.name) %}
-            {% if live %}<br>{{ live.circuit }} · {{ live.active }} active
-            <br>RPM / TPM / RPD: {{ live.rpm or '?' }} / {{ live.tpm or '?' }} / {{ live.rpd or '?' }}
-            <br>Used today (process): {{ live.used_today }}
-            {% if live.blocked_until %}<br>Rate limit reset (epoch): {{ live.blocked_until }}{% endif %}{% endif %}
-            <br>Eligible: {{ members|selectattr('provider','equalto',p.name)|list|length }}</td>
-          <td>{{ p.discovery_status }}</td>
-          <td>{{ p.last_discovery_at | dt if p.last_discovery_at else '—' }}</td>
-          <td>{{ p.next_refresh_at | dt if p.next_refresh_at else '—' }}</td>
-          <td>{{ p.models_active }}/{{ p.models_total }}</td>
-          {% if can_manage %}
-          <td>
-            <form method="post" action="{{ base_path }}/ai-gateway/providers/approval">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="provider_name" value="{{ p.name }}">
-              <label><input type="checkbox" name="approved" {% if p.approved %}checked{% endif %}> Approved</label>
-              <label><input type="checkbox" name="free_tier_verified" {% if p.free_tier_verified %}checked{% endif %}> Free verified</label>
-              <button class="btn btn-ghost" type="submit">Save</button>
-            </form>
-            <form method="post" action="{{ base_path }}/ai-gateway/providers/reset-circuit">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="provider_name" value="{{ p.name }}">
-              <button class="btn btn-ghost" type="submit">Reset circuit</button>
-            </form>
-          </td>
-          {% endif %}
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  <div class="provider-grid">
+    {% for p in providers %}
+    {% set live = p.runtime %}
+    {% set eligible_count = members | selectattr('provider', 'equalto', p.name) | list | length %}
+    {% set circuit = live.get('circuit', 'UNKNOWN') %}
+    <article class="provider-card" data-provider-card
+             data-provider-name="{{ p.name }}" data-provider-host="{{ p.api_url_host }}"
+             data-credential-status="{{ p.credential_status }}"
+             data-approved="{{ 'true' if p.approved else 'false' }}"
+             data-free-verified="{{ 'true' if p.free_tier_verified else 'false' }}"
+             data-health="{{ p.health_status }}" data-discovery="{{ p.discovery_status }}"
+             data-quota="Configured RPM {{ p.configured_quotas.rpm or 'unknown' }} / TPM {{ p.configured_quotas.tpm or 'unknown' }} / RPD {{ p.configured_quotas.rpd or 'unknown' }} · process usage {{ live.used_today }}"
+             data-explanation="{{ p.discovery_explanation }}"
+             data-approval-form="approval-form-{{ loop.index }}">
+      <div class="provider-card-head">
+        <div>
+          <h3>{{ p.name }}</h3>
+          <div class="provider-host">{{ p.api_url_host or 'endpoint unconfigured' }}</div>
+        </div>
+        <button class="btn btn-ghost btn-small" type="button" data-manage-provider>Manage</button>
+      </div>
+      <div class="badge-row">
+        <span class="badge {{ 'badge-success' if p.credential_status == 'configured' else 'badge-warning' }}">
+          {{ 'Credentials configured' if p.credential_status == 'configured' else 'Credentials missing' }}
+        </span>
+        <span class="badge {{ 'badge-success' if p.enabled else 'badge-muted' }}">{{ 'Enabled' if p.enabled else 'Disabled' }}</span>
+        <span class="badge {{ 'badge-success' if p.health_status == 'HEALTHY' else ('badge-danger' if p.health_status == 'OPEN' else ('badge-warning' if p.health_status == 'DEGRADED' else 'badge-muted')) }}">
+          Health {{ p.health_status }}
+        </span>
+        <span class="badge {{ 'badge-success' if p.approved else 'badge-warning' }}">{{ 'Approved' if p.approved else 'Not approved' }}</span>
+        <span class="badge {{ 'badge-success' if p.free_tier_verified else 'badge-warning' }}">
+          {{ 'Free verified' if p.free_tier_verified else 'Free unverified' }}
+        </span>
+        <span class="badge {{ 'badge-success' if p.discovery_status == 'SUCCEEDED' else ('badge-danger' if p.discovery_status == 'FAILED' else 'badge-muted') }}">
+          Discovery {{ p.discovery_status }}
+        </span>
+        <span class="badge {{ 'badge-danger' if circuit == 'OPEN' else 'badge-muted' }}">Circuit {{ circuit }}</span>
+      </div>
+
+      <div class="provider-metrics">
+        <div>
+          <div class="provider-metric-label">Discovered</div>
+          <div class="provider-metric-value number">{{ p.models_total }}</div>
+        </div>
+        <div>
+          <div class="provider-metric-label">Eligible</div>
+          <div class="provider-metric-value number">{{ eligible_count }}</div>
+        </div>
+        <div>
+          <div class="provider-metric-label">Usage today</div>
+          <div class="provider-metric-value number">{{ live.used_today }}</div>
+        </div>
+      </div>
+
+      <div class="provider-explain">
+        <strong>{{ p.discovery_explanation }}</strong>
+        {% if p.health_explanation %}<br>{{ p.health_explanation }}{% endif %}
+        {% if p.missing_fields %}<br>Missing: {{ p.missing_fields | join(', ') }}{% endif %}
+        {% if p.last_discovery_at %}<br>Last success: {{ p.last_discovery_at | dt }}{% endif %}
+        {% if p.next_refresh_at %}<br>Next refresh: {{ p.next_refresh_at | dt }}{% endif %}
+        <br>Quota: RPM / TPM / RPD =
+          {{ p.configured_quotas.rpm or 'unknown' }} /
+          {{ p.configured_quotas.tpm or 'unknown' }} /
+          {{ p.configured_quotas.rpd or 'unknown' }}
+        {% if live.blocked_until and live.blocked_until > now_timestamp %}
+        <br>Rate-limit block until {{ live.blocked_until | int }}
+        {% endif %}
+      </div>
+
+      {% if can_manage %}
+      <div class="provider-actions">
+        <form id="approval-form-{{ loop.index }}" method="post" action="{{ base_path }}/ai-gateway/providers/approval"
+              class="provider-toggle-form" data-confirm="Confirm commercial-use approval and free-tier verification for {{ p.name }}? Review terms, quotas and privacy first.">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="provider_name" value="{{ p.name }}">
+          <label class="checkbox-field"><input type="checkbox" name="approved" {% if p.approved %}checked{% endif %}> Approved</label>
+          <label class="checkbox-field"><input type="checkbox" name="free_tier_verified" {% if p.free_tier_verified %}checked{% endif %}> Free verified</label>
+          <button class="btn btn-secondary btn-small" type="submit">Save approval</button>
+        </form>
+        <form method="post" action="{{ base_path }}/ai-gateway/providers/check" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="provider_name" value="{{ p.name }}">
+          <button class="btn btn-ghost btn-small" type="submit">Check connectivity</button>
+        </form>
+        <form method="post" action="{{ base_path }}/ai-gateway/providers/reset-circuit" class="inline-form"
+              data-confirm="Reset the circuit breaker and rate-limit cooldown for {{ p.name }}?">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="provider_name" value="{{ p.name }}">
+          <button class="btn btn-ghost btn-small" type="submit">Reset circuit</button>
+        </form>
+      </div>
+      {% endif %}
+      {% if p.eligibility_reasons %}
+      <div class="provider-explain">
+        <strong>Excluded from routing:</strong>
+        {% for reason in p.eligibility_reasons %}{{ reason }} {% if not loop.last %}·{% endif %}{% endfor %}
+      </div>
+      {% endif %}
+    </article>
+    {% endfor %}
   </div>
   {% else %}
-  <p class="muted">No providers registered yet. Run a discovery refresh after configuring environment variables.</p>
+  <div class="empty-state">
+    <strong>No providers registered.</strong>
+    <span>Configure numbered <code>AI_PROVIDER_n_*</code> environment variables, then refresh inventory.</span>
+  </div>
   {% endif %}
 </section>
 
 <section class="card">
-  <h2>Active combo members ({{ combo_name }})</h2>
+  <div class="card-head">
+    <div>
+      <div class="section-kicker">Virtual model</div>
+      <h2 class="mono">{{ routing.virtual_model }}</h2>
+      <p>{{ routing.fallback_policy }}</p>
+    </div>
+    <span class="badge {{ 'badge-success' if routing.active_members else 'badge-warning' }}">
+      {{ routing.active_members }} eligible routing {{ 'member' if routing.active_members == 1 else 'members' }}
+    </span>
+  </div>
+  <div class="badge-row mt-4">
+    {% for restriction in routing.restrictions %}
+    <span class="badge badge-muted">{{ restriction }}</span>
+    {% endfor %}
+  </div>
   {% if members %}
   <div class="table-wrap">
     <table class="table">
       <thead>
         <tr>
-          <th>Model</th><th>Provider</th><th>Languages</th><th>Benchmarks (en/te/hi)</th>
-          <th>Weight</th><th>Requests 7d</th><th>Success 7d</th>
-          <th>Avg latency</th><th>p95 latency</th>
-          {% if can_manage %}<th>Eligibility</th>{% endif %}
+          <th>Model</th><th>Provider</th><th>Languages</th><th>Benchmarks</th>
+          <th>Weight</th><th>Requests 7d</th><th>Success 7d</th><th>Latency avg / p95</th>
+          {% if can_manage %}<th class="actions-col">Owner control</th>{% endif %}
         </tr>
       </thead>
       <tbody>
         {% for m in members %}
         <tr>
-          <td>{{ m.upstream_model_id }}</td>
+          <td class="cell-strong break-all">{{ m.upstream_model_id }}</td>
           <td>{{ m.provider }}</td>
           <td>{{ m.languages | join(', ') }}</td>
           <td>
-            {{ 'pass' if m.benchmark_by_language.get('en') else '—' }} /
-            {{ 'pass' if m.benchmark_by_language.get('te') else '—' }} /
-            {{ 'pass' if m.benchmark_by_language.get('hi') else '—' }}
+            {% for lang in ['en', 'te', 'hi'] %}
+            <span class="badge {{ 'badge-success' if m.benchmark_by_language.get(lang) else 'badge-muted' }}">{{ lang }}</span>
+            {% endfor %}
           </td>
-          <td>{{ m.weight }}</td>
-          <td>{{ m.requests_7d }}</td>
-          <td>{{ ('%.0f%% / %.0f%% failed' % (m.success_rate_7d * 100,100-m.success_rate_7d*100)) if m.success_rate_7d is not none else '—' }}</td>
-          <td>{{ m.avg_latency_ms if m.avg_latency_ms is not none else '—' }}</td>
-          <td>{{ m.p95_latency_ms if m.p95_latency_ms is not none else '—' }}</td>
+          <td class="number">{{ m.weight }}</td>
+          <td class="number">{{ m.requests_7d }}</td>
+          <td class="number">{{ ('%.0f%%' % (m.success_rate_7d * 100)) if m.success_rate_7d is not none else '—' }}</td>
+          <td class="number">{{ m.avg_latency_ms if m.avg_latency_ms is not none else '—' }} / {{ m.p95_latency_ms if m.p95_latency_ms is not none else '—' }} ms</td>
           {% if can_manage %}
-          <td>
+          <td class="actions-col">
             <form method="post" action="{{ base_path }}/ai-gateway/models/toggle">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="qualified_id" value="{{ m.qualified_id }}">
               <input type="hidden" name="enabled" value="false">
-              <button class="btn btn-ghost" type="submit">Disable</button>
+              <button class="btn btn-ghost btn-small" type="submit">Disable</button>
             </form>
           </td>
           {% endif %}
@@ -144,45 +274,253 @@
     </table>
   </div>
   {% else %}
-  <p class="muted">No eligible models in the combo yet. Models join only after approval, free-tier verification and a passing benchmark.</p>
+  <div class="empty-state">
+    <strong>No eligible models in {{ routing.virtual_model }}.</strong>
+    {% if routing.reasons %}
+    <span>Required next actions:</span>
+    <ul>
+      {% for reason in routing.reasons %}<li>{{ reason }}</li>{% endfor %}
+    </ul>
+    {% else %}
+    <span>Models join only after approval, free-tier verification and passing synthetic checks for English, Telugu and Hindi.</span>
+    {% endif %}
+  </div>
   {% endif %}
 </section>
+
 <section class="card">
-  <h2>Inventory and quality review</h2>
-  <p>Latest synthetic checks per language. Script and relevance checks do not establish agricultural correctness. Usage is per attempt; missing values are unknown. Runtime statistics above cover up to 500 recent attempts per member.</p>
-  <div class="table-wrap"><table class="table">
-    <thead><tr><th>Requested identity</th><th>Availability</th><th>Last runtime attempt</th><th>Benchmark evidence</th><th>Owner control</th></tr></thead>
-    <tbody>
-    {% for m in models %}
-    <tr>
-      <td>{{ m.qualified_id }}</td>
-      <td>{{ availability[m.id] | replace('_', ' ') }} · {{ 'present' if m.active else 'absent' }} · {{ 'enabled' if m.enabled else 'disabled' }}
-        · {{ 'free verified' if m.free_tier_verified else 'cost unverified' }}
-        · {{ (m.model_metadata or {}).get('exclude_reason') or '' }}
-        {% set suggestion = replacements[m.id] %}
-        {% if suggestion %}<br>Suggested: {{ suggestion[0] }} ({{ suggestion[1] }}){% endif %}
-      </td>
-      <td>{{ (m.model_metadata or {}).get('circuit','—') }}
+  <div class="card-head">
+    <div>
+      <h2>Model inventory</h2>
+      <p>Search and filter discovered models, inspect evidence, and control model availability.</p>
+    </div>
+    <span class="muted small number">{{ models | length }} {{ 'model' if models | length == 1 else 'models' }}</span>
+  </div>
+  {% if models %}
+  <div class="filter-card" id="inventoryFilters" data-filter-table="inventoryTable">
+    <div class="filter-form">
+      <label class="field">
+        <span class="field-label">Search</span>
+        <input class="input" type="search" data-filter="search" placeholder="Model identity" aria-label="Search models">
+      </label>
+      <label class="field">
+        <span class="field-label">Provider</span>
+        <select class="input" data-filter="provider" aria-label="Filter by provider">
+          <option value="">All providers</option>
+          {% for name in providers | map(attribute='name') | unique %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Availability</span>
+        <select class="input" data-filter="availability" aria-label="Filter by availability">
+          <option value="">Any</option>
+          <option value="available">Available</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Eligibility</span>
+        <select class="input" data-filter="eligibility" aria-label="Filter by eligibility">
+          <option value="">Any</option>
+          <option value="eligible">Eligible</option>
+          <option value="excluded">Excluded</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">Benchmark</span>
+        <select class="input" data-filter="benchmark" aria-label="Filter by benchmark status">
+          <option value="">Any</option>
+          <option value="passed">Has passing evidence</option>
+          <option value="none">No passing evidence</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table" id="inventoryTable" data-page-size="10">
+      <thead>
+        <tr>
+          <th>Model identity</th><th>Provider</th><th>Availability</th>
+          <th>Eligibility</th><th>Benchmark</th><th>Last runtime attempt</th>
+          {% if can_manage %}<th class="actions-col">Owner control</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in models %}
+        {% set ev = evidence.get(m.id, {}) %}
+        {% set avail = availability[m.id] %}
+        {% set has_pass = ev.values() | selectattr('success') | list | length > 0 %}
+        {% set eligible = members | selectattr('qualified_id', 'equalto', m.qualified_id) | list | length > 0 %}
         {% set upstream = (m.model_metadata or {}).get('last_upstream_error') %}
-        {% if upstream %}<br>HTTP {{ upstream.http_status }} · {{ upstream.provider_status or upstream.provider_code or '—' }} · {{ upstream.provider_message or '—' }}
-        <br>{{ upstream.timestamp }}{% if upstream.request_id %} · Request {{ upstream.request_id }}{% endif %}{% endif %}
-        {% set usage=(m.model_metadata or {}).get('last_usage') %}
-        {% if usage %}<br>Returned: {{ usage.returned_model }}<br>Prompt / completion / reasoning: {{ usage.prompt_tokens }} / {{ usage.completion_tokens }} / {{ usage.reasoning_tokens }}<br>Reported cost: {{ usage.reported_cost }}{% endif %}
-      </td>
-      <td>{% for lang,b in evidence.get(m.id,{}).items() %}
-        <p>{{ lang }} · {{ b.ran_at|dt }} · {{ 'pass' if b.success else b.error_category }} · {{ b.latency_ms|round(1) if b.latency_ms else '—' }} ms<br>
-        Returned: {{ (b.evidence or {}).get('returned_model') }} · tokens (input/output/reasoning): {{ (b.evidence or {}).get('prompt_tokens') }}/{{ (b.evidence or {}).get('completion_tokens') }}/{{ (b.evidence or {}).get('reasoning_tokens') }} · cost: {{ (b.evidence or {}).get('reported_cost') }}</p>
-      {% endfor %}</td>
-      <td>{% if can_manage %}
-      <form method="post" action="{{ base_path }}/ai-gateway/models/toggle">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="qualified_id" value="{{ m.qualified_id }}">
-        <input type="hidden" name="enabled" value="{{ 'false' if m.enabled else 'true' }}">
-        <button class="btn btn-ghost">{{ 'Disable' if m.enabled else 'Enable' }}</button>
-      </form>{% endif %}</td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
+        {% set usage = (m.model_metadata or {}).get('last_usage') %}
+        {% set exclude_reason = (m.model_metadata or {}).get('exclude_reason') %}
+        <tr data-provider="{{ m.provider_name }}"
+            data-availability="{{ 'available' if m.active and avail == 'available' else 'unavailable' }}"
+            data-eligibility="{{ 'eligible' if eligible else 'excluded' }}"
+            data-benchmark="{{ 'passed' if has_pass else 'none' }}"
+            data-search="{{ m.qualified_id | lower }} {{ (m.display_name or '') | lower }}">
+          <td class="cell-strong break-all">{{ m.qualified_id }}</td>
+          <td>{{ m.provider_name }}</td>
+          <td>
+            <span class="badge {{ 'badge-success' if m.active and avail == 'available' else 'badge-warning' }}">
+              {{ avail | replace('_', ' ') }}
+            </span>
+            <div class="metadata">{{ 'active' if m.active else 'inactive' }} · {{ 'enabled' if m.enabled else 'disabled' }} · {{ 'free verified' if m.free_tier_verified else 'cost unverified' }}</div>
+            {% if exclude_reason %}<div class="metadata">Excluded: {{ exclude_reason }}</div>{% endif %}
+            {% set suggestion = replacements[m.id] %}
+            {% if suggestion %}<div class="metadata">Suggested: {{ suggestion[0] }} ({{ suggestion[1] }})</div>{% endif %}
+          </td>
+          <td>
+            <span class="badge {{ 'badge-success' if eligible else 'badge-muted' }}">{{ 'Eligible' if eligible else 'Excluded' }}</span>
+          </td>
+          <td>
+            {% for lang in ['en', 'te', 'hi'] %}
+            {% set b = ev.get(lang) %}
+            <span class="badge {{ 'badge-success' if b and b.success else 'badge-muted' }}">
+              {{ lang }} {{ 'pass' if b and b.success else (b.error_category if b else '—') }}
+            </span>
+            {% endfor %}
+          </td>
+          <td>
+            {% if upstream %}
+            <span class="mono small">{{ upstream.http_status or '—' }} · {{ upstream.provider_status or upstream.provider_code or 'redacted' }}</span>
+            {% elif usage %}
+            <span class="small">Returned {{ usage.returned_model or '—' }} · cost {{ usage.reported_cost if usage.reported_cost is not none else 'unknown' }}</span>
+            {% else %}
+            <span class="muted small">No attempt recorded</span>
+            {% endif %}
+          </td>
+          {% if can_manage %}
+          <td class="actions-col">
+            <form method="post" action="{{ base_path }}/ai-gateway/models/toggle">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="qualified_id" value="{{ m.qualified_id }}">
+              <input type="hidden" name="enabled" value="{{ 'false' if m.enabled else 'true' }}">
+              <button class="btn btn-ghost btn-small" type="submit">{{ 'Disable' if m.enabled else 'Enable' }}</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="pagination" data-pagination="inventoryTable">
+    <span class="muted small" data-page-info></span>
+    <div class="pagination-links" data-page-links></div>
+  </div>
+
+  <details class="card-narrow mt-6">
+    <summary><strong>Benchmark evidence &amp; model details</strong></summary>
+    <div class="table-wrap mt-4">
+      <table class="table">
+        <thead><tr><th>Model</th><th>Language</th><th>Executed</th><th>Result</th><th>Latency</th><th>Evidence</th></tr></thead>
+        <tbody>
+          {% for m in models %}
+          {% for lang, b in evidence.get(m.id, {}).items() %}
+          <tr>
+            <td class="break-all">{{ m.qualified_id }}</td>
+            <td>{{ lang }}</td>
+            <td class="nowrap">{{ b.ran_at | dt }}</td>
+            <td><span class="badge {{ 'badge-success' if b.success else 'badge-danger' }}">{{ 'Pass' if b.success else (b.error_category or 'Fail') }}</span></td>
+            <td class="number">{{ (b.latency_ms | round(1)) if b.latency_ms else '—' }} ms</td>
+            <td class="metadata">
+              Returned: {{ (b.evidence or {}).get('returned_model') or '—' }} ·
+              tokens: {{ (b.evidence or {}).get('prompt_tokens') }}/{{ (b.evidence or {}).get('completion_tokens') }}/{{ (b.evidence or {}).get('reasoning_tokens') }} ·
+              cost: {{ (b.evidence or {}).get('reported_cost') if (b.evidence or {}).get('reported_cost') is not none else 'unknown' }}
+            </td>
+          </tr>
+          {% endfor %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% else %}
+  <div class="empty-state">
+    <strong>Model inventory is empty.</strong>
+    <span>Approve a provider and confirm free-tier verification, then refresh inventory to discover models.</span>
+  </div>
+  {% endif %}
 </section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Benchmark &amp; quality review</h2>
+      <p>Bounded synthetic paddy-nursery checks in English, Telugu and Hindi verify protocol, language script, relevance and basic safety. They are <strong>not agricultural correctness validation</strong>.</p>
+    </div>
+    <span class="badge badge-info">Synthetic only</span>
+  </div>
+  <div class="count-grid">
+    <div class="count-card"><div class="count-label">Calls today</div><div class="count-value number">{{ benchmark_limits.calls_today }}</div></div>
+    <div class="count-card"><div class="count-label">Daily cap</div><div class="count-value number">{{ benchmark_limits.max_daily_calls }}</div></div>
+    <div class="count-card"><div class="count-label">Models per run</div><div class="count-value number">{{ benchmark_limits.max_models_per_run }}</div></div>
+    <div class="count-card"><div class="count-label">Passing evidence</div><div class="count-value number">{{ models | length }}</div></div>
+  </div>
+  {% if activity | selectattr('kind', 'equalto', 'benchmark') | list %}
+  <div class="table-wrap mt-6">
+    <table class="table">
+      <thead><tr><th>Executed</th><th>Model</th><th>Outcome</th></tr></thead>
+      <tbody>
+        {% for item in activity | selectattr('kind', 'equalto', 'benchmark') | list %}
+        <tr><td class="nowrap">{{ item.at | dt }}</td><td class="break-all">{{ item.label }}</td><td>{{ item.detail }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-state-compact mt-6">No synthetic checks have been executed yet.</div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <div>
+      <h2>Recent activity</h2>
+      <p>Sanitized operational events from the registry and audit log. No history is synthesized.</p>
+    </div>
+  </div>
+  {% if activity %}
+  <ul class="notice-list plain-list">
+    {% for item in activity %}
+    <li class="activity-row">
+      <div>
+        <strong>{{ item.label }}</strong>
+        <div class="metadata">{{ item.detail }}</div>
+      </div>
+      <span class="muted small nowrap">{{ item.at | dt }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="empty-state">
+    <strong>No operational events recorded.</strong>
+    <span>Discovery attempts, provider failures, circuit changes, benchmarks and approval changes will appear here once they occur.</span>
+  </div>
+  {% endif %}
+</section>
+
+<dialog id="providerDialog" class="premium-dialog" aria-labelledby="providerDialogTitle">
+  <div class="dialog-head">
+    <h2 id="providerDialogTitle">Manage provider</h2>
+    <button class="icon-button" type="button" data-dialog-close aria-label="Close">×</button>
+  </div>
+  <div class="dialog-body">
+    <dl class="definition-grid">
+      <div><dt>Provider</dt><dd data-field="name">—</dd></div>
+      <div><dt>Endpoint host</dt><dd class="mono" data-field="host">—</dd></div>
+      <div><dt>Credentials</dt><dd data-field="credentials">—</dd></div>
+      <div><dt>Approval</dt><dd data-field="approval">—</dd></div>
+      <div><dt>Health &amp; discovery</dt><dd data-field="health">—</dd></div>
+      <div><dt>Quota &amp; usage</dt><dd data-field="quota">—</dd></div>
+    </dl>
+    <div class="provider-explain"><strong>Diagnostics:</strong> <span data-field="explanation">—</span></div>
+    <p class="muted small">Connectivity checks use a bounded read-only <code>/models</code> request with the configured credential only. They never send farmer data, create completions, change approvals or update inventory.</p>
+  </div>
+  <div class="dialog-foot">
+    <button class="btn btn-ghost" type="button" data-dialog-close>Close</button>
+    <button class="btn btn-primary" type="button" data-submit-form>Open approval controls</button>
+  </div>
+</dialog>
 {% endblock %}

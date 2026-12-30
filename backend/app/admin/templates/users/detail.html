@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ user.full_name }}{% endblock %}
-{% block page_title %}User details{% endblock %}
+{% block page_title %}
+{% block breadcrumb %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+  <li><a href="{{ base_path }}">Administration</a> / <a href="{{ base_path }}/users">Users</a></li>
+  <li aria-current="page">User details</li>
+</ol>
+{% endblock %}
+User details{% endblock %}
 
 {% block content %}
 <div class="page-head">
