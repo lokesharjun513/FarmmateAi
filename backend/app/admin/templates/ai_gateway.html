@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% block title %}AI Gateway{% endblock %}
-{% block page_title %}AI Gateway{% endblock %}
 
 {% block breadcrumb %}
 <ol class="breadcrumb" aria-label="Breadcrumb">
@@ -12,12 +11,12 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <div class="section-kicker">Intelligence operations</div>
     <h1>AI Gateway</h1>
-    <p class="muted">Virtual model <strong class="mono">{{ combo_name }}</strong> resolves to discovered, approved, free-tier-verified models. Credentials are configured only through environment variables and are never shown here.</p>
+    <p class="muted">Routing for <strong class="mono">{{ combo_name }}</strong> across approved, free-tier-verified providers.</p>
+    <p class="muted small">Updated {{ last_updated_at | dt }}{% if last_discovery_at %} · Last discovery {{ last_discovery_at | dt }}{% else %} · No successful discovery yet{% endif %}</p>
   </div>
   {% if can_manage %}
-  <div>
+  <div class="page-actions">
     <form method="post" action="{{ base_path }}/ai-gateway/discovery" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <button class="btn btn-primary" type="submit">Refresh inventory</button>
@@ -29,7 +28,6 @@
   </div>
   {% endif %}
 </div>
-<p class="muted small">Last updated {{ last_updated_at | dt }}{% if last_discovery_at %} · Last successful discovery {{ last_discovery_at | dt }}{% else %} · No successful discovery yet{% endif %}</p>
 
 {% if config_warnings %}
 <div class="notice notice-warning" role="status">
@@ -40,11 +38,10 @@
 </div>
 {% endif %}
 
-<section class="card">
+<section class="section-block">
   <div class="card-head">
     <div>
       <h2>Runtime overview</h2>
-      <p>Counts below reflect the current process and persisted registry. Unknown quota values are never treated as capacity.</p>
     </div>
     <span class="badge {{ 'badge-success' if routing.active_members > 0 else 'badge-warning' }}">
       {{ 'Routing available' if routing.active_members > 0 else 'Routing restricted' }}
@@ -53,48 +50,52 @@
   {% set enabled_providers = providers | selectattr('enabled') | list %}
   {% set healthy_providers = providers | selectattr('health_status', 'equalto', 'HEALTHY') | list %}
   {% set discovered_models = models | length %}
-  <div class="stat-grid">
-    <div class="stat-card">
-      <div class="stat-label">Enabled providers</div>
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16v10H4z"/><path d="M8 11h4M8 14h8"/></svg></span><span class="stat-label">Enabled providers</span></div>
       <div class="stat-value number">{{ enabled_providers | length }}</div>
       <div class="stat-hint">of {{ providers | length }} registered</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Healthy providers</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></span><span class="stat-label">Healthy providers</span></div>
       <div class="stat-value number">{{ healthy_providers | length }}</div>
       <div class="stat-hint">{{ providers | selectattr('health_status', 'equalto', 'UNKNOWN') | list | length }} unknown</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Discovered models</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span><span class="stat-label">Discovered models</span></div>
       <div class="stat-value number">{{ discovered_models }}</div>
       <div class="stat-hint">{{ models | selectattr('active') | list | length }} active in inventory</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Eligible models</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></svg></span><span class="stat-label">Eligible models</span></div>
       <div class="stat-value number">{{ routing.active_members }}</div>
       <div class="stat-hint">active combo members</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Active requests</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h4l3-7 3 14 3-7h3"/></svg></span><span class="stat-label">Active requests</span></div>
       <div class="stat-value number">{{ runtime.get('active_requests', 0) }}</div>
       <div class="stat-hint">in process</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Queued requests</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M17 16l3 2-3 2"/></svg></span><span class="stat-label">Queued requests</span></div>
       <div class="stat-value number">{{ runtime.get('queue_depth', 0) }}</div>
       <div class="stat-hint">admission queue</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">Benchmark calls</div>
+    <div class="metric-card">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg></span><span class="stat-label">Benchmark calls</span></div>
       <div class="stat-value number">{{ runtime.get('benchmark_calls_today', 0) }}</div>
       <div class="stat-hint">today · cap {{ benchmark_limits.max_daily_calls }}</div>
     </div>
-    <div class="stat-card {{ 'stat-card-warning' if routing.active_members == 0 else '' }}">
-      <div class="stat-label">Runtime availability</div>
+    <div class="metric-card {{ 'is-restricted' if routing.active_members == 0 else '' }}">
+      <div class="metric-card-head"><span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-3z"/><path d="M12 8v5M12 16h.01"/></svg></span><span class="stat-label">Runtime availability</span></div>
       <div class="stat-value stat-value-sm">{{ 'Available' if routing.active_members > 0 else 'Restricted' }}</div>
       <div class="stat-hint">{{ 'Eligible model routing enabled' if routing.active_members > 0 else 'No eligible routing members' }}</div>
     </div>
   </div>
+  <details class="context-help">
+    <summary>How these runtime counts are calculated</summary>
+    <p>Provider, inventory and benchmark counts come from the persisted registry and current process. Quota values are unknown until configured; missing quotas are never treated as available capacity.</p>
+  </details>
 </section>
 
 <section class="card">
@@ -222,17 +223,33 @@
     <div>
       <div class="section-kicker">Virtual model</div>
       <h2 class="mono">{{ routing.virtual_model }}</h2>
-      <p>{{ routing.fallback_policy }}</p>
     </div>
     <span class="badge {{ 'badge-success' if routing.active_members else 'badge-warning' }}">
       {{ routing.active_members }} eligible routing {{ 'member' if routing.active_members == 1 else 'members' }}
     </span>
   </div>
-  <div class="badge-row mt-4">
-    {% for restriction in routing.restrictions %}
-    <span class="badge badge-muted badge-text">{{ restriction }}</span>
-    {% endfor %}
+  <div class="two-column">
+    <div>
+      <span class="field-label">Routing restrictions</span>
+      <ul class="next-action-list">
+        {% for restriction in routing.restrictions %}<li>{{ restriction }}</li>{% endfor %}
+      </ul>
+    </div>
+    <div>
+      <span class="field-label">Required next actions</span>
+      {% if routing.reasons %}
+      <ul class="next-action-list">
+        {% for reason in routing.reasons %}<li>{{ reason }}</li>{% endfor %}
+      </ul>
+      {% else %}
+      <p class="provider-explain mt-4">All routing gates are satisfied for active members.</p>
+      {% endif %}
+    </div>
   </div>
+  <details class="context-help">
+    <summary>Fallback and request policy</summary>
+    <p>{{ routing.fallback_policy }}</p>
+  </details>
   {% if members %}
   <div class="table-wrap">
     <table class="table">
@@ -354,13 +371,13 @@
         {% set upstream = (m.model_metadata or {}).get('last_upstream_error') %}
         {% set usage = (m.model_metadata or {}).get('last_usage') %}
         {% set exclude_reason = (m.model_metadata or {}).get('exclude_reason') %}
-        <tr data-provider="{{ m.provider_name }}"
+        <tr data-provider="{{ m.provider.name }}"
             data-availability="{{ 'available' if m.active and avail == 'available' else 'unavailable' }}"
             data-eligibility="{{ 'eligible' if eligible else 'excluded' }}"
             data-benchmark="{{ 'passed' if has_pass else 'none' }}"
             data-search="{{ m.qualified_id | lower }} {{ (m.display_name or '') | lower }}">
           <td class="cell-strong break-all">{{ m.qualified_id }}</td>
-          <td>{{ m.provider_name }}</td>
+          <td>{{ m.provider.name }}</td>
           <td>
             <span class="badge {{ 'badge-success' if m.active and avail == 'available' else 'badge-warning' }}">
               {{ avail | replace('_', ' ') }}
@@ -456,7 +473,11 @@
     <div class="count-card"><div class="count-label">Calls today</div><div class="count-value number">{{ benchmark_limits.calls_today }}</div></div>
     <div class="count-card"><div class="count-label">Daily cap</div><div class="count-value number">{{ benchmark_limits.max_daily_calls }}</div></div>
     <div class="count-card"><div class="count-label">Models per run</div><div class="count-value number">{{ benchmark_limits.max_models_per_run }}</div></div>
-    <div class="count-card"><div class="count-label">Passing evidence</div><div class="count-value number">{{ models | length }}</div></div>
+    {% set passing = namespace(count=0) %}
+    {% for model_evidence in evidence.values() %}
+      {% set passing.count = passing.count + (model_evidence.values() | selectattr('success') | list | length) %}
+    {% endfor %}
+    <div class="count-card"><div class="count-label">Passing evidence</div><div class="count-value number">{{ passing.count }}</div></div>
   </div>
   {% if activity | selectattr('kind', 'equalto', 'benchmark') | list %}
   <div class="table-wrap mt-6">
@@ -503,20 +524,40 @@
 
 <dialog id="providerDialog" class="premium-dialog" aria-labelledby="providerDialogTitle">
   <div class="dialog-head">
-    <h2 id="providerDialogTitle">Manage provider</h2>
-    <button class="icon-button" type="button" data-dialog-close aria-label="Close">×</button>
+    <div class="dialog-identity">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+          <path d="M12 21c0-7 4-12 9-13-1 8-4 12-9 13Z" fill="currentColor" opacity=".9"/>
+          <path d="M12 21C12 14 8 9 3 8c1 8 4 12 9 13Z" fill="currentColor" opacity=".55"/>
+        </svg>
+      </span>
+      <div>
+        <h2 id="providerDialogTitle">Manage <span data-field="name">provider</span></h2>
+        <div class="provider-host" data-field="host">—</div>
+      </div>
+    </div>
+    <button class="icon-button" type="button" data-dialog-close aria-label="Close dialog">×</button>
   </div>
   <div class="dialog-body">
-    <dl class="definition-grid">
-      <div><dt>Provider</dt><dd data-field="name">—</dd></div>
-      <div><dt>Endpoint host</dt><dd class="mono" data-field="host">—</dd></div>
-      <div><dt>Credentials</dt><dd data-field="credentials">—</dd></div>
-      <div><dt>Approval</dt><dd data-field="approval">—</dd></div>
-      <div><dt>Health &amp; discovery</dt><dd data-field="health">—</dd></div>
-      <div><dt>Quota &amp; usage</dt><dd data-field="quota">—</dd></div>
-    </dl>
-    <div class="provider-explain"><strong>Diagnostics:</strong> <span data-field="explanation">—</span></div>
-    <p class="muted small">Connectivity checks use a bounded read-only <code>/models</code> request with the configured credential only. They never send farmer data, create completions, change approvals or update inventory.</p>
+    <section class="dialog-section">
+      <h3 class="dialog-section-title">Credentials &amp; approvals</h3>
+      <div class="dialog-grid">
+        <div><div class="stat-label">Credentials</div><div data-field="credentials">—</div></div>
+        <div><div class="stat-label">Approval</div><div data-field="approval">—</div></div>
+      </div>
+    </section>
+    <section class="dialog-section">
+      <h3 class="dialog-section-title">Connectivity &amp; quota</h3>
+      <div class="dialog-grid">
+        <div><div class="stat-label">Health &amp; discovery</div><div data-field="health">—</div></div>
+        <div><div class="stat-label">Quota &amp; usage</div><div data-field="quota">—</div></div>
+      </div>
+    </section>
+    <section class="dialog-section">
+      <h3 class="dialog-section-title">Diagnostics</h3>
+      <div class="provider-explain" data-field="explanation">—</div>
+      <p class="muted small">Connectivity checks use a bounded read-only <code>/models</code> request with the configured credential only. They never send farmer data, create completions, change approvals or update inventory.</p>
+    </section>
   </div>
   <div class="dialog-foot">
     <button class="btn btn-ghost" type="button" data-dialog-close>Close</button>

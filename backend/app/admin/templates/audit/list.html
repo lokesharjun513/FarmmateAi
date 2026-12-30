@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Audit logs{% endblock %}
-{% block page_title %}
 {% block breadcrumb %}
 <ol class="breadcrumb" aria-label="Breadcrumb">
   <li><a href="{{ base_path }}">Administration</a></li>
   <li aria-current="page">Audit Logs</li>
 </ol>
 {% endblock %}
-Audit logs{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -22,7 +20,7 @@ Audit logs{% endblock %}
     <label class="field field-grow">
       <span class="field-label">Search</span>
       <input class="input" type="search" name="q" value="{{ params.q }}"
-             placeholder="Action, administrator, target ID or reason" maxlength="100">
+             placeholder="Search action, admin or target" maxlength="100">
     </label>
 
     <label class="field">
@@ -57,15 +55,6 @@ Audit logs{% endblock %}
              value="{{ params.created_to.isoformat() if params.created_to else '' }}">
     </label>
 
-    <label class="field">
-      <span class="field-label">Page size</span>
-      <select class="input" name="page_size">
-        {% for size in page_sizes %}
-        <option value="{{ size }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
-        {% endfor %}
-      </select>
-    </label>
-
     <div class="filter-actions">
       <button class="btn btn-primary" type="submit">Apply</button>
       <a class="btn btn-ghost" href="{{ base_path }}/audit">Clear</a>
@@ -80,7 +69,7 @@ Audit logs{% endblock %}
       <thead>
         <tr>
           <th>When</th><th>Administrator</th><th>Action</th><th>Target</th>
-          <th>Outcome</th><th class="col-optional">Reason</th><th class="col-optional">Request</th><th class="col-optional">Metadata</th>
+          <th>Outcome</th><th class="col-optional">Reason</th><th class="col-optional-2">Request</th><th class="col-optional">Metadata</th>
         </tr>
       </thead>
       <tbody>
@@ -90,7 +79,16 @@ Audit logs{% endblock %}
           <td class="small">{{ entry.admin_email or 'System' }}</td>
           <td>
             <span class="cell-strong">{{ action_label(entry.action) }}</span>
-            <span class="muted small mono block">{{ entry.action }}</span>
+            <span class="metadata mono block">{{ entry.action }}</span>
+            <details class="audit-evidence">
+              <summary>View evidence</summary>
+              <dl>
+                <dt>Reason</dt><dd>{{ entry.reason or '—' }}</dd>
+                <dt>Request ID</dt><dd class="mono">{{ entry.request_id or '—' }}</dd>
+                <dt>Target</dt><dd class="mono">{{ entry.target_entity_type or '—' }} / {{ entry.target_entity_id or '—' }}</dd>
+                <dt>Changed fields</dt><dd><pre>{{ entry.changed_fields | tojson(indent=2) if entry.changed_fields else '—' }}</pre></dd>
+              </dl>
+            </details>
           </td>
           <td class="small">
             {% if entry.target_entity_type %}
@@ -110,7 +108,7 @@ Audit logs{% endblock %}
             </span>
           </td>
           <td class="small muted col-optional">{{ entry.reason or '—' }}</td>
-          <td class="small mono muted col-optional">{{ (entry.request_id or '—')[:8] }}</td>
+          <td class="small mono muted col-optional-2">{{ (entry.request_id or '—')[:8] }}</td>
           <td class="small col-optional">
             {% if entry.changed_fields %}
             <details>
@@ -126,7 +124,14 @@ Audit logs{% endblock %}
   </div>
 
   <nav class="pagination" aria-label="Audit log pages">
-    <span class="muted small">Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page</span>
+    <div class="page-size-control">
+      <span class="muted small">Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page</span>
+      <select class="input" data-page-size-nav aria-label="Rows per page">
+        {% for size in page_sizes %}
+        <option value="?{{ params.as_query(page=1, page_size=size) | urlencode }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </div>
     <div class="pagination-links">
       {% set window_start = [1, params.page - 2] | max %}
       {% set window_end = [pages, params.page + 2] | min %}

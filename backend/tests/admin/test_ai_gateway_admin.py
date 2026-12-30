@@ -97,10 +97,13 @@ def test_model_toggle_and_audit(client, db, super_admin, login, csrf_from_page):
     seed_model(
         _SessionFrom(db),
         cfg,
-        ["m1"],
+        ["m1", "m2"],
         benchmarks={"m1": {"en": True}},
     )
     login("super@example.com")
+    page = client.get("/admin/ai-gateway")
+    assert 'data-provider="freeai"' in page.text
+    assert 'Passing evidence</div><div class="count-value number">1</div>' in page.text
     csrf = csrf_from_page("/admin/ai-gateway")
     response = client.post(
         "/admin/ai-gateway/models/toggle",

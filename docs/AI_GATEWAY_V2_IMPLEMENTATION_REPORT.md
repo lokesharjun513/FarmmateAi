@@ -2,7 +2,7 @@
 
 **Branch:** `feature/ai-gateway-premium` (created from `main` at `2cfe7a8`)
 **Date:** 2026-12-30
-**Status:** Implemented and locally verified; not merged, pushed or deployed.
+**Status:** Local refinement complete; owner visual acceptance pending. Not merged, pushed or deployed.
 
 ## 1. Confirmed root causes (Phase 1 audit)
 
@@ -69,15 +69,24 @@ Applied across all admin templates (login, MFA, dashboard, users, audit, securit
 
 AI Gateway screen sections: header (breadcrumb, description, Refresh inventory, Run benchmark, last updated), runtime overview (8 actual metrics), compact provider cards + Manage modal, active model routing with exclusion reasons and next actions, filterable/searchable/paginated model inventory with details and owner controls, benchmark & quality review with synthetic-only distinction, and actual sanitized recent activity.
 
-## 6. Actual screenshots (Phase 7)
+## 6. Visual refinement (P0–P5) and actual screenshots (Phase 7)
 
-Captured from real Chromium rendering against an isolated temporary SQLite preview (no production data or provider calls):
+**P0 defects corrected:** theme restoration now runs on every template including login (previously guarded by the presence of theme buttons); nested `{% block breadcrumb %}` definitions were un-nested and duplicate topbar page titles/breadcrumbs removed; Users table action column is sticky and all essential columns fit without clipping at desktop widths; search placeholders are complete and filter widths balanced; modal focus trapping, Escape handling and focus restoration verified.
+
+**P1–P5 refinement:** 29px desktop / 23px mobile headings, 17.5px section headings, 14px body/nav, 13.5px tables, 12px metadata; consistent outline SVG icons; 16px cards / 10px buttons; reduced nested card borders; compact AI Gateway runtime metrics (~111px) with outline icons and contextual help; provider management raised into the initial viewport; routing restrictions and required next actions shown explicitly; compact search/filter toolbars with page size in pagination footers; prominent audit action descriptions with technical IDs secondary; provider modal identity header with separated Credentials & Approvals, Connectivity & Quota, and Diagnostics sections; split-screen login preserved with password visibility toggle; compact mobile top navigation with appearance/account menu. All synthetic development records are labeled `[SYNTHETIC DEV]`.
+
+Follow-up interaction fixes: confirmation accepts once instead of reopening indefinitely; repeat submissions are blocked without dropping form values; all four inventory dropdowns now exclude nonmatching rows; mobile theme selection closes the menu with synchronized accessibility state. Inventory provider names use the actual provider relationship, and “Passing evidence” counts successful language evidence rather than all models. Audit rows expose full request IDs, reasons, targets and changed fields through keyboard-accessible details at every width. Mobile controls have 44px minimum targets; coarse-pointer inputs use 16px text.
+
+Captured from real Chromium rendering against an isolated temporary SQLite preview (no production data or provider calls). Superseded screenshots were **replaced in place** (41 PNGs total):
 
 - AI Gateway at **1920, 1440, 1024, 768, 390, 320 px**, each in Light and Dark:
   `docs/screenshots/Admin_Gateway_V2/ai-gateway-<width>px-<theme>.png`
-- Login, Dashboard, Users, Audit Logs, Security at 1440px Light and Dark:
-  `docs/screenshots/Admin_Gateway_V2/<screen>-1440px-<theme>.png`
-- Machine-readable checks: `docs/screenshots/Admin_Gateway_V2/viewport_checks.json` — **22 captures, 0 horizontal overflow, 0 console errors**. Visual review caught and fixed three issues: long routing badges overflowing mobile viewports, off-canvas sidebar opening by default on mobile, and inline stat labels on dashboard cards.
+- Login, Dashboard, Users, Audit Logs, Security at 1440px Light and Dark, plus 390px Light/Dark;
+  User Details, Manage Provider modal, MFA verification and MFA-enabled Security at 1440px Light/Dark:
+  `docs/screenshots/Admin_Gateway_V2/<screen>-<width>px-<theme>.png`
+- Machine-readable checks: `docs/screenshots/Admin_Gateway_V2/viewport_checks.json` — **72/72 checks passed, 41 capture operations (37 distinct files), 0 page-level horizontal overflow, 0 JavaScript runtime/console errors**. System follows live OS appearance changes at all six widths. Verified navigation/reload theme persistence, login preference restoration, actual Users/Audit search and page-size navigation, positive and negative inventory filtering, confirmation/double-submit behavior, modal Tab/Shift+Tab containment, Escape focus restoration and 390px modal bounds.
+- Supplemental `extra_viewport_checks.json` covers MFA verification and MFA-enabled security (four additional distinct files). MFA screenshots inherit appearance selected through the authenticated UI; no theme attributes were manually injected.
+- Known preview limitation: Chromium requests `/favicon.ico`, which returns **404**; this network error is recorded separately. Responsive checks use desktop Chromium viewports, not physical-phone touch/keyboard testing. Wide tables retain their own horizontal scroll. Owner visual acceptance remains outstanding.
 
 ## 7. Test results
 
@@ -85,21 +94,25 @@ Captured from real Chromium rendering against an isolated temporary SQLite previ
 |---|---|
 | Focused gateway tests (`app/modules/ai_gateway/tests`) | 137 passed |
 | Admin portal tests (`tests/admin`) | 156 passed, 12 skipped |
+| Final refinement: combined admin + gateway suite | **293 passed, 12 skipped**; includes regression assertions for provider identity and evidence count |
 | Full backend regression (`pytest -q -m "not external"`, `APP_ENV=test`) | **2,658 passed, 121 skipped, 1 deselected** (baseline 2,645 + 13 new tests, 0 failures) |
 | Alembic migration graph | Single head `f2a3b4c5d6e7`, unchanged |
 | Frozen APK & mobile source | Untouched |
 
+The full suite completed during refinement; the final combined suite and Chromium checks cover the subsequent presentation/interaction corrections. Migration graph and frozen APK checksum were revalidated; documentation link validation found no broken links.
+
 ## 8. Changed files & commits
 
 - Backend gateway: `app/core/config.py`, `app/modules/ai_gateway/{adapter,maintenance,privacy,repository,service}.py`, `app/modules/ai_gateway/tests/test_reliability_fixes.py`
-- Admin portal: `app/admin/{ai_gateway_views,audit,templating}.py`, `app/admin/static/{css/admin.css,js/admin.js}`, `app/admin/templates/**`, `tests/admin/test_ai_gateway_diagnostics.py`
+- Admin portal: `app/admin/{ai_gateway_views,audit,templating}.py`, `app/admin/static/{css/admin.css,js/admin.js}`, `app/admin/templates/**`, `tests/admin/test_ai_gateway_diagnostics.py`, `tests/admin/test_ai_gateway_admin.py`
 - Evidence: `docs/screenshots/Admin_Gateway_V2/**`, this report
 - Commits on `feature/ai-gateway-premium`: `78397d4` (gateway defect fixes + diagnostics),
   `fe991d3` (design system + AI Gateway redesign), `7f4d8f1` (diagnostic context/test),
-  `d40ad93` (responsive polish + verified viewport screenshots), plus final report commit.
+  `d40ad93` (responsive polish + verified viewport screenshots), `6202cc2` (report),
+  followed by the separate visual-refinement/evidence commit.
 
 ## 9. Release-readiness decision
 
-- **Local implementation: GO.** Verified with zero new regressions and complete responsive/theme evidence.
+- **Local functional verification: GO. Visual acceptance: PENDING owner review.** Screenshot coverage and browser limitations are listed above.
 - **External provider enablement: NO-GO pending owner review** of provider terms, quota configuration, free-tier evidence and explicit approvals.
 - **Publish/deploy: NO-GO.** Render Auto-Deploy remains unverified; branch is not merged, pushed or deployed, and production service/database were untouched.

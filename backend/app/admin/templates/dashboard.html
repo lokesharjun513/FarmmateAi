@@ -1,13 +1,11 @@
-{% extends "base.html" %}
+﻿{% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
-{% block page_title %}
 {% block breadcrumb %}
 <ol class="breadcrumb" aria-label="Breadcrumb">
   <li><a href="{{ base_path }}">Administration</a></li>
   <li aria-current="page">Dashboard</li>
 </ol>
 {% endblock %}
-Dashboard{% endblock %}
 
 {% block content %}
 <div class="page-head">
@@ -22,59 +20,59 @@ Dashboard{% endblock %}
 </div>
 
 <section class="stat-grid" aria-label="Account statistics">
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Registered users</span>
     <span class="stat-value">{{ data.total_users }}</span>
     <span class="stat-hint">All farmer identities</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Verified emails</span>
     <span class="stat-value">{{ data.verified }}</span>
     <span class="stat-hint">Email ownership confirmed</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Unverified emails</span>
     <span class="stat-value">{{ data.unverified }}</span>
     <span class="stat-hint">
       {% if data.legacy_unknown %}+ {{ data.legacy_unknown }} legacy unknown{% else %}Awaiting verification{% endif %}
     </span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Enabled accounts</span>
     <span class="stat-value">{{ data.enabled }}</span>
     <span class="stat-hint">Active and not suspended</span>
   </article>
-  <article class="card stat-card stat-card-warning">
+  <article class="stat-card stat-card-warning">
     <span class="stat-label">Administratively disabled</span>
     <span class="stat-value">{{ data.suspended }}</span>
     <span class="stat-hint">Explicit suspensions</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Inactive (lifecycle)</span>
     <span class="stat-value">{{ data.inactive_lifecycle }}</span>
     <span class="stat-hint">Typically awaiting verification</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">New today</span>
     <span class="stat-value">{{ data.new_today }}</span>
     <span class="stat-hint">Local calendar day</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">New in 7 days</span>
     <span class="stat-value">{{ data.new_7d }}</span>
     <span class="stat-hint">Including today</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">New in 30 days</span>
     <span class="stat-value">{{ data.new_30d }}</span>
     <span class="stat-hint">Including today</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Onboarding completed</span>
     <span class="stat-value">{{ data.onboarding_completed }}</span>
     <span class="stat-hint">{{ data.no_farmer_profile }} without a farmer profile</span>
   </article>
-  <article class="card stat-card">
+  <article class="stat-card">
     <span class="stat-label">Onboarding pending</span>
     <span class="stat-value">{{ data.onboarding_pending }}</span>
     <span class="stat-hint">Farmer profile exists, not completed</span>

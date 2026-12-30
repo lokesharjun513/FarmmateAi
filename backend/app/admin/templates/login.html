@@ -23,6 +23,7 @@
           <span>Administration</span>
         </span>
       </div>
+      <span class="auth-eyebrow">Enterprise administration</span>
       <h1>Operations, without the noise.</h1>
       <p>Manage farmer accounts, audit administrative activity and keep the platform healthy from one secure console.</p>
       <ul class="auth-points">
@@ -78,8 +79,12 @@
 
           <label class="field">
             <span class="field-label">Password</span>
-            <input class="input" type="password" name="password"
-                   required maxlength="128" autocomplete="current-password">
+            <span class="password-field">
+              <input class="input" type="password" name="password"
+                     required maxlength="128" autocomplete="current-password">
+              <button class="password-toggle" type="button" data-password-toggle
+                      aria-label="Show password" aria-pressed="false">Show</button>
+            </span>
           </label>
 
           <button class="btn btn-primary btn-block" type="submit">Sign in</button>
@@ -92,5 +97,6 @@
       </div>
     </section>
   </main>
+  <script src="{{ base_path }}/static/js/admin.js" defer></script>
 </body>
 </html>

@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Users{% endblock %}
-{% block page_title %}
 {% block breadcrumb %}
 <ol class="breadcrumb" aria-label="Breadcrumb">
-  <li><a href="{{ base_path }}">Administration</a> / <a href="{{ base_path }}/users">Users</a></li>
+  <li><a href="{{ base_path }}">Administration</a></li>
   <li aria-current="page">Users</li>
 </ol>
 {% endblock %}
-Users{% endblock %}
 
 {% macro sort_header(key, label) %}
   {% set next_direction = 'asc' if params.sort != key or params.direction == 'desc' else 'desc' %}
@@ -43,7 +41,7 @@ Users{% endblock %}
     <label class="field field-grow">
       <span class="field-label">Search</span>
       <input class="input" type="search" name="q" value="{{ params.q }}"
-             placeholder="Name, email, mobile or user ID" maxlength="100">
+             placeholder="Search name, email or mobile" maxlength="100">
     </label>
 
     <label class="field">
@@ -88,15 +86,6 @@ Users{% endblock %}
              value="{{ params.created_to.isoformat() if params.created_to else '' }}">
     </label>
 
-    <label class="field">
-      <span class="field-label">Page size</span>
-      <select class="input" name="page_size">
-        {% for size in page_sizes %}
-        <option value="{{ size }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
-        {% endfor %}
-      </select>
-    </label>
-
     <div class="filter-actions">
       <button class="btn btn-primary" type="submit">Apply</button>
       <a class="btn btn-ghost" href="{{ base_path }}/users">Clear</a>
@@ -116,8 +105,8 @@ Users{% endblock %}
           <th>{{ sort_header('mobile', 'Mobile') }}</th>
           <th>{{ sort_header('is_email_verified', 'Verification') }}</th>
           <th>{{ sort_header('account_status', 'Account') }}</th>
-          <th class="col-optional-2">Onboarding</th>
-          <th>{{ sort_header('created_at', 'Registered') }}</th>
+          <th class="col-optional">Onboarding</th>
+          <th class="col-optional-2">{{ sort_header('created_at', 'Registered') }}</th>
           <th class="col-optional">{{ sort_header('updated_at', 'Updated') }}</th>
           <th class="actions-col">Actions</th>
         </tr>
@@ -126,8 +115,8 @@ Users{% endblock %}
         {% for user in users %}
         <tr>
           <td class="mono small col-optional" title="{{ user.id }}">{{ (user.id | string)[:8] }}</td>
-          <td><a class="link" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a></td>
-          <td class="truncate" title="{{ user.email }}">{{ user.email }}</td>
+          <td><a class="link name-cell" title="{{ user.full_name }}" href="{{ base_path }}/users/{{ user.id }}">{{ user.full_name }}</a></td>
+          <td class="truncate email-cell" title="{{ user.email }}">{{ user.email }}</td>
           <td class="nowrap">{{ user.mobile }}</td>
           <td>
             <span class="badge badge-{{ 'success' if user.is_email_verified is true else ('warning' if user.is_email_verified is false else 'muted') }}">
@@ -139,8 +128,8 @@ Users{% endblock %}
               {{ account_status_label(user) }}
             </span>
           </td>
-          <td class="muted small col-optional-2">{{ onboarding_label(farmers.get(user.id)) }}</td>
-          <td class="nowrap small">{{ user.created_at | dt }}</td>
+          <td class="muted small col-optional">{{ onboarding_label(farmers.get(user.id)) }}</td>
+          <td class="nowrap small col-optional-2">{{ user.created_at | date }}</td>
           <td class="nowrap small col-optional">{{ user.updated_at | dt }}</td>
           <td class="actions-cell">
             <a class="btn btn-small btn-secondary" href="{{ base_path }}/users/{{ user.id }}">View</a>
@@ -155,9 +144,14 @@ Users{% endblock %}
   </div>
 
   <nav class="pagination" aria-label="User list pages">
-    <span class="muted small">
-      Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page
-    </span>
+    <div class="page-size-control">
+      <span class="muted small">Page {{ params.page }} of {{ pages }} · {{ params.page_size }} per page</span>
+      <select class="input" data-page-size-nav aria-label="Rows per page">
+        {% for size in page_sizes %}
+        <option value="?{{ params.as_query(page=1, page_size=size) | urlencode }}" {% if params.page_size == size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+    </div>
     <div class="pagination-links">
       {% set window_start = [1, params.page - 2] | max %}
       {% set window_end = [pages, params.page + 2] | min %}

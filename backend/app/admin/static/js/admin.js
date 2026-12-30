@@ -63,7 +63,7 @@
     });
   }
 
-  /* Appearance: Light / Dark / System */
+  /* Appearance: Light / Dark / System (persists across pages and auth) */
   function applyTheme(mode) {
     var root = document.documentElement;
     if (mode === "light" || mode === "dark") root.setAttribute("data-theme", mode);
@@ -72,19 +72,62 @@
       btn.setAttribute("aria-pressed", String(btn.dataset.theme === mode));
     });
   }
-  var themeButtons = document.querySelectorAll(".theme-option");
-  if (themeButtons.length) {
-    var savedMode = "system";
-    try { savedMode = localStorage.getItem(THEME_KEY) || "system"; } catch (_) {}
-    applyTheme(savedMode);
-    themeButtons.forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var mode = btn.dataset.theme;
-        applyTheme(mode);
-        try { localStorage.setItem(THEME_KEY, mode); } catch (_) {}
-      });
+  var savedMode = "system";
+  try { savedMode = localStorage.getItem(THEME_KEY) || "system"; } catch (_) {}
+  applyTheme(savedMode);
+  document.querySelectorAll(".theme-option").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var mode = btn.dataset.theme;
+      applyTheme(mode);
+      try { localStorage.setItem(THEME_KEY, mode); } catch (_) {}
+      var menu = document.getElementById("accountMenu");
+      if (menu && !menu.hidden) {
+        menu.hidden = true;
+        menuToggle.setAttribute("aria-expanded", "false");
+        menuToggle.focus();
+      }
+    });
+  });
+  window.addEventListener("storage", function (event) {
+    if (event.key === THEME_KEY) applyTheme(event.newValue || "system");
+  });
+
+  /* Compact mobile account/appearance menu */
+  var menuToggle = document.getElementById("accountMenuToggle");
+  var accountMenu = document.getElementById("accountMenu");
+  if (menuToggle && accountMenu) {
+    function closeMenu() {
+      accountMenu.hidden = true;
+      menuToggle.setAttribute("aria-expanded", "false");
+    }
+    menuToggle.addEventListener("click", function () {
+      var open = accountMenu.hidden;
+      accountMenu.hidden = !open;
+      menuToggle.setAttribute("aria-expanded", String(open));
+    });
+    document.addEventListener("click", function (event) {
+      if (!accountMenu.hidden && !accountMenu.contains(event.target) && !menuToggle.contains(event.target)) closeMenu();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && !accountMenu.hidden) {
+        closeMenu();
+        menuToggle.focus();
+      }
     });
   }
+
+  /* Password visibility toggle */
+  document.querySelectorAll("[data-password-toggle]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var input = btn.parentElement.querySelector("input");
+      if (!input) return;
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      btn.setAttribute("aria-pressed", String(show));
+    });
+  });
 
   /* Dismissible, time-bounded notices (fixed server text only) */
   document.querySelectorAll(".notice").forEach(function (notice) {
@@ -123,18 +166,55 @@
     var form = pendingForm;
     pendingForm = null;
     confirmDialog.close();
-    if (form) form.requestSubmit();
+    if (form) {
+      form.dataset.confirmed = "true";
+      form.requestSubmit();
+      delete form.dataset.confirmed;
+    }
   });
 
   document.querySelectorAll("form[data-confirm]").forEach(function (form) {
     form.addEventListener("submit", function (event) {
+      if (form.dataset.submitting === "true") {
+        event.preventDefault();
+        return;
+      }
       if (form.dataset.confirmed === "true") return;
       event.preventDefault();
       var text = confirmDialog.querySelector("[data-confirm-text]");
       text.textContent = form.getAttribute("data-confirm") || "Continue with this action?";
       pendingForm = form;
+      lastDialogTrigger = form.querySelector("button[type='submit'], button:not([type])");
       if (typeof confirmDialog.showModal === "function") confirmDialog.showModal();
-      else if (window.confirm(text.textContent)) form.requestSubmit();
+      else if (window.confirm(text.textContent)) {
+        form.dataset.confirmed = "true";
+        form.requestSubmit();
+        delete form.dataset.confirmed;
+      }
+    });
+  });
+
+  /* Modal focus trap, Escape handling and focus restoration */
+  var lastDialogTrigger = null;
+  document.querySelectorAll("dialog.premium-dialog").forEach(function (dialog) {
+    dialog.addEventListener("close", function () {
+      pendingForm = null;
+      if (lastDialogTrigger && lastDialogTrigger.isConnected) lastDialogTrigger.focus();
+      lastDialogTrigger = null;
+    });
+    dialog.addEventListener("keydown", function (event) {
+      if (event.key !== "Tab") return;
+      var focusable = Array.prototype.slice.call(
+        dialog.querySelectorAll("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])")
+      ).filter(function (el) { return el.offsetParent !== null; });
+      if (!focusable.length) return;
+      var first = focusable[0];
+      var last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault(); first.focus();
+      }
     });
   });
 
@@ -143,6 +223,7 @@
   if (providerDialog && typeof providerDialog.showModal === "function") {
     document.querySelectorAll("[data-manage-provider]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        lastDialogTrigger = btn;
         var card = btn.closest("[data-provider-card]");
         if (!card) return;
         var d = card.dataset;
@@ -198,11 +279,10 @@
         var q = controls.search.value.trim().toLowerCase();
         if ((row.dataset.search || "").indexOf(q) === -1) return false;
       }
-      ["provider", "availability", "eligibility", "benchmark"].forEach(function (key) {
+      return ["provider", "availability", "eligibility", "benchmark"].every(function (key) {
         var control = controls[key];
-        if (control && control.value && row.dataset[key] !== control.value) return false;
+        return !control || !control.value || row.dataset[key] === control.value;
       });
-      return true;
     }
 
     function render() {
@@ -240,19 +320,39 @@
     render();
   });
 
+  /* Pagination footer page-size navigation */
+  document.querySelectorAll("[data-page-size-nav]").forEach(function (select) {
+    select.addEventListener("change", function () {
+      if (select.value) window.location.assign(select.value);
+    });
+  });
+
   /* Auto-submit filter selects, double-submit protection, loading states */
   document.querySelectorAll("select.auto-submit").forEach(function (select) {
     select.addEventListener("change", function () { select.form.requestSubmit(); });
   });
   document.querySelectorAll("form[method='post']").forEach(function (form) {
-    form.addEventListener("submit", function () {
+    form.addEventListener("submit", function (event) {
+      if (event.defaultPrevented) return;
+      if (form.dataset.submitting === "true") {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.submitting = "true";
       var button = form.querySelector("button[type='submit'], button:not([type])");
       if (button && !button.disabled) {
-        button.disabled = true;
         button.classList.add("is-loading");
-        window.setTimeout(function () {
-          if (button.isConnected) button.disabled = false;
-        }, 0);
+        button.setAttribute("aria-disabled", "true");
+      }
+    });
+  });
+  window.addEventListener("pageshow", function () {
+    document.querySelectorAll("form[data-submitting]").forEach(function (form) {
+      delete form.dataset.submitting;
+      var button = form.querySelector(".is-loading");
+      if (button) {
+        button.classList.remove("is-loading");
+        button.removeAttribute("aria-disabled");
       }
     });
   });
