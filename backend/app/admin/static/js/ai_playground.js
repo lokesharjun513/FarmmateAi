@@ -210,7 +210,9 @@
         addMessage("assistant", resultPayload.assistant_text);
       } else if (resultPayload.error) {
         var msg = resultPayload.error.message || "Request failed.";
-        if (resultPayload.error.reasons) msg += " " + resultPayload.error.reasons.join("; ");
+        if (resultPayload.error.recovery_steps && resultPayload.error.recovery_steps.length) {
+          msg += "\n\nTo recover:\n" + resultPayload.error.recovery_steps.map(function (s) { return "• " + s; }).join("\n");
+        }
         addMessage("assistant", msg, "error");
         // Keep the failed user turn as the last user message (no assistant
         // turn recorded) so Regenerate retries the same prompt.

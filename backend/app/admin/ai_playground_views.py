@@ -137,6 +137,177 @@ def _inventory(db: Session) -> list[dict]:
     return inventory
 
 
+def _diagnose(db: Session) -> dict:
+    """Counts behind a no-eligible failure, from the persisted registry.
+
+    Explains *why* the synthetic candidate set is empty in provider/model
+    terms only — never credential values, prompts or raw upstream text.
+    """
+    providers = db.scalars(select(AIProvider)).all()
+    inventory = _inventory(db)
+    approved_free = [
+        p.name
+        for p in providers
+        if p.enabled and p.approved and p.free_tier_verified
+    ]
+    return {
+        "providers_total": len(providers),
+        "providers_approved_free": approved_free,
+        "models_total": len(inventory),
+        "executable_models": sum(1 for e in inventory if e["executable"]),
+        "text_models": sum(
+            1 for e in inventory if e["model"].is_text_generation
+        ),
+    }
+
+
+def _error_guidance(
+    category: str,
+    *,
+    provider_name: str | None = None,
+    retry_after: float | None = None,
+    diagnosis: dict | None = None,
+    reasons: list[str] | None = None,
+) -> tuple[str, list[str]]:
+    """Sanitized explanation + recovery steps for a Playground failure."""
+    who = f"Provider '{provider_name}'" if provider_name else "The provider"
+    if category == "no_eligible_models":
+        d = diagnosis or {}
+        if not d.get("providers_total"):
+            return (
+                (
+                    "No synthetic candidates: no providers or models are in the "
+                    "gateway registry yet, so no provider was contacted."
+                ),
+                [
+                    "Add AI_PROVIDER_<n>_URL and AI_PROVIDER_<n>_KEY to .env (NAME is auto-detected from the URL host).",
+                    "In AI Gateway, use Reload providers, then Refresh Models to populate the inventory.",
+                    "Approve the provider and confirm Free verified, refresh again, then retry here.",
+                ],
+            )
+        if not d.get("providers_approved_free"):
+            return (
+                (
+                    "No synthetic candidates: "
+                    f"{d.get('providers_total')} provider(s) and {d.get('models_total')} "
+                    "model(s) are in the registry, but no provider is both approved "
+                    "and free-tier verified, so every model is blocked before any "
+                    "provider call (free-only policy). Benchmarking is not required."
+                ),
+                [
+                    "Open AI Gateway and approve the intended provider, confirming Free verified (an explicit owner decision; never automatic).",
+                    "Click Refresh Models so free/paid/unknown classifications and free-tier flags are recomputed.",
+                    "Return to the Playground and retry — a registry-free or pricing-verified free text model will then be executable.",
+                ],
+            )
+        return (
+            (
+                "No synthetic candidates: an approved, free-tier-verified provider "
+                f"exists, but 0 of {d.get('models_total')} discovered models pass "
+                "the text-capability and free-only pricing gates."
+            ),
+            [
+                "Check the model selector flags: paid, unknown-cost, retired and non-text models are visible but not executable.",
+                "Refresh Models to pick up current provider pricing/capabilities, then retry.",
+                "If a model should be free, verify its pricing evidence; unknown-cost models stay blocked by design.",
+            ],
+        )
+    if category == "not_eligible":
+        steps = [
+            "Choose a model marked Executable in the selector, or fix the blocking reason listed for this model.",
+        ]
+        for reason in reasons or []:
+            if "not approved" in reason:
+                steps.append("Approve this provider in AI Gateway (explicit owner action).")
+            elif "free tier not verified" in reason:
+                steps.append("Confirm Free verified for this provider in AI Gateway, then Refresh Models.")
+            elif "Pricing evidence: paid" in reason or "Paid or unknown cost" in reason:
+                steps.append("Paid/unknown-cost models are blocked by free-only policy and cannot be executed here.")
+            elif "Retired" in reason:
+                steps.append("Refresh Models; retired models are removed from execution.")
+        return (
+            "This model is not eligible for Playground execution: "
+            + ("; ".join(reasons) if reasons else "eligibility gates failed")
+            + ". No provider was contacted.",
+            steps,
+        )
+    if category == "model_not_found":
+        return (
+            "The selected model is not in the discovered inventory.",
+            ["Refresh Models to rediscover the provider inventory, then select the model again."],
+        )
+    if category == "authentication":
+        return (
+            f"{who} rejected the configured credentials (HTTP 401/403).",
+            [
+                "Check this provider's API key and base URL in .env (keys are never shown in the portal).",
+                "Use Reload providers in AI Gateway after correcting .env, then retry.",
+                "Run the connectivity check on the AI Gateway page to confirm reachability before retrying.",
+            ],
+        )
+    if category == "payment_required":
+        return (
+            f"{who} reported payment is required or a nonzero cost; free-only policy blocks this.",
+            [
+                "Confirm the provider project has no billing/paid tier spillover for this model.",
+                "Pick a model whose pricing evidence is free, then retry.",
+            ],
+        )
+    if category == "rate_limit":
+        wait = (
+            f" Wait about {int(retry_after)}s (provider Retry-After) or until the cooldown expires."
+            if retry_after
+            else " Wait for the provider cooldown to expire, then retry."
+        )
+        return (
+            f"{who} rate-limited the request (HTTP 429). The gateway recorded a cooldown and will not poll early." + wait,
+            ["Retry after the cooldown; automatic routing may fall back to another eligible provider."],
+        )
+    if category in ("account_restricted", "retired"):
+        return (
+            f"{who} reports this model is unavailable for this account or retired.",
+            ["Refresh Models and select a currently available model."],
+        )
+    if category in ("timeout", "connection"):
+        return (
+            f"Could not reach {who} in time (network/timeout).",
+            [
+                "Check the provider base URL in .env and run the AI Gateway connectivity check.",
+                "Retry shortly; circuit breakers will skip this provider while it is unhealthy.",
+            ],
+        )
+    if category == "server":
+        return (
+            f"{who} returned a server error (HTTP 5xx).",
+            [
+                "Retry shortly, or let automatic routing fall back to another eligible provider.",
+                "Check provider status via the AI Gateway connectivity check.",
+            ],
+        )
+    if category == "safety_refusal":
+        return (
+            "The provider refused this synthetic prompt on safety grounds.",
+            ["Rephrase the synthetic test prompt or try another model."],
+        )
+    if category in ("queue_timeout", "queue_full"):
+        return (
+            "The gateway is busy and the request queued too long.",
+            ["Wait a moment and retry."],
+        )
+    if category == "invalid_request":
+        return (
+            f"{who} rejected the request format (HTTP 400/422).",
+            [
+                "Lower max output tokens or simplify the prompt, then retry.",
+                "If it persists for every model on this provider, check its OpenAI-compatible endpoint URL in .env.",
+            ],
+        )
+    return (
+        f"The gateway could not complete this request ({category}).",
+        ["See the inspector attempt history, then retry or adjust the settings above."],
+    )
+
+
 def _stats() -> dict:
     return dict(_counters)
 
@@ -365,8 +536,13 @@ async def _execute_playground(
             select(AIModel).where(AIModel.qualified_id == selector)
         )
         if row is None:
+            message, steps = _error_guidance("model_not_found")
             payload = {
-                "error": {"category": "model_not_found", "message": "Selected model is not in the discovered inventory."},
+                "error": {
+                    "category": "model_not_found",
+                    "message": message,
+                    "recovery_steps": steps,
+                },
                 "inspector": _inspector(
                     request_id=request_id, requested_label=selector,
                     routing_mode=routing_mode, attempts=[],
@@ -377,10 +553,12 @@ async def _execute_playground(
             return finish(404, payload, ok=False, error_category="model_not_found")
         executable, reasons = _eligibility(row, row.provider)
         if not executable:
+            message, steps = _error_guidance("not_eligible", reasons=reasons)
             payload = {
                 "error": {
                     "category": "not_eligible",
-                    "message": "Selected model is not eligible for Playground execution.",
+                    "message": message,
+                    "recovery_steps": steps,
                     "reasons": reasons,
                 },
                 "inspector": _inspector(
@@ -405,10 +583,17 @@ async def _execute_playground(
             attempt_history=attempts,
         )
     except GatewayError as exc:
+        message, steps = _error_guidance(
+            exc.category,
+            provider_name=attempts[-1]["provider_name"] if attempts else None,
+            retry_after=getattr(exc, "retry_after", None),
+            diagnosis=_diagnose(db) if exc.category == "no_eligible_models" else None,
+        )
         payload = {
             "error": {
                 "category": exc.category,
-                "message": "The gateway could not complete this request. See the inspector for the error category.",
+                "message": message,
+                "recovery_steps": steps,
             },
             "inspector": _inspector(
                 request_id=request_id, requested_label=selector,
@@ -421,8 +606,16 @@ async def _execute_playground(
         return finish(status, payload, ok=False, error_category=exc.category)
     except TimeoutError:
         err = GatewayError("Playground request timed out.")
+        message, steps = _error_guidance(
+            "timeout",
+            provider_name=attempts[-1]["provider_name"] if attempts else None,
+        )
         payload = {
-            "error": {"category": "timeout", "message": "The gateway request timed out."},
+            "error": {
+                "category": "timeout",
+                "message": message,
+                "recovery_steps": steps,
+            },
             "inspector": _inspector(
                 request_id=request_id, requested_label=selector,
                 routing_mode=routing_mode, attempts=attempts, error=err,

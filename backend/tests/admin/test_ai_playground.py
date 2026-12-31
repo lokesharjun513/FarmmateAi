@@ -11,8 +11,12 @@ from sqlalchemy import select
 import app.admin.ai_playground_views as pg
 from app.admin import audit
 from app.admin.models import AdminAuditLog
-from app.modules.ai_gateway.errors import GatewayServerError
-from app.modules.ai_gateway.models import AIModel
+from app.modules.ai_gateway.errors import (
+    GatewayAuthenticationError,
+    GatewayNoEligibleModelsError,
+    GatewayServerError,
+)
+from app.modules.ai_gateway.models import AIModel, AIProvider
 from app.modules.ai_gateway.tests.helpers import provider_cfg, seed_model
 
 
@@ -304,3 +308,45 @@ def test_playground_refresh_models_requires_manage(
     assert response.status_code == 303
     assert "notice=ai_gateway_discovery_queued" in response.headers["location"]
     assert fake.calls and fake.calls[-1].get("discover") == {"force": True}
+
+
+def test_playground_error_messages_are_actionable(
+    client, db, seeded, super_admin, login, csrf_from_page, monkeypatch
+):
+    # Provider exists but is neither approved nor free-tier verified:
+    # the diagnosis must say so (and never fall back to a generic text).
+    with _factory(db)() as s:
+        provider = s.scalar(select(AIProvider).where(AIProvider.name == "p1"))
+        provider.approved = False
+        provider.free_tier_verified = False
+        s.commit()
+    fake = FakeGateway(seeded)
+    fake.error = GatewayNoEligibleModelsError("No eligible model")
+    monkeypatch.setattr(pg, "_gateway", lambda: fake)
+    login("super@example.com")
+    response = _chat(client, csrf_from_page)
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["category"] == "no_eligible_models"
+    assert "No synthetic candidates" in error["message"]
+    assert "approved" in error["message"]
+    assert "free-tier verified" in error["message"]
+    assert any("Refresh Models" in step for step in error["recovery_steps"])
+    assert "could not complete this request. See the inspector" not in error["message"]
+
+    # Authentication failures name the provider and the .env correction.
+    fake.error = GatewayAuthenticationError("HTTP 401", status_code=401)
+    fake.attempts_to_record = [{
+        "attempt_number": 1, "provider_name": "p1", "qualified_id": "p1::good-chat",
+        "requested_model": "good-chat", "completion_model_id": "good-chat",
+        "returned_model": None, "finish_reason": None,
+        "prompt_tokens": None, "completion_tokens": None, "reasoning_tokens": None,
+        "provider_duration_ms": 5.0, "http_status": 401,
+        "error_category": "authentication", "fallback_used": False,
+    }]
+    response = _chat(client, csrf_from_page)
+    assert response.status_code == 401
+    error = response.json()["error"]
+    assert "rejected the configured credentials" in error["message"]
+    assert "'p1'" in error["message"]
+    assert any("Reload providers" in step for step in error["recovery_steps"])
