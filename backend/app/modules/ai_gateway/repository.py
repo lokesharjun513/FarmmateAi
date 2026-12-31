@@ -602,6 +602,72 @@ def load_combo_members(
     return members
 
 
+def load_synthetic_candidates(db: Session) -> list[ComboMember]:
+    """ComboMember facts for the synthetic Playground execution context.
+
+    Same authorization/pricing/capability gates as production combo
+    membership (enabled provider, approved, free-tier verified, text
+    model, verified free, not paid/unknown, no availability hold), but
+    no combo link and no benchmark requirement: a manually requested
+    synthetic test by an authorized administrator may run an otherwise
+    eligible model without an automated benchmark. Production
+    ``load_combo_members`` is unchanged and still requires passing
+    benchmarks. Benchmark scores/expiries are attached when present.
+    """
+    rows = db.execute(
+        select(AIModel, AIProvider)
+        .join(AIProvider, AIProvider.id == AIModel.provider_id)
+        .where(
+            AIModel.enabled.is_(True),
+            AIModel.active.is_(True),
+            AIModel.is_text_generation.is_(True),
+            AIModel.free_tier_verified.is_(True),
+            AIModel.paid_or_unknown_cost.is_(False),
+            AIProvider.approved.is_(True),
+            AIProvider.free_tier_verified.is_(True),
+            AIProvider.enabled.is_(True),
+        )
+        .order_by(AIProvider.name, AIModel.upstream_model_id)
+    ).all()
+    benchmarks = latest(db, [m.id for m, _p in rows])
+    members: list[ComboMember] = []
+    for model, provider in rows:
+        if (
+            availability_hold(model)
+            or provider.last_error_code in ("authentication", "payment_required")
+        ):
+            continue
+        passed = passing(benchmarks.get(model.id, {}))
+        members.append(
+            ComboMember(
+                model_id=model.id,
+                provider_id=provider.id,
+                provider_name=provider.name,
+                upstream_model_id=model.upstream_model_id,
+                qualified_id=model.qualified_id,
+                weight=1.0,
+                languages=list(passed),
+                provider_approved=True,
+                provider_free_tier_verified=True,
+                benchmark_by_language={l: True for l in passed},
+                expires={
+                    l: _as_utc(b.expires_at).timestamp() for l, b in passed.items()
+                },
+                aliases={
+                    l: (b.evidence or {}).get("returned_model")
+                    for l, b in passed.items()
+                },
+                scores={l: score(b) for l, b in passed.items()},
+                output_limit=model.max_output_tokens,
+                context_limit=model.context_length,
+                state=model.model_metadata or {},
+                provider_state=provider.provider_metadata or {},
+                destination=provider.api_url,
+            )
+        )
+    return members
+
+
 def eligible_model_rows(db: Session) -> list[dict]:
     """All DB facts needed to recompute combo eligibility, as plain
     dicts safe to use after the session closes."""

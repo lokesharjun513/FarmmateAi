@@ -727,3 +727,37 @@ dialog.premium-dialog { margin: auto; max-height: calc(100dvh - 48px); overscrol
 @media (pointer: coarse) {
   .input, .page-size-control .input { font-size: 16px; }
 }
+
+/* AI Playground */
+.pg-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(280px, 3fr); gap: var(--space-4); align-items: start; }
+.pg-chat-card, .pg-inspector { min-width: 0; }
+.pg-warning { border-color: var(--border-strong); }
+.pg-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); }
+.pg-controls .field { flex: 1 1 220px; margin: 0; }
+.pg-controls .field-narrow { flex: 0 1 160px; }
+.pg-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
+.pg-actions [hidden] { display: none; }
+.pg-model-meta { margin-bottom: var(--space-3); }
+.pg-log { display: flex; flex-direction: column; gap: var(--space-3); min-height: 220px; max-height: 560px; overflow-y: auto; padding: var(--space-3); background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 12px; }
+.pg-msg { max-width: 88%; padding: 10px 14px; border-radius: 12px; line-height: 1.55; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-msg-user { align-self: flex-end; background: var(--accent-soft); color: var(--text); }
+.pg-msg-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+.pg-msg-error { align-self: flex-start; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); }
+.pg-msg-system { align-self: center; color: var(--text-secondary); font-size: 12px; }
+.pg-msg .pg-copy { margin-top: 6px; }
+.pg-thinking { color: var(--text-secondary); font-size: 13px; }
+.pg-composer { display: flex; gap: var(--space-2); margin-top: var(--space-3); align-items: flex-end; }
+.pg-composer textarea { flex: 1; resize: vertical; min-height: 44px; }
+.pg-composer-field { flex: 1; margin: 0; }
+.pg-settings { margin-top: var(--space-3); }
+.pg-settings summary, .pg-inspector summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; }
+.pg-inspector-body { margin-top: var(--space-3); }
+.pg-inspector dl { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0; }
+.pg-inspector dt { font-size: 11px; color: var(--text-secondary); font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; }
+.pg-inspector dd { margin: 2px 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+.pg-json { max-height: 280px; overflow: auto; font-size: 11px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pg-attempts { font-size: 12px; color: var(--text-secondary); }
+@media (max-width: 900px) {
+  .pg-layout { grid-template-columns: minmax(0, 1fr); }
+  .pg-log { max-height: 420px; }
+}

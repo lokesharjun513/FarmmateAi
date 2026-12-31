@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}AI Playground{% endblock %}
+
+{% block breadcrumb %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+  <li><a href="{{ base_path }}">Administration</a></li>
+  <li aria-current="page">AI Playground</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>AI Playground</h1>
+    <p class="muted">Manually test <strong class="mono">{{ combo_name }}</strong> routing and individual discovered models through the real AI Gateway. Effective default model: <strong class="mono">{{ default_model }}</strong>.</p>
+  </div>
+  {% if can_manage %}
+  <div class="page-actions">
+    <form method="post" action="{{ base_path }}/ai-playground/refresh" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="btn btn-secondary" type="submit">Refresh Models</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div class="notice notice-warning pg-warning" role="status">
+  <div>
+    <strong>Synthetic tests only.</strong>
+    Do not enter real farmer data, personal information or confidential records. Playground requests use a separate synthetic execution context and never authorize production inference.
+  </div>
+</div>
+
+<div class="pg-layout" id="playground" data-csrf="{{ csrf_token }}" data-combo="{{ combo_name }}" data-base-path="{{ base_path }}">
+  <section class="card pg-chat-card" aria-label="Playground chat">
+    <form id="playgroundControls" class="pg-controls">
+      <label class="field">
+        <span class="field-label">Model</span>
+        <select class="input" id="pgModel" aria-label="Model">
+          <option value="{{ combo_name }}" data-capability="routing" data-pricing="free-only" data-availability="automatic" data-eligibility="Automatic routing across eligible free models" data-reasons="">{{ combo_name }} (automatic routing)</option>
+          {% for provider_name, entries in grouped.items() %}
+          <optgroup label="{{ provider_name }}">
+            {% for e in entries %}
+            <option value="{{ e.model.qualified_id }}" {% if not e.executable %}disabled{% endif %}
+              data-capability="{{ e.capability }}" data-pricing="{{ e.pricing }}"
+              data-availability="{{ e.availability | replace('_', ' ') }}"
+              data-eligibility="{{ 'Executable' if e.executable else 'Not executable' }}"
+              data-reasons="{{ e.reasons | join('; ') }}"
+              data-exclude="{{ e.exclude_reason or '' }}">{{ e.model.upstream_model_id }}{% if not e.executable %} — unavailable for execution{% endif %}</option>
+            {% endfor %}
+          </optgroup>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field field-narrow">
+        <span class="field-label">Language</span>
+        <select class="input" id="pgLanguage" aria-label="Language">
+          <option value="en">English</option>
+          <option value="te">తెలుగు (Telugu)</option>
+          <option value="hi">हिन्दी (Hindi)</option>
+        </select>
+      </label>
+    </form>
+    <div class="metadata pg-model-meta" id="pgModelMeta" aria-live="polite"></div>
+
+    <div class="pg-actions">
+      <button class="btn btn-secondary" type="button" id="pgNew">New chat</button>
+      <button class="btn btn-ghost" type="button" id="pgClear">Clear conversation</button>
+      <button class="btn btn-ghost" type="button" id="pgRegen" disabled>Regenerate response</button>
+      <button class="btn btn-ghost" type="button" id="pgStop" hidden>Stop generation</button>
+    </div>
+
+    <div class="pg-log" id="pgLog" aria-live="polite" aria-label="Conversation">
+      <div class="pg-msg-system" id="pgEmpty">No messages yet. Nothing runs automatically — send a synthetic test prompt to begin.</div>
+    </div>
+
+    <form class="pg-composer" id="playgroundForm">
+      <label class="field pg-composer-field">
+        <span class="field-label">Synthetic test prompt</span>
+        <textarea class="input" id="pgInput" rows="2" maxlength="4000" placeholder="e.g. Why are paddy leaves turning yellow?" {% if not can_manage %}disabled{% endif %}></textarea>
+      </label>
+      <button class="btn btn-primary" type="submit" id="pgSend" {% if not can_manage %}disabled{% endif %}>Send</button>
+    </form>
+    {% if not can_manage %}
+    <p class="muted small">Your role can view the Playground but cannot execute tests. Execution requires the AI Gateway manage permission.</p>
+    {% endif %}
+
+    <details class="pg-settings">
+      <summary>Request settings</summary>
+      <label class="field">
+        <span class="field-label">System prompt (optional)</span>
+        <textarea class="input" id="pgSystem" rows="2" maxlength="2000" placeholder="You are a helpful farming assistant."></textarea>
+      </label>
+      <div class="form-row">
+        <label class="field">
+          <span class="field-label">Temperature (0–2, optional)</span>
+          <input class="input" id="pgTemp" type="number" min="0" max="2" step="0.1" placeholder="{{ default_temperature }}">
+        </label>
+        <label class="field">
+          <span class="field-label">Max output tokens (optional, ≤ {{ max_tokens_cap }})</span>
+          <input class="input" id="pgMaxTokens" type="number" min="1" max="{{ max_tokens_cap }}" step="1" placeholder="{{ max_tokens_cap }}">
+        </label>
+      </div>
+    </details>
+  </section>
+
+  <details class="card pg-inspector" open aria-label="Request inspector">
+    <summary>Request Inspector</summary>
+    <div class="pg-inspector-body">
+      <dl id="pgInspectorFields">
+        <dt>Request ID</dt><dd data-field="request_id">Unknown</dd>
+        <dt>Requested model</dt><dd data-field="requested_model">Unknown</dd>
+        <dt>Routing mode</dt><dd data-field="routing_mode">Unknown</dd>
+        <dt>Selection reason</dt><dd data-field="selection_reason">Unknown</dd>
+        <dt>Selected provider</dt><dd data-field="selected_provider">Unknown</dd>
+        <dt>Actual resolved model ID</dt><dd data-field="actual_resolved_model_id">Unknown</dd>
+        <dt>Provider-reported model ID</dt><dd data-field="provider_reported_model_id">Unknown</dd>
+        <dt>Gateway-requested model ID</dt><dd data-field="gateway_requested_model_id">Unknown</dd>
+        <dt>Qualified ID</dt><dd data-field="qualified_id">Unknown</dd>
+        <dt>Attempt</dt><dd data-field="attempt_number">Unknown</dd>
+        <dt>Fallback reason</dt><dd data-field="fallback_reason">Unknown</dd>
+        <dt>Total latency</dt><dd data-field="total_latency_ms">Unknown</dd>
+        <dt>Time to first token</dt><dd data-field="time_to_first_token_ms">Unknown</dd>
+        <dt>Input tokens</dt><dd data-field="input_tokens">Unknown</dd>
+        <dt>Output tokens</dt><dd data-field="output_tokens">Unknown</dd>
+        <dt>Total tokens</dt><dd data-field="total_tokens">Unknown</dd>
+        <dt>HTTP status</dt><dd data-field="http_status">Unknown</dd>
+        <dt>Error category</dt><dd data-field="error_category">Unknown</dd>
+        <dt>Pricing evidence</dt><dd data-field="pricing_evidence">Unknown</dd>
+        <dt>Request timestamp</dt><dd data-field="request_timestamp">Unknown</dd>
+        <dt>Local fallback</dt><dd data-field="local_fallback_status">Unknown</dd>
+      </dl>
+      <h3>Attempt history</h3>
+      <ol class="pg-attempts" id="pgAttempts"><li>Unknown</li></ol>
+      <details>
+        <summary>Sanitized JSON metadata</summary>
+        <pre class="pg-json" id="pgJson">Unknown</pre>
+      </details>
+    </div>
+  </details>
+</div>
+
+<section class="card" aria-label="Playground request history">
+  <div class="card-head">
+    <div>
+      <h2>Playground request history</h2>
+      <p>Bounded to the most recent {{ 50 }} Playground requests in this process. Prompts and responses are not persisted.</p>
+    </div>
+    <span class="badge badge-muted" id="pgStats" data-total="{{ stats.total }}" data-succeeded="{{ stats.succeeded }}" data-failed="{{ stats.failed }}">{{ stats.total }} total · {{ stats.succeeded }} succeeded · {{ stats.failed }} failed</span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Timestamp</th><th>Requested model</th><th>Provider</th><th>Resolved model</th><th>Status</th><th>Latency</th><th>Attempts</th></tr></thead>
+      <tbody id="pgHistoryBody">
+        {% for h in history %}
+        <tr>
+          <td class="mono small">{{ h.timestamp }}</td>
+          <td class="mono small">{{ h.requested_model }}</td>
+          <td>{{ h.provider_name or 'Unknown' }}</td>
+          <td class="mono small">{{ h.resolved_model_id or 'Unknown' }}</td>
+          <td>{{ h.status }}{% if h.error_category %} · {{ h.error_category }}{% endif %}</td>
+          <td>{{ ('%.1f ms' | format(h.latency_ms)) if h.latency_ms is not none else 'Unknown' }}</td>
+          <td>{{ h.attempts }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="muted">No Playground requests yet in this process.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="{{ base_path }}/static/js/ai_playground.js" defer></script>
+{% endblock %}

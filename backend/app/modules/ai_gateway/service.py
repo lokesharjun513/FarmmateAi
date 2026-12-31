@@ -41,6 +41,9 @@ class GatewayResult(ChatResult):
     attempts: int = 1
     fallback_used: bool = False
     qualified_id: str = ""
+    # Sanitized per-attempt execution metadata (populated only when the
+    # caller supplies a collector, e.g. Admin Playground inspector).
+    attempt_history: tuple = ()
 
 
 class ComboGateway(Maintenance):
@@ -119,7 +122,13 @@ class ComboGateway(Maintenance):
         self.version += 1
         self._cache = None
 
-    async def _get_members(self):
+    async def _get_members(self, *, synthetic: bool = False):
+        if synthetic:
+            # Playground context: fresh candidate facts (no benchmark or
+            # combo-link requirement); production cache is untouched.
+            return await self._run_db(
+                lambda db: repo.load_synthetic_candidates(db)
+            )
         async with self.cache_lock:
             while self._cache is None or self.cache_until < time.monotonic():
                 revision = self.version
@@ -156,7 +165,9 @@ class ComboGateway(Maintenance):
                 self.quota[key].blocked_until, state.get("blocked_until", 0)
             )
 
-    def choose(self, members, lang, tried, estimate, prompt_size, busy=None):
+    def choose(
+        self, members, lang, tried, estimate, prompt_size, busy=None, *, synthetic=False
+    ):
         groups = defaultdict(dict)
         weights = {}
         for m in members:
@@ -171,16 +182,22 @@ class ComboGateway(Maintenance):
                 # Privacy boundary: synthetic_only providers (e.g. Gemini
                 # Free Tier) must never receive production farmer traffic,
                 # regardless of approval flags. Benchmarks call invoke()
-                # directly with synthetic prompts and are unaffected.
-                or getattr(p, "inference_scope", "production") != "production"
+                # directly with synthetic prompts and are unaffected. The
+                # synthetic Playground context (synthetic=True) is the only
+                # generate-path context allowed to use them, and it only
+                # ever sends sanitized synthetic test prompts.
+                or (
+                    not synthetic
+                    and getattr(p, "inference_scope", "production") != "production"
+                )
             ):
                 continue
             if not model_has_free_evidence(
                 p, m.upstream_model_id, m.state.get("free_evidence")
             ):
                 continue
-            if m.expires.get(lang, 0) <= time.time() or (
-                m.context_limit and prompt_size >= m.context_limit
+            if (m.context_limit and prompt_size >= m.context_limit) or (
+                not synthetic and m.expires.get(lang, 0) <= time.time()
             ):
                 continue
             key = self.alias(m, lang)
@@ -206,9 +223,9 @@ class ComboGateway(Maintenance):
                 base_weight=(0.25 + 0.75 * fraction) / (1 + ps.inflight),
                 benchmark_confidence=1,
             )
-            confidence = 0.7 + 0.1 * len(m.languages)
+            confidence = 1.0 if synthetic else 0.7 + 0.1 * len(m.languages)
             w = ms.weight(
-                base_weight=max(0.01, m.scores[lang]) / (1 + ms.inflight),
+                base_weight=max(0.01, m.scores.get(lang, 0.5)) / (1 + ms.inflight),
                 benchmark_confidence=confidence,
             )
             groups[name][m.qualified_id] = (m, w)
@@ -252,7 +269,16 @@ class ComboGateway(Maintenance):
         language=None,
         temperature=None,
         max_tokens=None,
+        synthetic: bool = False,
+        history: list[dict] | None = None,
+        only_qualified_id: str | None = None,
+        attempt_history: list[dict] | None = None,
     ):
+        """Production path by default. ``synthetic=True`` is the separately
+        authorized Admin Playground context: same routing/fallback engine,
+        sanitized multi-turn history, no benchmark requirement, and
+        ``synthetic_only`` providers permitted (prompts are synthetic test
+        prompts only). Production callers never set these flags."""
         start = time.monotonic()
         deadline = start + min(self.cfg.AI_REQUEST_TIMEOUT, self.cfg.AI_TOTAL_TIMEOUT)
         lang = {"English": "en", "Telugu": "te", "Hindi": "hi"}.get(
@@ -271,10 +297,19 @@ class ComboGateway(Maintenance):
                         (time.monotonic() - start) * 1000, 1
                     )
                     safe_system, safe_user = sanitize_outbound(system_prompt, user_prompt)
-                    messages = [
-                        {"role": "system", "content": safe_system},
-                        {"role": "user", "content": safe_user},
-                    ]
+                    if history:
+                        messages = [{"role": "system", "content": safe_system}] + [
+                            {
+                                "role": h["role"],
+                                "content": sanitize_outbound("", h["content"])[1],
+                            }
+                            for h in history
+                        ]
+                    else:
+                        messages = [
+                            {"role": "system", "content": safe_system},
+                            {"role": "user", "content": safe_user},
+                        ]
                     return await self.execute(
                         messages,
                         lang,
@@ -283,6 +318,9 @@ class ComboGateway(Maintenance):
                         start,
                         deadline,
                         event,
+                        synthetic=synthetic,
+                        only_qualified_id=only_qualified_id,
+                        attempt_history=attempt_history,
                     )
                 finally:
                     self._gate.release()
@@ -305,20 +343,38 @@ class ComboGateway(Maintenance):
             )
             raise error from None
 
-    async def execute(self, messages, lang, limit, temp, start, deadline, event):
+    async def execute(
+        self,
+        messages,
+        lang,
+        limit,
+        temp,
+        start,
+        deadline,
+        event,
+        *,
+        synthetic: bool = False,
+        only_qualified_id: str | None = None,
+        attempt_history: list[dict] | None = None,
+    ):
         tried = set()
         prompt_size = sum(len(m["content"].encode()) for m in messages) + 32
         last = GatewayNoEligibleModelsError("No eligible model")
         queue_deadline = min(deadline, start + self.cfg.AI_QUEUE_TIMEOUT)
         for attempt in range(1, self.cfg.AI_MAX_ATTEMPTS + 1):
             while True:
-                rows = await self._get_members()
+                rows = await self._get_members(synthetic=synthetic)
+                if only_qualified_id:
+                    rows = [r for r in rows if r.qualified_id == only_qualified_id]
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise GatewayTimeoutError("Insufficient time")
                 changed = self._gate.capacity_changed
                 busy = set()
-                m = self.choose(rows, lang, tried, prompt_size + limit, prompt_size, busy)
+                m = self.choose(
+                    rows, lang, tried, prompt_size + limit, prompt_size, busy,
+                    synthetic=synthetic,
+                )
                 if m or not busy or attempt > 1:
                     break
                 await self._gate.wait_for_provider(changed, queue_deadline)
@@ -402,7 +458,29 @@ class ComboGateway(Maintenance):
                 **usage,
             )
             log.info(json.dumps(event))
-            await self.persist(m, key, lang, error, elapsed, usage)
+            if attempt_history is not None:
+                attempt_history.append(
+                    {
+                        "attempt_number": attempt,
+                        "provider_name": name,
+                        "qualified_id": m.qualified_id,
+                        "requested_model": m.upstream_model_id,
+                        "completion_model_id": usage["completion_model_id"],
+                        "returned_model": usage["returned_model"],
+                        "finish_reason": usage["finish_reason"],
+                        "prompt_tokens": usage["prompt_tokens"],
+                        "completion_tokens": usage["completion_tokens"],
+                        "reasoning_tokens": usage["reasoning_tokens"],
+                        "provider_duration_ms": elapsed,
+                        "http_status": error.status_code if error else 200,
+                        "error_category": error.category if error else None,
+                        "fallback_used": attempt > 1,
+                    }
+                )
+            await self.persist(
+                m, key, lang, error, elapsed, usage,
+                source="playground" if synthetic else "runtime",
+            )
             if result:
                 return GatewayResult(
                     **{
@@ -414,6 +492,7 @@ class ComboGateway(Maintenance):
                     attempts=attempt,
                     fallback_used=attempt > 1,
                     qualified_id=m.qualified_id,
+                    attempt_history=tuple(attempt_history or ()),
                 )
             if error.category in (
                 "invalid_request",
@@ -466,7 +545,7 @@ class ComboGateway(Maintenance):
             "rpd": q.cfg.rpd,
         }, state(self.models[key])
 
-    async def persist(self, m, key, lang, error, elapsed, usage):
+    async def persist(self, m, key, lang, error, elapsed, usage, *, source="runtime"):
         category = error.category if error else None
         provider_state, model_state = self.health(m.provider_name, key)
 
@@ -493,6 +572,7 @@ class ComboGateway(Maintenance):
                 success=not error,
                 latency_ms=elapsed,
                 error_category=category,
+                source=source,
             )
             if (
                 category in ("authentication", "payment_required", "model_not_found")

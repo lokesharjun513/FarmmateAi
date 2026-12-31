@@ -18,7 +18,6 @@ from app.admin.security import safe_next_url
 from app.admin.templating import STATIC_DIR, render
 from app.core.config import settings
 
-
 # ============================================================
 # SECURITY HEADERS
 # ============================================================
@@ -151,7 +150,13 @@ def mount_admin(app: FastAPI) -> None:
 
     # Imported lazily so the farmer application never pays the import
     # cost (or template setup) when the portal is disabled.
-    from app.admin import ai_gateway_views, audit_views, routes, users
+    from app.admin import (
+        ai_gateway_views,
+        ai_playground_views,
+        audit_views,
+        routes,
+        users,
+    )
 
     base = settings.ADMIN_BASE_PATH
 
@@ -159,6 +164,7 @@ def mount_admin(app: FastAPI) -> None:
     app.include_router(users.router, prefix=base)
     app.include_router(audit_views.router, prefix=base)
     app.include_router(ai_gateway_views.router, prefix=base)
+    app.include_router(ai_playground_views.router, prefix=base)
 
     app.mount(
         f"{base}/static",
