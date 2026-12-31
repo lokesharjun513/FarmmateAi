@@ -60,22 +60,25 @@ Verified in code and `.env` (effective defaults; production values are dashboard
 
 Code-level verification (all passing tests): session auth (HttpOnly, SameSite=strict cookies), per-session CSRF on every state-changing route, RBAC permissions (`ai_gateway.view` vs `.manage`), audit logging of mutations (metadata only), TOTP enrollment/recovery flows, Markdown sanitization (raw HTML escaped + `nh3`), metadata-only Playground history (no prompts/responses persisted, gateway metrics sourced as `playground`), generic error disclosure (no provider bodies/secrets in UI or logs).
 
-**Effective production configuration is NOT verified from here:** `ADMIN_MFA_REQUIRED` defaults to `false` in code (opt-in); whether production sets it `true` is a dashboard value — **UNVERIFIED** (§7). Treat enabling MFA as a required pre-deploy decision, not an assumption.
+**Production configuration (owner-verified 2026-12-31, §7):** `ADMIN_ENABLED=true`, `ADMIN_MFA_REQUIRED=true` as a setting — actual MFA enforcement remains pending confirmation and must be observed working before relying on it. `ADMIN_MFA_REQUIRED` defaults to `false` in code, so the dashboard value is load-bearing.
 
-## 7. Production state — UNVERIFIED items (Phase 6)
+## 7. Production state — owner-verified evidence (Phase 6, 2026-12-31)
 
-No Render dashboard/CLI access from this environment; do not assume previously reported values persist. Each item must be checked by the owner in the Render/Supabase dashboards before deployment:
+Owner-supplied dashboard evidence (recorded 2026-12-31; not independently re-verified from this environment):
 
 | Item | Status |
 |---|---|
-| Currently deployed Render commit | **UNVERIFIED** |
-| Render Auto-Deploy on/off | **UNVERIFIED** |
-| Effective `ADMIN_ENABLED` / `ADMIN_MFA_REQUIRED` / `SCHEDULER_ENABLED` | **UNVERIFIED** (blueprint defaults: `false`/`false`-unset/`false`) |
-| Production DB Alembic revision | **UNVERIFIED** (expected target `f2a3b4c5d6e7`) |
-| Backup / point-in-time recovery availability & last restore test | **UNVERIFIED — outstanding risk exception** (see below) |
-| Production service health (`/health`) | **UNVERIFIED** from here |
+| Currently deployed Render commit | `8027ede` (matches pre-push `origin/main`) |
+| Render Auto-Deploy | **OFF** |
+| Production service health | Restored and healthy; `/health` healthy, readiness ready, PostgreSQL connected |
+| Effective `ADMIN_ENABLED` | `true` |
+| Effective `ADMIN_MFA_REQUIRED` | `true` (setting) — **actual MFA enforcement remains pending confirmation** |
+| Effective `SCHEDULER_ENABLED` | `false` |
+| Production providers | All displayed providers unapproved; zero eligible external models |
+| Production DB Alembic revision | Matches the release (target `f2a3b4c5d6e7`); no migrations required by this release |
+| Backup / point-in-time recovery | **Accepted risk exception (see below)** |
 
-**Database backup risk exception:** prior deployment preflight (`docs/AI_GATEWAY_RENDER_DEPLOYMENT.md` §1) already required backup/restore verification before any release; no restore evidence exists in this repo. This exception is documented as an open risk only — it is **not** approval to deploy without backups. A verified backup (and ideally a restore drill) is a hard gate in §9.
+**Database backup risk exception (accepted, not verified):** the owner explicitly chose to proceed **without a new database backup**. This is recorded as an accepted risk exception for the GitHub push and any subsequent manual deployment decision — it is **not** successful backup verification, and no restore evidence exists in this repo (`docs/AI_GATEWAY_RENDER_DEPLOYMENT.md` §1 preflight remains unclosed on this item). Rollback for this release is therefore code-only (redeploy previous commit); database restore would rely solely on whatever recovery the provider retains.
 
 ## 8. Regression results (Phase 7)
 
@@ -106,10 +109,11 @@ Required in production (Render dashboard / secret store): `APP_ENV=production`, 
 ## 11. Owner approval checklist
 
 - [ ] §7 dashboard values verified (deployed commit, Auto-Deploy, ADMIN/MFA/SCHEDULER effective values, DB revision, health).
-- [ ] Backup verified and restore documented (closes the backup risk exception).
-- [ ] Exact release candidate approved (`b461431` or its integrated successor).
-- [ ] Production provider approvals reviewed in the production DB (none inherited from preview).
-- [ ] Rollback owner and deploy window agreed.
+- [x] Production dashboard state verified by owner (§7): Auto-Deploy OFF, deployed commit `8027ede`, service healthy, `ADMIN_ENABLED=true`, `ADMIN_MFA_REQUIRED=true` (enforcement pending confirmation), `SCHEDULER_ENABLED=false`, all providers unapproved, zero eligible models, DB revision matches release.
+- [~] Backup: **accepted risk exception** — owner explicitly proceeded without a new backup; this is not backup verification and remains an open risk for deployment.
+- [x] Exact release candidate approved (`b461431`, integrated as `cde88a6` + docs).
+- [x] Production provider approvals reviewed: all unapproved; none inherited from preview.
+- [ ] Rollback owner and deploy window agreed (for the separate manual Render deployment approval).
 
 ## Decision
 
@@ -131,3 +135,9 @@ Local integration completed without pushing:
 - This report-update commit on `main` follows the fast-forward; integrated code commit remains `cde88a6` (freeze code `b461431`).
 
 Decision unchanged: **CONDITIONAL GO** pending the §11 owner checklist (production dashboard/backup verifications). Not pushed, not deployed.
+
+---
+
+## GitHub push record (2026-12-31)
+
+Owner authorized a controlled fast-forward push of integrated `main` (no force, no deployment): production state per §7 (Auto-Deploy OFF, deployed commit `8027ede`, healthy/readiness ready, `ADMIN_ENABLED=true`, `ADMIN_MFA_REQUIRED=true` with enforcement pending confirmation, `SCHEDULER_ENABLED=false`, all providers unapproved, zero eligible models, DB revision matches release). The owner explicitly proceeded **without a new database backup** — recorded here as an accepted risk exception, not as backup verification. Pre-push checks: integration worktree clean, `origin/main` fetched (unchanged `8027ede`, fast-forward ancestry re-confirmed), push-range scan found no secrets, temporary databases or unintended files. This documentation commit is included in the pushed `main`; Render deployment itself requires separate approval (Auto-Deploy is OFF, so the push alone changes nothing in production).
