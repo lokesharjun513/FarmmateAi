@@ -7,7 +7,7 @@
 
 ## 1. Executive summary
 
-AI Gateway V2 (automatic provider model discovery, pricing-evidence free-only gating, DNS-pinned transport, synthetic-only privacy separation) and the Admin AI Playground (real gateway, synthetic execution context, per-request inspector) are functionally complete and regression-green at the freeze commit `b461431`. No new migrations are introduced by this branch. The remaining risks are **operational, not code**: the effective production configuration on Render could not be verified from this environment, backup/restore evidence is outstanding (pre-existing database backup risk exception — explicitly **not** treated as approval), local `main` is stale relative to `origin/main`, and the branch diff against `origin/main` is large (25 commits, 774 files) and must be integrated deliberately with unrelated working-tree changes excluded.
+AI Gateway V2 (automatic provider model discovery, pricing-evidence free-only gating, DNS-pinned transport, synthetic-only privacy separation) and the Admin AI Playground (real gateway, synthetic execution context, per-request inspector) are functionally complete and regression-green at the freeze commit `b461431`. No new migrations are introduced by this branch. The remaining risks are **operational, not code**: the effective production configuration on Render could not be verified from this environment, backup/restore evidence is outstanding (pre-existing database backup risk exception — explicitly **not** treated as approval), local `main` (`2cfe7a8`) is **7 commits ahead** of `origin/main` (0 behind; verified by read-only ancestry audit — an earlier draft of this report misstated this as “7 behind”), and the branch diff against `origin/main` is large (26 commits, 774 files) and must be integrated deliberately with unrelated working-tree changes excluded.
 
 ## 2. Repository verification (Phase 1)
 
@@ -15,13 +15,13 @@ AI Gateway V2 (automatic provider model discovery, pricing-evidence free-only ga
 |---|---|
 | Branch / HEAD | `feature/ai-gateway-premium` @ `b461431` |
 | `origin/main` | `8027ede` (ancestor of HEAD; branch is **25 ahead, 0 behind**) |
-| Local `main` | `2cfe7a8` — **7 behind `origin/main`; stale, do not use as integration base** |
+| Local `main` | `2cfe7a8` — **7 ahead of `origin/main`, 0 behind** (`origin/main...main` = `0 7`; merge-base = `origin/main` tip). Correct integration base: it contains `origin/main` plus the 7 cleanup-integration commits, and is a strict ancestor of the feature branch |
 | Merge conflicts | None in working tree (no merge in progress) |
 | Committed (this branch, 25) | Admin Portal V2 + freeze `d432e5d`, automatic discovery `0e61f96`, pricing registry/quota/privacy `c68c628`, Phase-4 benchmark prep + DNS pinning `e9b3969`, discovery finalization `cc55fbb`, Playground `da78430`, error-diagnosis fix `e4791df`, Markdown/UX polish `0a69394`, final UI refinement `b461431` (plus report/screenshot commits interleaved) |
 | Uncommitted (preserved, excluded from release) | Mobile dashboard Dart modifications; two tracked APK deletions under `mobile/.local-testing/`; untracked screenshots (`docs/screenshots/Admin_Gateway_V2/rmx3031-*.png`, `mobile/.local-testing/FarmMate-AI-1.0.8-27-PRODUCTION.apk`) |
 | Tracked secrets/artifacts scan | No tracked `.env`, databases, logs or credential files. Two historical APKs remain tracked under `mobile/.local-testing/` (frozen artifacts — do not delete in this release). Pattern scan of tracked content found no real API keys/private keys. |
 
-Integration risk: the branch-vs-`origin/main` diff is large because this long-lived branch carries the full Admin Portal + gateway work; integrate in one reviewed merge from `origin/main` as base, not from stale local `main`.
+Integration risk: the branch-vs-`origin/main` diff is large because this long-lived branch carries the full Admin Portal + gateway work; ancestry is strictly linear (`origin/main` → local `main` → feature branch), so integration is a fast-forward of local `main` to the feature branch in a clean worktree — no commits on any of the three refs are lost (`main...feature` = `0 19` at audit time).
 
 ## 3. Visual acceptance evidence (Phase 2)
 
@@ -92,7 +92,7 @@ Required in production (Render dashboard / secret store): `APP_ENV=production`, 
 
 1. **Owner approval** of this report and of the §7 verifications.
 2. **Backup verification:** confirm a fresh backup/PITR window; perform/document a restore check; record current production Alembic revision.
-3. **Integration:** update local `main` to `origin/main`, merge `feature/ai-gateway-premium` (exclude unrelated mobile/APK working-tree changes), resolve conflicts, re-run full regression on the merge result.
+3. **Integration:** fast-forward local `main` to `feature/ai-gateway-premium` in a separate clean worktree (`git merge --ff-only feature/ai-gateway-premium`), preserving unrelated mobile/APK working-tree changes in the main workspace; re-run full regression on integrated `main`.
 4. **Push** the integrated commit to GitHub; confirm Render picks the exact approved commit (disable Auto-Deploy during the window if it was on).
 5. **Migrations:** none required by this branch; if production revision < `f2a3b4c5d6e7`, run `alembic upgrade head` as a separate reviewed step during the window (gateway tables already in `e9f0a1b2c3d4`).
 6. **Deploy** on Render; watch build logs (`uv sync --frozen` incl. `markdown-it-py`/`nh3`).
