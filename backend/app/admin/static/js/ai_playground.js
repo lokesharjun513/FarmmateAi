@@ -144,7 +144,15 @@
     fields.forEach(function (dd) {
       var key = dd.dataset.field;
       var value = inspector[key];
-      if (key === "total_latency_ms") dd.textContent = fmt(value, " ms");
+      if (key === "status") {
+        dd.textContent = inspector.error_category
+          ? "Failure"
+          : inspector.http_status === 200 ? "Success" : "Unknown";
+      } else if (key === "error_category" && !value) {
+        dd.textContent = inspector.http_status === 200 ? "None" : "Unknown";
+      } else if (key === "fallback_used") {
+        dd.textContent = value === true ? "Yes" : value === false ? "No" : "Unknown";
+      } else if (key === "total_latency_ms") dd.textContent = fmt(value, " ms");
       else if (key === "time_to_first_token_ms" && value === null)
         dd.textContent = "Unknown (non-streaming gateway)";
       else dd.textContent = fmt(value);
@@ -334,4 +342,7 @@
   document.getElementById("pgNew").addEventListener("click", clearChat);
   modelSelect.addEventListener("change", showModelMeta);
   showModelMeta();
+  // Inspector: expanded on desktop, collapsed by default on small screens.
+  var panel = document.getElementById("pgInspectorPanel");
+  if (panel && window.matchMedia("(min-width: 901px)").matches) panel.open = true;
 })();

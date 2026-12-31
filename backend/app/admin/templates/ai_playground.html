@@ -104,35 +104,56 @@
     </details>
   </section>
 
-  <details class="card pg-inspector" open aria-label="Request inspector">
+  <details class="card pg-inspector" id="pgInspectorPanel" aria-label="Request inspector">
     <summary>Request Inspector</summary>
-    <div class="pg-inspector-body">
-      <dl id="pgInspectorFields">
-        <dt>Request ID</dt><dd data-field="request_id">Unknown</dd>
-        <dt>Requested model</dt><dd data-field="requested_model">Unknown</dd>
-        <dt>Routing mode</dt><dd data-field="routing_mode">Unknown</dd>
-        <dt>Selection reason</dt><dd data-field="selection_reason">Unknown</dd>
-        <dt>Selected provider</dt><dd data-field="selected_provider">Unknown</dd>
-        <dt>Actual resolved model ID</dt><dd data-field="actual_resolved_model_id">Unknown</dd>
-        <dt>Provider-reported model ID</dt><dd data-field="provider_reported_model_id">Unknown</dd>
-        <dt>Gateway-requested model ID</dt><dd data-field="gateway_requested_model_id">Unknown</dd>
-        <dt>Qualified ID</dt><dd data-field="qualified_id">Unknown</dd>
-        <dt>Attempt</dt><dd data-field="attempt_number">Unknown</dd>
-        <dt>Fallback reason</dt><dd data-field="fallback_reason">Unknown</dd>
-        <dt>Total latency</dt><dd data-field="total_latency_ms">Unknown</dd>
-        <dt>Time to first token</dt><dd data-field="time_to_first_token_ms">Unknown</dd>
-        <dt>Input tokens</dt><dd data-field="input_tokens">Unknown</dd>
-        <dt>Output tokens</dt><dd data-field="output_tokens">Unknown</dd>
-        <dt>Total tokens</dt><dd data-field="total_tokens">Unknown</dd>
-        <dt>HTTP status</dt><dd data-field="http_status">Unknown</dd>
-        <dt>Error category</dt><dd data-field="error_category">Unknown</dd>
-        <dt>Pricing evidence</dt><dd data-field="pricing_evidence">Unknown</dd>
-        <dt>Request timestamp</dt><dd data-field="request_timestamp">Unknown</dd>
-        <dt>Local fallback</dt><dd data-field="local_fallback_status">Unknown</dd>
+    <div class="pg-inspector-body" id="pgInspectorFields">
+      <dl class="pg-summary-grid">
+        <div><dt>Provider</dt><dd data-field="selected_provider">Unknown</dd></div>
+        <div><dt>Resolved model</dt><dd data-field="actual_resolved_model_id">Unknown</dd></div>
+        <div><dt>Status</dt><dd data-field="status">Unknown</dd></div>
+        <div><dt>HTTP status</dt><dd data-field="http_status">Unknown</dd></div>
+        <div><dt>Latency</dt><dd data-field="total_latency_ms">Unknown</dd></div>
+        <div><dt>Fallback</dt><dd data-field="fallback_used">Unknown</dd></div>
+        <div><dt>Input tokens</dt><dd data-field="input_tokens">Unknown</dd></div>
+        <div><dt>Output tokens</dt><dd data-field="output_tokens">Unknown</dd></div>
+        <div><dt>Total tokens</dt><dd data-field="total_tokens">Unknown</dd></div>
       </dl>
-      <h3>Attempt history</h3>
-      <ol class="pg-attempts" id="pgAttempts"><li>Unknown</li></ol>
-      <details>
+      <ol class="pg-timeline pg-attempts" id="pgAttempts"><li>Unknown</li></ol>
+      <details class="pg-section">
+        <summary>Model and routing details</summary>
+        <dl>
+          <dt>Requested model</dt><dd data-field="requested_model">Unknown</dd>
+          <dt>Routing mode</dt><dd data-field="routing_mode">Unknown</dd>
+          <dt>Selection reason</dt><dd data-field="selection_reason">Unknown</dd>
+          <dt>Provider-reported model ID</dt><dd data-field="provider_reported_model_id">Unknown</dd>
+          <dt>Gateway-requested model ID</dt><dd data-field="gateway_requested_model_id">Unknown</dd>
+          <dt>Qualified ID</dt><dd data-field="qualified_id">Unknown</dd>
+          <dt>Attempt</dt><dd data-field="attempt_number">Unknown</dd>
+          <dt>Fallback reason</dt><dd data-field="fallback_reason">Unknown</dd>
+          <dt>Pricing evidence</dt><dd data-field="pricing_evidence">Unknown</dd>
+        </dl>
+      </details>
+      <details class="pg-section">
+        <summary>Performance metrics</summary>
+        <dl>
+          <dt>Total latency</dt><dd data-field="total_latency_ms">Unknown</dd>
+          <dt>Time to first token</dt><dd data-field="time_to_first_token_ms">Unknown</dd>
+          <dt>Input tokens</dt><dd data-field="input_tokens">Unknown</dd>
+          <dt>Output tokens</dt><dd data-field="output_tokens">Unknown</dd>
+          <dt>Total tokens</dt><dd data-field="total_tokens">Unknown</dd>
+        </dl>
+      </details>
+      <details class="pg-section">
+        <summary>Request information</summary>
+        <dl>
+          <dt>Request ID</dt><dd data-field="request_id">Unknown</dd>
+          <dt>HTTP status</dt><dd data-field="http_status">Unknown</dd>
+          <dt>Error</dt><dd data-field="error_category">Unknown</dd>
+          <dt>Request timestamp</dt><dd data-field="request_timestamp">Unknown</dd>
+          <dt>Local fallback</dt><dd data-field="local_fallback_status">Unknown</dd>
+        </dl>
+      </details>
+      <details class="pg-section">
         <summary>Sanitized JSON metadata</summary>
         <pre class="pg-json" id="pgJson">Unknown</pre>
       </details>

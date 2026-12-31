@@ -183,3 +183,27 @@ portal on :8123 uses the real configured providers against the isolated
 SQLite preview database, `synthetic_only` scope, approvals owner-gated).
 Configuration preserved: `AI_MODEL=farmmate-auto`, `AI_FREE_ONLY=true`,
 `AI_AUTO_BENCHMARK=false`, discovery without manual IDs or quotas.
+
+## 12. Addendum — Playground final premium UI refinement (2026-12-31)
+
+Final visual-only refinement of the Playground (no other pages changed):
+rendered Markdown now uses normal whitespace (the inherited `pre-wrap`
+from plain-text bubbles caused blank-line gaps between generated HTML
+blocks; preserved only inside `pre`/code), compact margins and 1.6 line
+height. Workspace is a matching-height 70:30 grid with independently
+scrolling chat/inspector panels, composer pinned at the chat bottom,
+assistant turns at full conversation width and user bubbles capped at
+80%. The Request Inspector was redesigned as a compact summary
+(provider, resolved model, status, HTTP status, latency, fallback,
+input/output/total tokens) plus an attempt timeline and expandable
+sections (Model and routing details, Performance metrics, Request
+information, Sanitized JSON) preserving every prior field; successful
+requests display `Error: None`. The earlier mocked screenshot's
+2.5 ms total vs 812/2310 ms attempts was fixture inconsistency (real
+totals are measured around `generate()` and encompass attempt
+durations); screenshot fixtures now use internally consistent timings
+and are identified as simulated. Verified at 320/360/390/430/768 px
+with no horizontal overflow, inspector collapsed by default on small
+screens, zero console errors. Full non-external regression: **2725
+passed, 121 skipped, 1 deselected**. Updated screenshots in
+`docs/screenshots/AI_Playground/`.
