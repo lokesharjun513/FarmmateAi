@@ -293,6 +293,69 @@ def test_playground_invalid_messages_rejected(
     assert fake.calls == []
 
 
+def test_render_markdown_html_is_sanitized():
+    html = pg.render_markdown_html(
+        "# Title\n\n**bold** and *italic*\n\n- one\n  - nested\n\n"
+        "| Crop | Action |\n|---|---|\n| Paddy | Irrigate |\n\n"
+        "```python\nprint('x')\n```\n\n> note\n\n---\n\n"
+        "తెలుగు మరియు हिन्दी पाठ\n"
+    )
+    for needle in [
+        "<h1>", "<strong>", "<em>", "<li>", "<table>", "<pre>", "<code",
+        "<blockquote>", "<hr", "తెలుగు", "हिन्दी",
+    ]:
+        assert needle in html, needle
+
+    evil = pg.render_markdown_html(
+        "<script>alert(1)</script><img src=x onerror=alert(1)>\n\n"
+        "[click](javascript:alert(1)) and [ok](https://example.com)\n\n"
+        "<iframe src='https://evil.example'></iframe>"
+    )
+    assert "<script" not in evil.lower()
+    import re as _re
+
+    assert not any("onerror" in tag.lower() for tag in _re.findall(r"<[^>]+>", evil))
+    assert "<img" not in evil.lower()
+    assert "<iframe" not in evil.lower()
+    assert not any("javascript:" in tag.lower() for tag in _re.findall(r"<[^>]+>", evil))
+    assert "alert(1)" in evil  # raw HTML is escaped to inert text, not executed
+
+
+def test_playground_payload_includes_sanitized_html_and_bounded_history(
+    client, db, seeded, super_admin, login, csrf_from_page, monkeypatch
+):
+    fake = FakeGateway(seeded)
+    fake.result = _result(
+        text="# Soil\n\n| Nutrient | Level |\n|---|---|\n| Nitrogen | Low |\n\n<script>alert(1)</script>"
+    )
+    monkeypatch.setattr(pg, "_gateway", lambda: fake)
+    login("super@example.com")
+    response = _chat(client, csrf_from_page)
+    assert response.status_code == 200
+    html = response.json()["assistant_html"]
+    assert "<h1>" in html and "<table>" in html
+    assert "<script" not in html.lower()
+
+    # Server-side conversation bound: >20 messages rejected before execution.
+    calls = len(fake.calls)
+    response = _chat(
+        client, csrf_from_page,
+        messages=[{"role": "user", "content": f"msg {i}?"} for i in range(21)],
+    )
+    assert response.status_code == 400
+    assert len(fake.calls) == calls
+
+    # In-memory history is bounded and metadata-only.
+    for i in range(60):
+        pg._record_history({
+            "request_id": f"r{i}", "timestamp": "t", "requested_model": "m",
+            "routing_mode": "automatic", "provider_name": "p1",
+            "resolved_model_id": "m", "status": "succeeded",
+            "error_category": None, "latency_ms": 1.0, "attempts": 1,
+        })
+    assert len(pg._history) == pg._HISTORY_MAX
+
+
 def test_playground_refresh_models_requires_manage(
     client, db, seeded, super_admin, login, csrf_from_page, monkeypatch
 ):

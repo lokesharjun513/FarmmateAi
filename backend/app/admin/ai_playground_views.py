@@ -22,8 +22,10 @@ from collections import deque
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import nh3
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from markdown_it import MarkdownIt
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -45,6 +47,35 @@ _MAX_CONTENT_CHARS = 4000
 _MAX_TOTAL_CHARS = 20000
 _MAX_SYSTEM_CHARS = 2000
 _LANGUAGES = ("en", "te", "hi")
+
+# Assistant Markdown: CommonMark + tables, raw HTML escaped at parse time,
+# then nh3 sanitization as defense in depth (no script/style/img/iframe,
+# no event handlers, only http/https/mailto link targets).
+_MARKDOWN = MarkdownIt("commonmark", {"html": False, "linkify": True})
+_MARKDOWN.enable(["table", "strikethrough"])
+_SANITIZE_TAGS = {
+    "a", "blockquote", "br", "code", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+    "hr", "li", "ol", "p", "pre", "s", "strong", "table", "tbody", "td", "th",
+    "thead", "tr", "ul",
+}
+_SANITIZE_ATTRS = {
+    "a": {"href", "title"},
+    "code": {"class"},
+    "td": {"align"},
+    "th": {"align"},
+}
+
+
+def render_markdown_html(text: str) -> str:
+    """Render assistant Markdown to sanitized HTML for the Playground."""
+    rendered = _MARKDOWN.render(text or "")
+    return nh3.clean(
+        rendered,
+        tags=_SANITIZE_TAGS,
+        attributes=_SANITIZE_ATTRS,
+        link_rel="noopener noreferrer",
+        url_schemes={"http", "https", "mailto"},
+    )
 
 # Metadata-only, in-memory, bounded. Never stores prompts or responses.
 _history: deque[dict] = deque(maxlen=_HISTORY_MAX)
@@ -627,6 +658,7 @@ async def _execute_playground(
 
     payload = {
         "assistant_text": result.text,
+        "assistant_html": render_markdown_html(result.text),
         "inspector": _inspector(
             request_id=request_id, requested_label=selector,
             routing_mode=routing_mode, attempts=attempts, result=result,

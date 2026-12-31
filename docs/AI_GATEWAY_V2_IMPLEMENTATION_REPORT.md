@@ -160,3 +160,26 @@ Portal on an isolated SQLite preview database (mocked seed, no live calls)
 at `http://127.0.0.1:8123/admin/ai-gateway`. See
 `docs/AI_GATEWAY_PROVIDER_ACTIVATION_PLAN.md` §17. Portal design remains
 frozen as in §9; provider activation and deployment remain NO-GO.
+
+## 11. Addendum — AI Playground polish (2026-12-31)
+
+On top of the Playground (see the `da78430` commit) and the no-eligible
+diagnosis fix (`e4791df`): assistant responses now render server-side
+Markdown (`markdown-it-py`, CommonMark + tables) sanitized with `nh3`
+(raw HTML escaped, unsafe links/tags stripped; user messages stay plain
+text and Copy returns raw text). Chat gained near-bottom-only autoscroll,
+a loading indicator, entrance animation, copy confirmation, and a
+per-message metadata footer (provider · resolved model · latency ·
+total tokens · success/failure) that opens that exact request in the
+Request Inspector; each response keeps its own execution metadata.
+Live owner verification confirmed real Gemini `farmmate-auto` inference
+(HTTP 200, `gemini-3.5-flash-lite`). Mocked tests cover cross-provider
+429/timeout fallback, all-providers-fail, paid/unknown blocking,
+malicious-Markdown sanitization and bounded history. Full non-external
+regression: **2725 passed, 121 skipped, 1 deselected**. Screenshots in
+`docs/screenshots/AI_Playground/` (mocked-fallback captures were taken
+against a screenshot-only faked gateway on a separate port; the owner
+portal on :8123 uses the real configured providers against the isolated
+SQLite preview database, `synthetic_only` scope, approvals owner-gated).
+Configuration preserved: `AI_MODEL=farmmate-auto`, `AI_FREE_ONLY=true`,
+`AI_AUTO_BENCHMARK=false`, discovery without manual IDs or quotas.

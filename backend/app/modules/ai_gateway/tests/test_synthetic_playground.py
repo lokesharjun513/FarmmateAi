@@ -9,7 +9,9 @@ from sqlalchemy import select
 
 from app.modules.ai_gateway.errors import (
     GatewayNoEligibleModelsError,
+    GatewayRateLimitError,
     GatewayServerError,
+    GatewayTimeoutError,
 )
 from app.modules.ai_gateway.models import AIModel, AIModelMetric
 from app.modules.ai_gateway.tests.helpers import (
@@ -134,6 +136,67 @@ async def test_synthetic_manual_selection_and_fallback_history(session_factory):
     assert [a["error_category"] for a in attempts] == ["server", None]
     assert result.requested_model == attempts[-1]["requested_model"]
     assert result.returned_model == attempts[-1]["returned_model"] == f"actual-{result.requested_model}"
+
+
+def _two_providers(session_factory, behaviours):
+    """p1 always follows behaviours[0], p2 succeeds; returns gateway+adapters."""
+    cfg1 = provider_cfg(1, "p1")
+    cfg2 = provider_cfg(2, "p2")
+
+    def make_handler(fail):
+        def handler(mid, msgs, kw):
+            if fail == "rate_limit":
+                raise GatewayRateLimitError("limited", status_code=429, retry_after=1)
+            if fail == "timeout":
+                raise GatewayTimeoutError("slow")
+            if fail == "server":
+                raise GatewayServerError("down", status_code=503)
+            return chat_ok(f"ok {mid}", returned=f"actual-{mid}")
+
+        return handler
+
+    seed_model(session_factory, cfg1, ["m1"], benchmarks={})
+    seed_model(session_factory, cfg2, ["m2"], benchmarks={})
+    adapters = {
+        "p1": FakeAdapter("p1", handler=make_handler(behaviours[0])),
+        "p2": FakeAdapter("p2", handler=make_handler(behaviours[1])),
+    }
+    return make_gateway([cfg1, cfg2], adapters, session_factory), adapters
+
+
+@pytest.mark.parametrize(
+    "first_failure,category",
+    [("rate_limit", "rate_limit"), ("timeout", "timeout")],
+)
+async def test_synthetic_cross_provider_fallback(session_factory, first_failure, category):
+    gateway, _adapters = _two_providers(session_factory, [first_failure, "ok"])
+    attempts: list[dict] = []
+    result = await gateway.generate(
+        system_prompt="s", user_prompt="soil?", language="en",
+        synthetic=True, attempt_history=attempts,
+    )
+    assert result.provider_name == "p2"
+    assert result.requested_model == "m2"
+    assert result.returned_model == "actual-m2"
+    assert result.fallback_used is True
+    assert [a["provider_name"] for a in attempts] == ["p1", "p2"]
+    assert attempts[0]["error_category"] == category
+    assert attempts[1]["error_category"] is None
+    assert attempts[1]["returned_model"] == "actual-m2"
+
+
+async def test_synthetic_all_providers_fail_gracefully(session_factory):
+    gateway, adapters = _two_providers(session_factory, ["server", "server"])
+    attempts: list[dict] = []
+    with pytest.raises(GatewayServerError):
+        await gateway.generate(
+            system_prompt="s", user_prompt="soil?", language="en",
+            synthetic=True, attempt_history=attempts,
+        )
+    assert {a["provider_name"] for a in attempts} == {"p1", "p2"}
+    assert all(a["error_category"] == "server" for a in attempts)
+    assert len(adapters["p1"].chat_calls) == 1
+    assert len(adapters["p2"].chat_calls) == 1
 
 
 async def test_synthetic_paid_model_never_executed(session_factory):

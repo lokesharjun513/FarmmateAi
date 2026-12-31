@@ -50,28 +50,92 @@
     modelMeta.textContent = parts.join(" · ");
   }
 
-  function addMessage(role, text, kind) {
+  function nearBottom() {
+    return log.scrollHeight - log.scrollTop - log.clientHeight < 96;
+  }
+
+  function formatLatency(ms) {
+    if (ms === null || ms === undefined) return "Unknown";
+    return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(1) + " s";
+  }
+
+  function showInspectorFor(inspector) {
+    renderInspector(inspector);
+    var panel = document.querySelector(".pg-inspector");
+    if (panel) {
+      panel.open = true;
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function addMessage(role, text, kind, opts) {
+    opts = opts || {};
     if (empty) empty.remove();
+    var stick = nearBottom();
     var div = document.createElement("div");
     div.className = "pg-msg pg-msg-" + (kind || role);
-    div.textContent = text;
-    if (role === "assistant" && !kind) {
-      var copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "btn btn-ghost pg-copy";
-      copyBtn.textContent = "Copy response";
-      copyBtn.addEventListener("click", function () {
-        var done = function () { copyBtn.textContent = "Copied"; };
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(done, done);
-        } else { done(); }
+    var isAssistantText = role === "assistant" && kind !== "system";
+    if (isAssistantText && !kind && opts.html) {
+      // Server-sanitized HTML only (markdown-it + nh3); user text is never HTML.
+      var md = document.createElement("div");
+      md.className = "pg-md";
+      md.innerHTML = opts.html;
+      md.querySelectorAll("table").forEach(function (table) {
+        var wrap = document.createElement("div");
+        wrap.className = "pg-table-wrap";
+        table.parentNode.insertBefore(wrap, table);
+        wrap.appendChild(table);
       });
-      div.appendChild(document.createElement("br"));
-      div.appendChild(copyBtn);
+      md.querySelectorAll("a").forEach(function (a) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      });
+      div.appendChild(md);
+    } else {
+      div.textContent = text;
     }
-    log.appendChild(div);
-    log.scrollTop = log.scrollHeight;
-    return div;
+    var turn = div;
+    if (isAssistantText) {
+      if (!kind) {
+        var copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn btn-ghost pg-copy";
+        copyBtn.textContent = "Copy response";
+        copyBtn.addEventListener("click", function () {
+          var done = function () {
+            copyBtn.textContent = "Copied ✓";
+            setTimeout(function () { copyBtn.textContent = "Copy response"; }, 1600);
+          };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, done);
+          } else { done(); }
+        });
+        div.appendChild(document.createElement("br"));
+        div.appendChild(copyBtn);
+      }
+      turn = document.createElement("div");
+      turn.className = "pg-turn";
+      turn.appendChild(div);
+      if (opts.inspector) {
+        var ins = opts.inspector;
+        var footer = document.createElement("button");
+        footer.type = "button";
+        footer.className = "pg-meta-footer";
+        footer.textContent =
+          fmt(ins.selected_provider) + " · " +
+          fmt(ins.actual_resolved_model_id) + " · " +
+          formatLatency(ins.total_latency_ms) + " · " +
+          (ins.total_tokens !== null && ins.total_tokens !== undefined
+            ? ins.total_tokens + " tokens" : "Unknown tokens") + " · " +
+          (ins.error_category ? "Failed" : "Success");
+        footer.title = "Open this request in the Request Inspector";
+        footer.addEventListener("click", function () { showInspectorFor(ins); });
+        turn.appendChild(footer);
+      }
+    }
+    log.appendChild(turn);
+    if (stick) log.scrollTop = log.scrollHeight;
+    return turn;
   }
 
   function renderInspector(inspector) {
@@ -154,7 +218,7 @@
       if (!messages.length) return;
     }
     setGenerating(true);
-    var thinking = addMessage("assistant", "Generating…", "system");
+    var thinking = addMessage("assistant", "Generating…", "thinking");
     controller = new AbortController();
 
     var data = new FormData();
@@ -207,13 +271,16 @@
         addMessage("assistant", "Generation stopped.", "system");
       } else if (resultPayload.assistant_text) {
         messages.push({ role: "assistant", content: resultPayload.assistant_text });
-        addMessage("assistant", resultPayload.assistant_text);
+        addMessage("assistant", resultPayload.assistant_text, null, {
+          html: resultPayload.assistant_html || null,
+          inspector: resultPayload.inspector || null,
+        });
       } else if (resultPayload.error) {
         var msg = resultPayload.error.message || "Request failed.";
         if (resultPayload.error.recovery_steps && resultPayload.error.recovery_steps.length) {
           msg += "\n\nTo recover:\n" + resultPayload.error.recovery_steps.map(function (s) { return "• " + s; }).join("\n");
         }
-        addMessage("assistant", msg, "error");
+        addMessage("assistant", msg, "error", { inspector: resultPayload.inspector || null });
         // Keep the failed user turn as the last user message (no assistant
         // turn recorded) so Regenerate retries the same prompt.
       }
