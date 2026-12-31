@@ -114,3 +114,20 @@ Required in production (Render dashboard / secret store): `APP_ENV=production`, 
 ## Decision
 
 **CONDITIONAL GO** — GO for the §10 sequence once the §11 checklist is satisfied; **NO-GO for immediate unconditional deployment** until production state and backup evidence are verified. Code, tests, migrations (none required), and security posture present no identified blockers.
+
+---
+
+## Integration record (2026-12-31)
+
+Local integration completed without pushing:
+
+- Ancestry correction committed on the feature branch (`cde88a6`): local `main` is **7 ahead** of `origin/main`, 0 behind.
+- Backup reference `backup/main-pre-integration-20261231` → `2cfe7a8` created before merging.
+- Fast-forwarded `main` in the separate clean worktree `D:\Projects\Farmate_AI_Integration_Main` (`git merge --ff-only feature/ai-gateway-premium`): `main` moved `2cfe7a8 → cde88a6` (27 ahead of `origin/main`, 0 behind). All previous commits verified reachable (`2cfe7a8`, `8027ede`, `b461431` are ancestors of integrated `main`).
+- Full non-external regression from integrated `main`: **2725 passed, 121 skipped, 1 deselected** (matches baseline exactly).
+- Alembic head verified `f2a3b4c5d6e7`; `uv lock --check` passes (98 packages).
+- Frozen APK checksums unchanged: tracked `FarmMate-AI-1.0.6-25-PRODUCTION.apk` (in integrated tree) SHA-256 `81F49F89…DCACB`; untracked `FarmMate-AI-1.0.8-27-PRODUCTION.apk` in the main workspace SHA-256 `A772FD41…AD764` (before and after).
+- Main workspace preserved verbatim (mobile Dart modifications, tracked-APK deletions, untracked screenshots/APK untouched; the integration worktree was used precisely to avoid disturbing it).
+- This report-update commit on `main` follows the fast-forward; integrated code commit remains `cde88a6` (freeze code `b461431`).
+
+Decision unchanged: **CONDITIONAL GO** pending the §11 owner checklist (production dashboard/backup verifications). Not pushed, not deployed.
