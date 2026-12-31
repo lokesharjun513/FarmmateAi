@@ -221,7 +221,7 @@ def test_spec_gateway_defaults(monkeypatch):
         },
     )
     assert settings.AI_AUTO_DISCOVERY is True
-    assert settings.AI_AUTO_BENCHMARK is True
+    assert settings.AI_AUTO_BENCHMARK is False
     assert settings.AI_MODEL_REFRESH_HOURS == 6
     assert settings.AI_BENCHMARK_INTERVAL_HOURS == 24
     assert settings.AI_FREE_ONLY is True

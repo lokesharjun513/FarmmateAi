@@ -40,7 +40,7 @@ def make_config(**over):
         "AI_BENCHMARK_MAX_MODELS_PER_RUN": 5,
         "AI_BENCHMARK_MAX_DAILY_CALLS": 90,
         "AI_CIRCUIT_BREAKER_ENABLED": True,
-        "AI_AUTO_BENCHMARK": True,
+        "AI_AUTO_BENCHMARK": False,
         "AI_AUTO_DISCOVERY": True,
     }
     base.update(over)

@@ -27,6 +27,7 @@ from app.modules.ai_gateway.models import (
     AIModelMetric,
     AIProvider,
 )
+from app.modules.ai_gateway.pricing_evidence import lookup_pricing_evidence
 
 DEFAULT_COMBO_NAME = "farmmate-auto"
 
@@ -462,9 +463,20 @@ def set_provider_approved(
         provider.free_tier_verified = free_tier_verified
     for model in provider.models:
         facts = model.model_metadata or {}
-        model.free_tier_verified = bool(
-            provider.free_tier_verified and facts.get("free_evidence") is True
+        # Registry verdicts are authoritative: paid/conflict vetoes metadata
+        # claims; a current free verdict grants evidence even when the
+        # provider's /models metadata carried no pricing (e.g. Gemini).
+        evidence = lookup_pricing_evidence(
+            provider.name, provider.api_url, model.upstream_model_id
         )
+        if evidence is not None and evidence.verdict in ("paid", "conflict"):
+            model.free_tier_verified = False
+        elif evidence is not None and evidence.verdict == "free":
+            model.free_tier_verified = bool(provider.free_tier_verified)
+        else:
+            model.free_tier_verified = bool(
+                provider.free_tier_verified and facts.get("free_evidence") is True
+            )
         model.paid_or_unknown_cost = not model.free_tier_verified
     return True
 

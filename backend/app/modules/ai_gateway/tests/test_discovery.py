@@ -275,7 +275,10 @@ async def test_discovery_registers_benchmarks_and_builds_combo(session_factory):
             DiscoveredModel(upstream_id="text-embedding-3"),
         ],
     )
-    gateway = make_gateway([cfg], {"p1": adapter}, session_factory)
+    gateway = make_gateway(
+        [cfg], {"p1": adapter}, session_factory,
+        config=make_config(AI_AUTO_BENCHMARK=True),
+    )
     report = await gateway.discover(force=True)
 
     assert report["providers"]["p1"]["status"] == "succeeded"
@@ -303,7 +306,10 @@ async def test_discovery_benchmark_language_mismatch_not_eligible(session_factor
         handler=always_english,
         models=[DiscoveredModel(upstream_id="en-only", free_evidence=True)],
     )
-    gateway = make_gateway([cfg], {"p1": adapter}, session_factory)
+    gateway = make_gateway(
+        [cfg], {"p1": adapter}, session_factory,
+        config=make_config(AI_AUTO_BENCHMARK=True),
+    )
     await gateway.discover(force=True)
 
     members = await gateway._run_db(lambda db: repo.load_combo_members(db))
@@ -400,7 +406,10 @@ async def test_third_provider_restart_and_material_changes(session_factory):
         handler=multilingual_handler,
         models=[DiscoveredModel("new", free_evidence=True)],
     )
-    gw = make_gateway([cfg], {"third": adapter}, session_factory)
+    gw = make_gateway(
+        [cfg], {"third": adapter}, session_factory,
+        config=make_config(AI_AUTO_BENCHMARK=True),
+    )
     await gw.discover()
     second = make_gateway(
         [cfg], {"third": adapter}, session_factory, make_config(AI_AUTO_BENCHMARK=False)
@@ -435,7 +444,10 @@ async def test_restart_does_not_reuse_approval_for_changed_url_or_removed_allowl
     adapter = FakeAdapter(
         "p1", handler=multilingual_handler, models=[DiscoveredModel("sample")]
     )
-    first = make_gateway([cfg], {"p1": adapter}, session_factory)
+    first = make_gateway(
+        [cfg], {"p1": adapter}, session_factory,
+        config=make_config(AI_AUTO_BENCHMARK=True),
+    )
     await first.discover()
     assert len(adapter.chat_calls) == 3
     for changed in (

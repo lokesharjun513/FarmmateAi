@@ -101,6 +101,18 @@ def _validate_provider_url(value: str, *, field_name: str) -> str:
     return f"https://{host}" + (f":{parsed.port}" if parsed.port not in (443,None) else "") + path
 
 
+def _detect_provider_name(api_url: str) -> str:
+    """Provider name derived from a base URL host when NAME is omitted."""
+    host = (urlparse(api_url or "").hostname or "").lower()
+    if host == "generativelanguage.googleapis.com":
+        return "gemini"
+    if host in ("freeai.com", "www.freeai.com"):
+        return "freeai"
+    label = host.split(".", 1)[0]
+    label = re.sub(r"[^a-z0-9_-]", "-", label).strip("-_")[:48]
+    return label if label and _PROVIDER_NAME_RE.fullmatch(label) else ""
+
+
 def _parse_numbered_providers(
     environ: dict[str, str],
 ) -> tuple[tuple[AIProviderConfig, ...], tuple[str, ...]]:
@@ -134,16 +146,6 @@ def _parse_numbered_providers(
     for number in sorted(grouped):
         raw = grouped[number]
         prefix = f"AI_PROVIDER_{number}_"
-        name = (raw.get("NAME") or "").strip().lower()
-        if not name:
-            raise ValueError(f"{prefix}NAME is required.")
-        if not _PROVIDER_NAME_RE.fullmatch(name):
-            raise ValueError(
-                f"{prefix}NAME must use lowercase letters, digits, '-' or '_'."
-            )
-        if name in names:
-            raise ValueError(f"{prefix}NAME duplicates another provider name.")
-        names.add(name)
 
         # URL is the spec-canonical field; API_URL is an accepted alias.
         # Both present with different values is a conflicting config.
@@ -154,6 +156,23 @@ def _parse_numbered_providers(
                 f"{prefix}URL and {prefix}API_URL conflict; set only one."
             )
         raw_url = url_value or api_url_value
+
+        name = (raw.get("NAME") or "").strip().lower()
+        if not name:
+            # Pasting only a base URL + key is enough: detect the provider
+            # name from the host (gemini/freeai are recognised hosts; other
+            # providers use their first DNS label). An explicit NAME still
+            # wins and is required to disambiguate same-host providers.
+            name = _detect_provider_name(raw_url)
+            if not name:
+                raise ValueError(f"{prefix}NAME is required.")
+        if not _PROVIDER_NAME_RE.fullmatch(name):
+            raise ValueError(
+                f"{prefix}NAME must use lowercase letters, digits, '-' or '_'."
+            )
+        if name in names:
+            raise ValueError(f"{prefix}NAME duplicates another provider name.")
+        names.add(name)
 
         enabled = _provider_bool(raw.get("ENABLED", "true"))
         approved = _provider_bool(raw.get("APPROVED", "false"))
@@ -671,7 +690,9 @@ class Settings(BaseSettings):
 
     # All application requests go through the same virtual Combo.
     AI_AUTO_DISCOVERY: bool = True
-    AI_AUTO_BENCHMARK: bool = True
+    # Automatic benchmarking is off: model discovery/display never depend on
+    # it. Benchmarks run only when explicitly requested (Admin Portal).
+    AI_AUTO_BENCHMARK: bool = False
     AI_MODEL_REFRESH_HOURS: float = Field(default=6.0, ge=0.1, le=168.0)
     AI_BENCHMARK_INTERVAL_HOURS: float = Field(default=24.0, ge=1.0, le=720.0)
     AI_FREE_ONLY: bool = True

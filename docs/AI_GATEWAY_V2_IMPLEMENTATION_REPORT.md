@@ -143,3 +143,20 @@ The full suite completed during refinement; the final combined suite and Chromiu
 - **Local functional verification: GO. Visual acceptance: ACCEPTED (Login, Dashboard, AI Gateway; Light/Dark/System). Admin Portal implementation: FROZEN at `d432e5d`.** Automated Chromium-only coverage and physical-device limitations are listed above.
 - **External provider enablement: NO-GO pending owner approval** of the separate provider activation plan (terms/privacy verification, quota configuration, free-tier evidence and explicit approvals). No providers activated and no external API calls made.
 - **Publish/deploy: NO-GO.** Render Auto-Deploy remains unverified; branch is not merged, pushed or deployed, and production service/database were untouched.
+
+## 10. Addendum — automatic model discovery finalized (2026-12-31)
+
+No portal redesign. The accepted automatic discovery was finalized on
+`feature/ai-gateway-premium`: URL+key-only provider configuration with
+host-based provider detection, full paginated `/models` inventory with
+free/paid/unknown classification (pricing registry verdicts authoritative,
+unified portal Pricing label), and `Retry-After`-respecting bounded
+retries/cooldowns. Automatic benchmarking is disabled by default
+(`AI_AUTO_BENCHMARK=false`); discovery and portal display never require
+benchmarks. Free-only enforcement, approval gates and the `synthetic_only`
+privacy hard-block are unchanged. Full non-external regression: **2,707
+passed, 121 skipped, 1 deselected**. Owner verification: real local Admin
+Portal on an isolated SQLite preview database (mocked seed, no live calls)
+at `http://127.0.0.1:8123/admin/ai-gateway`. See
+`docs/AI_GATEWAY_PROVIDER_ACTIVATION_PLAN.md` §17. Portal design remains
+frozen as in §9; provider activation and deployment remain NO-GO.

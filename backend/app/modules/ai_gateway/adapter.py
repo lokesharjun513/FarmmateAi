@@ -488,6 +488,12 @@ class OpenAICompatibleAdapter:
                     error = self._response_error(response)
                     if attempt < max_retries:
                         retry_after = _retry_after_seconds(response.headers)
+                        # Never retry sooner than the provider asked: a long
+                        # Retry-After fails fast (carrying its value) so the
+                        # caller applies its cooldown instead of this loop
+                        # sleeping past the discovery deadline or polling early.
+                        if retry_after is not None and retry_after > 2.0:
+                            raise error
                         await asyncio.sleep(min(max(retry_after or 0.0, delay), 2.0))
                         continue
                     raise error

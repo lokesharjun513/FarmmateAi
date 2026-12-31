@@ -483,3 +483,100 @@ async def test_reload_platform_env_wins_over_local_file(session_factory, monkeyp
     )
     summary = await gateway.reload_configuration()
     assert summary["providers"] == ["platform-name"]
+
+
+def test_provider_detected_from_url_and_key_only():
+    from app.core.config import Settings, _parse_numbered_providers
+
+    assert Settings.model_fields["AI_AUTO_BENCHMARK"].default is False
+    providers, warnings = _parse_numbered_providers(
+        {
+            "AI_PROVIDER_1_URL": "https://generativelanguage.googleapis.com/v1beta/openai/",
+            "AI_PROVIDER_1_KEY": "synthetic-gemini-key",
+            "AI_PROVIDER_2_URL": "https://www.freeai.com/v1",
+            "AI_PROVIDER_2_KEY": "synthetic-freeai-key",
+            "AI_PROVIDER_3_URL": "https://models.example.net/v1",
+            "AI_PROVIDER_3_KEY": "synthetic-other-key",
+        }
+    )
+    assert warnings == ()
+    assert [p.name for p in providers] == ["gemini", "freeai", "models"]
+    # No manual model IDs or quotas are needed for discovery.
+    assert all(
+        p.free_models == () and p.rpm is None and p.tpm is None and p.rpd is None
+        for p in providers
+    )
+
+
+async def test_new_provider_discovers_all_without_benchmark_or_quotas(session_factory):
+    """URL+key-only provider: every paged model is inventoried/classified,
+    no chat/benchmark call is made, and paid/unknown models never route."""
+    cfg = _unapproved(name="gemini", url="https://generativelanguage.googleapis.com/v1beta/openai")
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        assert request.method == "GET"
+        if request.url.params.get("pageToken") == "p2":
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        {"id": "models/gemini-4-carbon"},
+                        {"id": "models/gemini-unknown-x", "pricing": {"input": "0", "output": "0"}},
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "models/gemini-3.8-flash"},
+                    {"id": "models/text-embedding-004"},
+                ],
+                "nextPageToken": "p2",
+            },
+        )
+
+    adapter_ = OpenAICompatibleAdapter(cfg, transport=httpx.MockTransport(respond))
+    gateway = make_gateway([cfg], {"gemini": adapter_}, session_factory)  # defaults: no auto-benchmark
+    result = await gateway.discover()
+    assert result["providers"]["gemini"]["status"] == "succeeded"
+    assert result["providers"]["gemini"]["discovered"] == 4
+    assert all(req.url.path.endswith("/models") for req in requests)
+    assert "benchmark" not in result
+    with session_factory() as db:
+        by_id = {r.upstream_model_id: r for r in db.scalars(select(AIModel)).all()}
+        assert set(by_id) == {
+            "models/gemini-3.8-flash",
+            "models/gemini-4-carbon",
+            "models/gemini-unknown-x",
+            "models/text-embedding-004",
+        }
+        # Existing pricing evidence registry classification (fail-closed).
+        assert by_id["models/gemini-3.8-flash"].model_metadata["pricing_verdict"] == "free"
+        assert by_id["models/gemini-4-carbon"].model_metadata["pricing_verdict"] == "paid"
+        assert by_id["models/gemini-4-carbon"].paid_or_unknown_cost is True
+        assert by_id["models/text-embedding-004"].is_text_generation is False
+    assert await gateway._get_members() == []  # nothing approved/verified/benched
+
+
+async def test_long_retry_after_is_respected_not_retried_early(session_factory):
+    cfg = _unapproved()
+    attempts = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        attempts.append(request)
+        return httpx.Response(429, headers={"Retry-After": "30"})
+
+    adapter_ = OpenAICompatibleAdapter(cfg, transport=httpx.MockTransport(respond))
+    gateway = make_gateway([cfg], {"p1": adapter_}, session_factory, make_config())
+    result = await gateway.discover()
+    assert result["providers"]["p1"]["status"] == "failed"
+    assert result["providers"]["p1"]["error_category"] == "rate_limit"
+    assert len(attempts) == 1  # did not poll again before Retry-After
+    blocked_until = gateway.quota["p1"].blocked_until
+    assert blocked_until > 1e9  # cooldown recorded from Retry-After
+    again = await gateway.discover()
+    assert again["providers"] == {}  # still in cooldown, no upstream call
+    assert len(attempts) == 1

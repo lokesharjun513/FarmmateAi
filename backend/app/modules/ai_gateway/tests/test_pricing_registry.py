@@ -199,6 +199,35 @@ async def test_registry_matching_on_discovery_without_env_allowlist(session_fact
         assert provider.approved is False  # discovery grants nothing
 
 
+async def test_provider_approval_credits_registry_evidence(session_factory):
+    """Approval recompute must credit registry-free models whose /models
+    metadata carried no pricing (the Gemini case), and veto paid ones."""
+    from app.modules.ai_gateway import repository as repo
+
+    cfg = gemini_cfg(approved=False, free_tier_verified=False)
+    adapter = FakeAdapter(
+        "gemini",
+        models=[
+            DiscoveredModel("models/gemini-3.8-flash"),
+            DiscoveredModel("models/gemini-4-carbon", free_evidence=True),
+        ],
+    )
+    gateway = make_gateway(
+        [cfg], {"gemini": adapter}, session_factory,
+        make_config(AI_AUTO_BENCHMARK=False),
+    )
+    await gateway.discover()
+    await gateway._run_db(
+        lambda db: repo.set_provider_approved(
+            db, "gemini", approved=True, free_tier_verified=True
+        )
+    )
+    with session_factory() as db:
+        rows = {r.upstream_model_id: r for r in db.scalars(select(AIModel)).all()}
+        assert rows["models/gemini-3.8-flash"].free_tier_verified is True
+        assert rows["models/gemini-4-carbon"].free_tier_verified is False
+
+
 # -- quota: shared provider pool, exhaustion (owner-entered limits) --
 
 

@@ -581,3 +581,60 @@ request has been made.**
    the engine's existing ordering, cap 5). Stop conditions (HTTP 402, quota
    exhaustion, billing signals) remain enforced by circuit breakers/caps.
    No production routing will be activated from benchmark results.
+
+---
+
+## 17. Automatic model discovery — finalized (2026-12-31)
+
+Status: **automatic discovery accepted and finalized. The planned
+benchmarking phase is stopped; automatic benchmarking is disabled by
+default (`AI_AUTO_BENCHMARK=false`). No live inference, benchmark, billing,
+merge, push, deploy or APK rebuild was performed.**
+
+Finalized behavior (all verified with mocked endpoints only):
+
+- Pasting only a base URL + API key into `.env` is sufficient: the provider
+  name is auto-detected from the host (`generativelanguage.googleapis.com`
+  → `gemini`, `freeai.com` → `freeai`, otherwise the first DNS label). An
+  explicit `AI_PROVIDER_<n>_NAME` still wins and disambiguates same-host
+  providers.
+- Discovery fetches every `/models` page (bounded at 10 pages / 5,000
+  models as a safety limit), deduplicates, and inventories **all** models
+  regardless of pricing or capability. No model IDs, `FREE_MODELS`,
+  RPM/TPM/RPD or benchmark results are required for discovery or portal
+  display.
+- Models are classified free / paid / unknown fail-closed: the pricing
+  evidence registry verdict takes precedence (paid/conflict vetoes all
+  other evidence; expired grants nothing via the registry), then explicit
+  provider pricing metadata. The Admin Portal shows one unified Pricing
+  label per model.
+- Provider approval recompute credits registry-free models even when
+  `/models` metadata carries no pricing, and vetoes registry-paid models
+  even when metadata claims free.
+- Rate limits: bounded retries (429/5xx/timeout) with an outer discovery
+  deadline; a `Retry-After` longer than the bounded backoff fails fast
+  carrying its value so the recorded cooldown governs the next attempt —
+  the provider is never polled earlier than it asked.
+- Free-only enforcement and privacy restrictions are unchanged:
+  `AI_FREE_ONLY=true` remains hard-validated, paid/unknown models never
+  enter `farmmate-auto`, unapproved providers grant no inference, and
+  `synthetic_only` providers stay hard-blocked from the production
+  `generate()` path. The Phase 4 DNS-pinning (`PinnedIPTransport`) fix is
+  preserved.
+
+Regression (2026-12-31): full non-external backend suite **2,707 passed,
+121 skipped, 1 deselected**; focused discovery/pricing/config/benchmark/
+admin suites **82 passed**.
+
+Local owner-verification portal: real Admin Portal on an isolated SQLite
+preview database (mocked discovery seed of 6 Gemini + 3 FreeAI models,
+synthetic keys, approvals false — nothing routes and no live provider was
+contacted) at `http://127.0.0.1:8123/admin/ai-gateway`. All seeded models
+render in the portal with their pricing classifications; no credential
+values appear on the page.
+
+Remaining limitations: discovery page bound (10) is a deliberate safety
+limit; registry entries exist only for Gemini (other providers classify
+from `/models` pricing metadata, unknown fails closed); production
+routing still requires the §0 owner gate, Admin Portal approval and
+free-tier verification — none granted here.
